@@ -57,7 +57,11 @@ try {
         }
         @{data=$result} | ConvertTo-Json -Depth 7 -Compress
     }
+    'local' | Set-Content "$repo/local.txt"
     & $pool -Once
+    $assigned=& $cli list -Id 2
+    if (Test-Path "$($assigned.Worktree)/local.txt") { throw 'Local change leaked' }
+    try { & $cli finish -Id 2 -Session ses_test0; throw 'Unsafe merge' } catch { if ($_ -notmatch 'чистая основная') { throw } }
     if ($calls.Count -ne 1 -or $calls[0] -notmatch 'AGENTS.md' -or (& $cli list -Id 2).Session -ne 'ses_test0') { throw 'Dispatch' }
     & $pool -Once
     if ($calls.Count -ne 2 -or (& $cli list -Id 2).Status -ne 'waiting' -or (& $cli list -Id 3).Session -ne 'ses_test1') { throw 'Text question / refill' }
