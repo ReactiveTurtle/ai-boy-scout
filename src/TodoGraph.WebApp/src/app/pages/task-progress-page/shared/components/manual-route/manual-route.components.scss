@@ -1,0 +1,15 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; }
+.manual-route { display: grid; gap: .75rem; padding: 1rem; border: 1px solid $line; border-radius: .6rem; font-size: $text-body; line-height: $leading-body; }
+h3 { margin: 0; font-size: $text-section; line-height: $leading-heading; }
+h4 { margin: 0; font-size: $text-lead; line-height: $leading-heading; }
+p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+fieldset { display: grid; gap: .75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.route { display: grid; gap: .6rem; min-width: 0; padding: 1rem; border: 1px solid $line; border-radius: .5rem; }
+.target, label, summary { font-size: $text-small; }
+summary { cursor: pointer; }
+label { display: grid; gap: .35rem; overflow-wrap: anywhere; }
+input, textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: .5rem; font-family: inherit; font-size: $text-body; line-height: $leading-body; }
+.check { display: flex; align-items: center; }
+.check input { width: auto; }
+button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }

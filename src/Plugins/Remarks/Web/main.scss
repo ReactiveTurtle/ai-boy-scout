@@ -1,0 +1,36 @@
+@use 'todograph:tokens' as *;
+.remarks { min-width:0; }
+.remarks-toolbar { margin:1rem 0; }
+.remarks-title { display:grid; gap:6px; }
+.remarks-title h2 { display:flex; align-items:center; gap:.6rem; font-size:$text-title; }
+.remarks-title h2 .material-symbols-rounded { color:$accent-strong; font-size:26px; }
+.remarks-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.85rem 1.25rem; margin:0 0 1rem; padding:1rem; border:1px solid $line; border-radius:.85rem; background:#fff; }
+.remarks-filters label:first-child { min-width:min(100%,15rem); }
+.filter-summary { flex:1 1 10rem; }
+.refresh-all { margin-left:auto; min-height:2.5rem; }
+.local-toggle { display:flex; flex-direction:row; align-items:center; gap:8px; padding:8px 0; font-size:$text-small; }
+.local-toggle input { width:18px; height:18px; flex:none; accent-color:$accent-strong; }
+.sources { min-width:0; margin-bottom:16px; }
+.source-controls { display:flex; flex-direction:column; gap:1rem; }
+.source-box { border:1px solid $line; border-radius:.85rem; background:$surface; min-width:0; overflow-wrap:anywhere; }
+.source-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding:.85rem 1rem; border-bottom:1px solid $line; }
+.source-title { display:flex; align-items:center; gap:.65rem; min-width:0; flex:1 1 12rem; }
+.source-heading h3 { font-size:$text-lead; }
+.source-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:2rem; height:2rem; border-radius:.6rem; color:$accent-strong; background:$accent-soft; }
+.source-icon[data-tone='blue'] { color:#365f96; background:#eaf1fb; }
+.source-icon[data-tone='orange'] { color:#97500c; background:#fff2e4; }
+.source-time { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; color:$muted; font-size:$text-caption; }
+.source-time .material-symbols-rounded { font-size:16px; }
+.source-mount { padding:.85rem 1rem; }
+.source-footer { display:none; padding:.6rem 1rem; border-top:1px solid $line; background:#f8fbf9; border-radius:0 0 .85rem .85rem; }
+.source-footer:has(.source-time) { display:block; }
+.source-problem { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.7rem 1rem; margin:1rem; padding:1rem; border:1px solid #edc9cb; border-radius:.7rem; background:#fff4f3; color:#9b3037; }
+.source-problem > .material-symbols-rounded { margin-top:.2rem; }
+.source-problem > div { flex:1 1 16rem; min-width:0; }
+.source-problem p { margin:.4rem 0; font-size:$text-small; }
+.source-problem .hint { color:#744b4f; }
+.source-problem > button { flex:0 1 auto; }
+.source-problem a,.empty a { display:inline-block; font-size:$text-small; color:$accent-strong; margin:4px 12px 4px 0; }
+.remark-list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.empty { padding:20px; border:1px dashed $line; border-radius:8px; background:$surface; }
+@media(max-width:650px) { .source-heading,.source-mount,.source-footer { padding:.75rem; } .remarks-filters { align-items:stretch; padding:.75rem; gap:.75rem; } .remarks-filters label:first-child { width:100%; } .filter-summary { flex-basis:100%; } .refresh-all { margin-left:0; } .source-problem { margin:.75rem; padding:.75rem; } .source-problem > button { width:100%; } }

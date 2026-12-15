@@ -1,0 +1,11 @@
+<section class="graph-loading" [attr.role]="error() ? 'alert' : 'status'" [attr.aria-busy]="!error()">
+  <span class="graph-label-font-probe" aria-hidden="true">Переход</span>
+  @if (error()) {
+    <h2>Не удалось загрузить граф</h2>
+    <p>{{ error() }}</p>
+    <button appButton class="button button-primary" type="button" (click)="retry.emit()">Повторить загрузку</button>
+  } @else {
+    <div class="loading-heading"><span class="spinner" aria-hidden="true"></span><h2>Загрузка графа</h2></div>
+    <p>Получаем этапы и связи процесса…</p>
+  }
+</section>

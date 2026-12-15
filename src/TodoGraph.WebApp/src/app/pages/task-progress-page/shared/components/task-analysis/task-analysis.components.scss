@@ -1,0 +1,82 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; min-width: 0; margin: 16px 0; padding: 18px 20px; border: 1px solid $line; border-radius: 12px; background: $surface; }
+section, header > div, .analysis-detail { min-width: 0; }
+header, .detail-heading, .history-entry { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 18px; }
+h2 { margin: 0; font-size: $text-section; line-height: $leading-heading; }
+h3 { margin: 0; font-size: $text-lead; line-height: $leading-heading; }
+h4 { font-size: $text-body; margin: 16px 0 8px; }
+p { margin: 8px 0; font-size: $text-body; line-height: $leading-body; overflow-wrap: anywhere; }
+header p, .hint, .metadata { font-size: $text-small; color: $muted; }
+button { max-width: 100%; padding: 8px 12px; border: 1px solid $line; border-radius: 7px; background: $surface; color: $accent-strong; font-size: $text-small; line-height: $leading-body; white-space: normal; text-align: left; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+.start, .selected { background: $accent-soft; border-color: $accent; }
+.history-toggle { margin: 12px 0; background: transparent; }
+.analysis-history, .files { padding: 0; margin: 12px 0; list-style: none; }
+.analysis-history { display: grid; gap: 6px; max-height: 20rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.history-entry { width: 100%; box-sizing: border-box; }
+.history-entry > span { min-width: 0; overflow-wrap: anywhere; }
+.history-entry .metadata { display: block; margin-top: 4px; }
+.state { font-size: $text-small; overflow-wrap: anywhere; }
+.state[data-tone='partial'] { color: $warning; }
+.state[data-tone='failed'], .error { color: $danger; }
+.state[data-tone='completed'], .active-state { color: $accent-strong; }
+.active-state { font-size: $text-small; }
+.analysis-detail { margin-top: 8px; padding-top: 16px; border-top: 1px solid $line; }
+summary, a { font-size: $text-small; color: $accent-strong; cursor: pointer; overflow-wrap: anywhere; }
+.coverage { margin-top: 18px; padding: 12px; border: 1px solid $line; border-radius: 8px; }
+.gaps { padding-left: 22px; }
+.gaps li { margin: 10px 0; overflow-wrap: anywhere; }
+.files > li { padding: 12px 0; border-top: 1px solid $line; overflow-wrap: anywhere; }
+.files strong { font-size: $text-body; }
+code { font-size: $text-small; overflow-wrap: anywhere; }
+.review-note { white-space: pre-wrap; }
+.comment-form { display: grid; gap: 6px; margin: 14px 0; }
+.comment-form p { margin: 0; }
+.comment-count { font-size: $text-caption; color: $muted; text-align: right; }
+.analysis-comment { margin: 12px 0; padding: 12px; border: 1px solid $line; border-radius: 8px; }
+.analysis-comment h4 { margin: 0 0 6px; }
+.analysis-comment p { white-space: pre-wrap; }
+.continuation-actions { margin: 12px 0; }
+.cumulative-progress { margin: 16px 0; padding: 14px 16px; border: 1px solid $line; border-radius: 8px; background: $accent-soft; min-width: 0; }
+.progress-heading, .notes-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.progress-heading p { margin: 0; font-weight: 650; }
+.reading-progress { margin-bottom: 4px; }
+.estimate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 12px 0; padding-top: 8px; border-top: 1px solid $line; }
+.estimate-grid > div { min-width: 0; }
+.estimate-grid p { margin: 6px 0; }
+.eta-value { font-size: $text-lead; }
+@media (max-width: 760px) { .estimate-grid { grid-template-columns: minmax(0, 1fr); } }
+.current-file { font-size: $text-small; }
+.notes-shortcut { margin-top: 4px; background: $surface; }
+.content-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; border-bottom: 1px solid $line; }
+.content-tabs button { display: flex; align-items: center; gap: 8px; background: transparent; border-color: transparent; font-weight: 650; }
+.content-tabs button[aria-selected='true'] { border-color: $accent; background: $accent-soft; color: $ink; }
+.content-tabs span { padding: 1px 6px; border-radius: 5px; background: $surface; font-size: $text-caption; }
+.notes-heading { margin: 16px 0 0; }
+.notes-heading h4, .notes-heading p { margin: 0; }
+.conclusion { margin: 12px 0; border: 1px solid $line; border-radius: 8px; overflow-wrap: anywhere; min-width: 0; }
+.conclusion.expanded { border-color: $accent; }
+.conclusion-toggle { display: grid; gap: 10px; width: 100%; border: 0; padding: 16px; background: transparent; color: $ink; }
+.conclusion-toggle strong { font-size: $text-lead; line-height: $leading-heading; }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: $text-caption; color: $muted; }
+.kind { padding: 3px 8px; border-radius: 5px; color: $accent-strong; background: $accent-soft; }
+.kind[data-kind='Historical'] { background: $canvas; color: $muted; }
+.note-preview { font-size: $text-body; line-height: $leading-body; color: $muted; }
+.note-action { color: $accent-strong; font-size: $text-small; }
+.conclusion-body { padding: 0 16px 16px; }
+.conclusion-body app-markdown, .report-body { display: block; max-width: 80ch; }
+.report-body { margin-top: 20px; }
+.empty-state { padding: 24px 16px; margin: 16px 0; background: $canvas; border-radius: 8px; }
+.empty-state h4 { margin-top: 0; }
+.analysis-info { margin-top: 24px; padding-top: 14px; border-top: 1px solid $line; }
+.analysis-info > summary { color: $muted; }
+.conclusion li { min-width: 0; overflow-wrap: anywhere; }
+.pause-reason { white-space: pre-wrap; }
+.transition-list { list-style: none; padding: 0; display: grid; gap: 12px; }
+.transition-list > li { min-width: 0; padding: 14px; border: 1px solid $line; border-radius: 8px; overflow-wrap: anywhere; }
+.transition-timing { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 12px 0; }
+.transition-timing dt { font-size: $text-small; color: $muted; }
+.transition-timing dd { font-size: $text-body; margin: 4px 0 0; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+@media (max-width: 620px) { :host { padding: 14px; } header .start { width: 100%; text-align: center; } .coverage { padding: 10px; } }

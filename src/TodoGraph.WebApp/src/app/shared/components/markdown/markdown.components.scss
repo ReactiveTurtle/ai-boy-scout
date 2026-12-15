@@ -1,0 +1,5 @@
+@use './markdown-content' as markdown;
+app-markdown { display: block; min-width: 0; }
+app-markdown .markdown-content { @include markdown.content; }
+app-markdown .markdown-content > :first-child { margin-top: 0; }
+app-markdown .markdown-content > :last-child { margin-bottom: 0; }

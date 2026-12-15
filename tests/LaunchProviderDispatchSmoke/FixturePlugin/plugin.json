@@ -1,0 +1,1 @@
+{"id":"launch-dispatch-proof","name":"Изолированная проверка host dispatch","version":"1.0.0","apiVersion":1,"assembly":"LaunchProviderDispatch.Plugin.dll","dependencies":["application-launch"],"contributions":[]}

@@ -1,0 +1,12 @@
+<nav role="tablist" aria-label="Раздел задачи">
+  @for (panel of panels; track panel.id; let index = $index) {
+    <button #tab appButton [id]="'task-' + panel.id + '-tab'" role="tab" type="button" [attr.aria-controls]="'task-' + panel.id + '-panel'"
+      [attr.aria-selected]="active() === panel.id" [attr.tabindex]="active() === panel.id ? 0 : -1"
+      [attr.aria-description]="panel.id === 'diff' && diffNeedsAttention() ? 'Файловый комментарий требует проверки сохранения или исходной версии.' : null"
+      [attr.title]="panel.id === 'diff' && diffNeedsAttention() ? 'Файловый комментарий требует вашего действия' : null" (click)="panelChange.emit(panel.id)" (keydown)="key($event, index)">
+      {{ panel.label }}
+      @if (panel.id === 'progress' && needsResponse()) { <span class="attention-dot" role="img" aria-label="Требуется ответ" title="Требуется ответ"></span> }
+      @if (panel.id === 'diff' && diffNeedsAttention()) { <span class="attention-dot" aria-hidden="true"></span> }
+    </button>
+  }
+</nav>

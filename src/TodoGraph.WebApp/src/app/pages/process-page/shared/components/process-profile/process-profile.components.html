@@ -1,0 +1,8 @@
+<form id="graph-process-form" (ngSubmit)="saveProfile.emit()" aria-label="Параметры процесса">
+  <fieldset [disabled]="state().busy">
+    <label>Название процесса<input name="graphProcessName" required [ngModel]="state().name" (ngModelChange)="nameChange.emit($event)" /></label>
+    <label>Модель процесса<select aria-label="Модель процесса" name="graphProcessModel" [ngModel]="state().model" (ngModelChange)="modelChange.emit($event)"><option value="">Выберите модель…</option>@for (group of state().groups; track group.providerId) { <optgroup [label]="group.providerId">@for (model of group.models; track model.id) { <option [value]="model.id">{{ model.name }}</option> }</optgroup> }</select></label>
+    <label>Вариант размышлений<select aria-label="Вариант размышлений процесса" name="graphProcessVariant" [ngModel]="state().variant" (ngModelChange)="variantChange.emit($event)"><option value="">По умолчанию</option>@for (variant of state().variants; track variant.id) { <option [value]="variant.id">{{ variant.label }}</option> }</select></label>
+    <label>Общий промпт<textarea name="graphProcessPrompt" rows="5" [ngModel]="state().prompt" (ngModelChange)="promptChange.emit($event)"></textarea></label>
+  </fieldset>
+</form>

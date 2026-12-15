@@ -1,0 +1,13 @@
+{
+  "id": "safe-rebase",
+  "name": "Безопасный rebase",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "runtimeMode": "isolated-v1",
+  "assembly": "SafeRebase.Plugin.dll",
+  "exports": ["assignment-guard"],
+  "contributions": [
+    { "slot": "worktree.tab", "entry": "ui/main.js", "element": "tg-safe-rebase", "title": "Безопасный rebase", "order": 50 }
+  ],
+  "dependencies": []
+}

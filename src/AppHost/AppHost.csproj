@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- dotnet/runtime#136481: collectible plugin thread-static lifetime fix. -->
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Keep the installed executable name/runner stable; its composition is now outside both modules. -->
+    <AssemblyName>TodoGraph.Api</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <ProjectReference Include="../TodoGraph.Api/TodoGraph.Api.csproj" />
+    <ProjectReference Include="../Modules/SessionManagement/SessionManagement.csproj" />
+    <ProjectReference Include="../Modules/GitWorkspaces/GitWorkspaces.csproj" />
+    <ProjectReference Include="../Modules/Inbox/Inbox.csproj" />
+    <ProjectReference Include="../Modules/Contracts/ModuleContracts.csproj" />
+    <ProjectReference Include="../Plugins/Host/TodoGraph.Plugins.Host.csproj" />
+    <Content Include="../TodoGraph.Api/wwwroot/**/*" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../TodoGraph.Api/appsettings*.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

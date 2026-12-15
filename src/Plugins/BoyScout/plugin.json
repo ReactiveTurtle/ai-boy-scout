@@ -1,0 +1,13 @@
+{
+  "id": "boy-scout", "name": "Boy Scout", "version": "1.0.0", "apiVersion": 1,
+  "runtimeMode": "isolated-v1", "assembly": "BoyScout.Plugin.dll", "dependencies": [],
+  "contributions": [
+    { "slot": "page", "entry": "ui/main.js", "element": "tg-boy-scout", "order": 35 },
+    { "slot": "project.tab", "entry": "ui/main.js", "element": "tg-boy-scout", "title": "Boy Scout", "order": 35 }
+  ],
+  "api": { "contractVersion": "1.0", "description": "Project-scoped verified engineering observations and read-only AI triage. Neither an observation nor an AI answer authorizes a fix, task execution or Git writes. External trusted loopback HTTP clients use documented project routes and stable requestIds; inter-plugin controlled writes are not declared.", "operations": [
+    { "id": "reports.list", "description": "Read reports of this project. Cursor paging never truncates the saved report; disabled is an error, not empty success.", "method": "GET", "path": "/projects/{projectId}/reports", "context": "project", "readOnly": true, "parameters": [{ "name": "status", "location": "query", "required": false, "schema": { "type": "string" } }, { "name": "query", "location": "query", "required": false, "schema": { "type": "string" } }, { "name": "before", "location": "query", "required": false, "schema": { "type": "integer" } }, { "name": "limit", "location": "query", "required": false, "schema": { "type": "integer" } }], "responseSchema": { "type": "object", "properties": { "items": { "type": "array", "items": { "type": "object" } }, "total": { "type": "integer" }, "nextBefore": { "type": "integer" }, "observedAt": { "type": "string" } } }, "permissions": [] },
+    { "id": "reports.detail", "description": "Read the full original report, AI attempts, status history and lossless legacy history. Does not start AI.", "method": "GET", "path": "/projects/{projectId}/reports/{id}", "context": "project", "readOnly": true, "parameters": [{ "name": "id", "location": "path", "required": true, "schema": { "type": "string" } }], "responseSchema": { "type": "object" }, "permissions": [] },
+    { "id": "reports.receipt", "description": "Reconcile one original HTTP requestId without repeating a write.", "method": "GET", "path": "/projects/{projectId}/receipts/{requestId}", "context": "project", "readOnly": true, "parameters": [{ "name": "requestId", "location": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responseSchema": { "type": "object" }, "permissions": [] }
+  ] }
+}

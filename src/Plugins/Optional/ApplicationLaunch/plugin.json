@@ -1,0 +1,13 @@
+{
+  "id": "application-launch",
+  "name": "Запуск приложений",
+  "version": "1.3.2",
+  "runtimeMode": "isolated-v1",
+  "exports": ["application-launch-engine"],
+  "apiVersion": 1,
+  "assembly": "ApplicationLaunch.Plugin.dll",
+  "contributions": [
+    { "slot": "repository.row-tags", "entry": "ui/main.js", "element": "tg-application-launch-summary", "order": 30 },
+    { "slot": "worktree.toolbar", "entry": "ui/main.js", "element": "tg-application-launch-summary", "order": 30 }
+  ]
+}

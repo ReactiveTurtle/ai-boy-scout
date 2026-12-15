@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/TodoGraph.Api/TodoGraph.Api.csproj" /><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup><Content Include="../Fixtures/default-development-revision-13.md" Link="default-development-revision-13.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+</Project>

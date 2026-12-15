@@ -1,0 +1,62 @@
+<header class="repository-header" [class.repository-overview]="vm.section() !== 'work'">
+  <div class="repository-title"><a class="repository-back" [routerLink]="['/projects', vm.projectId]" aria-label="Worktree репозитория"><app-icon name="account_tree" [size]="28" /></a>
+    <div class="heading-text">
+      @if (vm.section() !== 'work') { <span class="eyebrow">РЕПОЗИТОРИЙ</span> }
+      <div class="branch-heading"><h1>{{ vm.branch() }}</h1>
+        @if (vm.section() === 'work') { <details class="repository-details"><summary aria-label="Сведения о worktree" title="Сведения о worktree"><app-icon name="info" [size]="20" /></summary><div class="repository-path"><code>{{ vm.directory() }}</code><button appButton type="button" class="copy-path" aria-label="Скопировать путь worktree" title="Скопировать путь" (click)="vm.copyDirectory()"><app-icon name="content_copy" [size]="17" /></button></div></details> }
+      </div>
+      @if (vm.section() !== 'work') { <div class="repository-path"><code [title]="vm.directory()">{{ vm.directory() }}</code><button appButton type="button" class="copy-path" aria-label="Скопировать путь worktree" title="Скопировать путь" (click)="vm.copyDirectory()"><app-icon name="content_copy" [size]="17" /></button></div> }
+    </div>
+  </div>
+  <div class="header-actions"><button appButton type="button" class="header-button" aria-label="Открыть папку" title="Открыть папку" [disabled]="!vm.ready() || vm.openingFolder()" (click)="vm.openFolder()"><app-icon name="folder_open" [size]="18" /><span class="header-button-label">Открыть папку</span></button><button appButton type="button" class="header-button" aria-label="Обновить" title="Обновить" [disabled]="vm.loading()" (click)="vm.refreshAll()"><app-icon name="refresh" [size]="18" /><span class="header-button-label">Обновить</span></button></div>
+</header>
+@if (vm.actionNotice(); as notice) { <p class="action-notice" role="status">{{ notice }}</p> }
+@if (vm.navigationNotice(); as notice) { <div class="navigation-notice" role="alert"><p>{{ notice }}</p><button type="button" (click)="vm.pluginTabs.retry()">Проверить доступность вкладок</button> <a [routerLink]="['/projects', vm.projectId, 'settings']" fragment="plugins">Настроить плагины проекта</a></div> }
+@if (vm.loading()) { <p role="status">Проверяем рабочую копию…</p> }
+@if (vm.error(); as error) { <div class="notice notice-error" role="alert"><p>{{ error }}</p><button appButton class="button button-quiet" type="button" [disabled]="vm.loading()" (click)="vm.load()">Проверить снова</button></div> }
+@if (vm.directory()) {
+  <div class="worktree-toolbar">
+    <nav class="workspace-tabs" aria-label="Разделы рабочей копии">
+      <button type="button" title="Чат разработки и управление процессом" [attr.aria-label]="'Работа и процессы — Чат разработки' + (vm.work.run() ? ': ' + vm.work.status() : '') + (vm.workNeedsAttention() ? ', требуется внимание' : '')" [attr.aria-pressed]="vm.section() === 'work'" (click)="vm.showSection('work')"><app-icon name="chat_bubble_outline" [size]="19" />Чат @if (vm.work.run() && vm.section() !== 'work') { <span>{{ vm.work.status() }}</span> }@if (vm.workNeedsAttention()) { <strong title="Требует внимания" aria-label="Требует внимания">!</strong> }</button>
+      <button type="button" [attr.aria-pressed]="vm.section() === 'changes'" (click)="vm.showSection('changes')"><app-icon name="difference" [size]="19" />Изменения</button>
+      @for (tab of vm.pluginTabs.visible(); track tab.key) { <button type="button" [title]="tab.pluginName" [attr.aria-label]="tab.title" [attr.aria-description]="(vm.pluginTabs.status(tab.key)?.busy ? 'Выполняется действие. ' : '') + (vm.pluginTabs.status(tab.key)?.attention ? 'Требует внимания.' : '')" [attr.aria-pressed]="vm.section() === tab.key" [disabled]="!tab.enabled || vm.pluginTabs.loading() || !!vm.pluginTabs.error()" (click)="vm.showSection(tab.key)">{{ tab.title }}@if (tab.enabled) { @if (vm.pluginTabs.status(tab.key)?.busy) { <span class="tab-spinner" role="status" aria-label="Выполняется действие плагина"></span> }@if (vm.pluginTabs.status(tab.key)?.count) { <span>{{ vm.pluginTabs.status(tab.key)?.count }}</span> }@if (vm.pluginTabs.status(tab.key)?.attention) { <strong title="Требует внимания" aria-label="Требует внимания">!</strong> } }</button> }
+    </nav>
+    <div class="worktree-plugin-actions"><app-plugin-slot slot="worktree.toolbar" [context]="vm.pluginContext()" (changed)="vm.pluginChanged($event)" (navigationRequested)="vm.navigateContribution($event)" /><app-plugin-slot class="commit-slot" slot="worktree.commit" [context]="vm.pluginContext()" (changed)="vm.pluginChanged($event)" (navigationRequested)="vm.navigateContribution($event)" /></div>
+  </div>
+  @if (vm.state(); as state) { @if (state.conflicts || state.operation || state.ahead !== null || (vm.workNeedsAttention() && vm.section() !== 'work')) { <div class="git-state" aria-label="Состояние worktree">@if (state.conflicts) { <strong>Есть конфликты</strong> }@if (state.operation) { <strong>Git-операция: {{ state.operation }}</strong> }@if (state.ahead !== null) { <span>↑ {{ state.ahead }} впереди · ↓ {{ state.behind }} позади</span> }@if (vm.workNeedsAttention() && vm.section() !== 'work') { <button type="button" (click)="vm.showSection('work')">Работа требует внимания — открыть</button> }</div> } }
+}
+@if (vm.directory()) {
+  <div class="workspace-content" [class.with-panels]="vm.panels.available().length > 0">
+  <section class="workspace-main" aria-label="Основное содержимое рабочей копии">
+  <app-plugin-slot [hidden]="vm.section() !== 'changes'" slot="worktree.changes" [context]="vm.changesContext()" (managed)="vm.setPluginChangesManaged($event)" (changed)="vm.pluginChanged($event)" (navigationRequested)="vm.navigateContribution($event)" />
+  @if (vm.pluginTabs.selected() && vm.pluginTabs.loading()) { <div class="tab-loading" role="status" aria-label="Загрузка вкладок плагинов" aria-busy="true"><span class="tab-spinner"></span></div> }
+  @if (vm.pluginTabs.unavailable(); as reason) { <section class="plugin-tab-unavailable" role="alert"><p>{{ reason }}</p><button type="button" (click)="vm.pluginTabs.retry()">Проверить доступность вкладки</button> <a [routerLink]="['/projects', vm.projectId, 'settings']" fragment="plugins">Настроить плагины проекта</a></section> }
+  @for (tab of vm.pluginTabs.mounted(); track tab.key) { <app-plugin-slot [hidden]="vm.section() !== tab.key" slot="worktree.tab" [pluginId]="tab.pluginId" [element]="tab.element" [context]="vm.tabContext(tab.key)" (changed)="vm.pluginChanged($event)" (tabstatus)="vm.pluginTabs.setStatus(tab.key, $event)" (navigationRequested)="vm.navigateContribution($event)" /> }
+  <div class="chat-area" [hidden]="vm.section() !== 'work'">
+    <app-plugin-slot class="fill" slot="development.dialog" pluginId="development-chat" [context]="vm.dialogContext()" (changed)="vm.pluginChanged($event)" (navigationRequested)="vm.navigateContribution($event)">
+      <div plugin-content slot="toolbar" class="process-toolbar">
+        <ng-template #processActions>
+        <button appButton type="button" title="Контекст worktree" aria-label="Контекст worktree" [attr.aria-expanded]="vm.work.panel() === 'context'" (click)="vm.work.togglePanel('context')"><app-icon name="description" [size]="20" />Контекст</button>
+        @if (!vm.work.active()) { <button appButton type="button" title="Выбрать процесс" aria-label="Выбрать процесс" [attr.aria-expanded]="vm.work.panel() === 'start'" (click)="vm.work.togglePanel('start')"><app-icon name="account_tree" [size]="20" />Процесс</button> }
+        @if (vm.work.run() || vm.work.history().length || vm.work.legacy().length) { <button appButton type="button" title="Документы и история процессов" aria-label="Документы и история процессов" [attr.aria-expanded]="vm.work.panel() === 'results'" (click)="vm.work.togglePanel('results')"><app-icon name="folder_open" [size]="20" />Документы</button> }
+        </ng-template>
+        <div class="process-toolbar-inline"><ng-container [ngTemplateOutlet]="processActions" /></div>
+        <details class="process-tools-menu" [open]="vm.work.toolsOpen()" (toggle)="vm.work.toolsOpen.set($any($event.target).open)"><summary aria-label="Действия worktree" title="Контекст, процесс и документы"><app-icon name="more_horiz" [size]="22" /></summary><div class="process-menu-content"><ng-container [ngTemplateOutlet]="processActions" /></div></details>
+      </div>
+      <div plugin-content slot="process" id="worktree-process-actions" tabindex="-1" [hidden]="!vm.work.hasContent()"><app-worktree-work [vm]="vm.work" [processPickerRequest]="vm.processPickerRequest()" /></div>
+    </app-plugin-slot>
+  </div>
+   @if (vm.section() === 'changes' && !vm.pluginChangesManaged()) { <section role="status"><p>Плагин просмотра изменений не подключён. Встроенный viewer не используется вместо отключённого владельца.</p><a [routerLink]="['/projects', vm.projectId, 'settings']" fragment="plugins">Плагины проекта</a></section> }
+  </section>
+  @if (vm.panels.available().length) {
+    <aside class="worktree-panels" aria-label="Панели плагинов рабочей копии">
+      @for (panel of vm.panels.available(); track panel.key) {
+        <section class="worktree-panel" [attr.aria-label]="panel.title">
+          <header><h2>{{ panel.title }}</h2><p>{{ panel.pluginName }}</p></header>
+          <app-plugin-slot slot="worktree.panel" [pluginId]="panel.pluginId" [element]="panel.element" [context]="vm.panelContext()" (changed)="vm.pluginChanged($event)" (navigationRequested)="vm.navigateContribution($event)" />
+        </section>
+      }
+    </aside>
+  }
+  </div>
+}

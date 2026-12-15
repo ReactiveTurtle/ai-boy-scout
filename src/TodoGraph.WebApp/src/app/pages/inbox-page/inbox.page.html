@@ -1,0 +1,61 @@
+<div class="inbox-heading">
+  <div><h1>Входящие</h1><p>События процессов и запросы, требующие внимания</p></div>
+  <div class="refresh-controls">
+    <span>{{ vm.updatedLabel() }}</span>
+    <button appButton class="button button-secondary" type="button" [attr.aria-pressed]="vm.soundEnabled()" aria-label="Звук новых входящих" (click)="vm.toggleSound()">
+      <app-icon [name]="vm.soundEnabled() ? 'volume_up' : 'volume_off'" [size]="20" /> {{ vm.soundLabel() }}
+    </button>
+    <span class="auto-refresh-note"><app-icon name="sync" [size]="20" /><span>Обновляем статусы автоматически каждые 3 секунды</span></span>
+    <button appButton class="button button-secondary" type="button" [disabled]="vm.loading()" (click)="vm.refresh()">
+      <app-icon name="refresh" [size]="20" /> {{ vm.loading() ? 'Обновляем…' : 'Обновить' }}
+    </button>
+  </div>
+</div>
+
+@if (vm.connectionItems().length > 0) {
+  <section class="connection-banner" aria-label="Связь с OpenCode" role="status">
+    <app-icon class="connection-symbol" name="hub" [size]="28" />
+    <div class="connection-copy"><h2>{{ vm.connectionTitle() }}</h2><p>{{ vm.connectionMessage() }}</p></div>
+    <button appButton class="button check-connection" type="button" [disabled]="vm.checkingConnection()" (click)="vm.checkConnection()">
+      @if (vm.checkingConnection()) { <span class="spinner"></span> } {{ vm.checkingConnection() ? 'Проверяем…' : 'Проверить связь' }}
+    </button>
+  </section>
+}
+
+@if (vm.error()) {
+  <div class="notice notice-error inbox-error" role="alert">
+    <span>{{ vm.error() }}</span>
+    <button appButton class="button button-secondary" type="button" [disabled]="vm.loading()" (click)="vm.refresh()">Повторить</button>
+  </div>
+}
+
+<div class="inbox-toolbar">
+  <nav class="inbox-filters" aria-label="Фильтр входящих">
+    <button type="button" [class.selected]="vm.filter() === 'attention'" [attr.aria-pressed]="vm.filter() === 'attention'" (click)="vm.selectFilter('attention')">Требуют внимания <span class="filter-count">{{ vm.pendingCount() }}</span></button>
+    <button type="button" [class.selected]="vm.filter() === 'all'" [attr.aria-pressed]="vm.filter() === 'all'" (click)="vm.selectFilter('all')">Все</button>
+    <button type="button" [class.selected]="vm.filter() === 'completed'" [attr.aria-pressed]="vm.filter() === 'completed'" (click)="vm.selectFilter('completed')">Завершённые <span class="filter-count">{{ vm.completedCount() }}</span></button>
+  </nav>
+  <label class="inbox-search"><app-icon name="search" [size]="21" /><input type="search" aria-label="Поиск по задачам" placeholder="Поиск по задачам" [value]="vm.query()" (input)="vm.setQuery($any($event.target).value)" /></label>
+</div>
+
+@if (vm.loading() && vm.items().length === 0) {
+  <div class="inbox-empty"><span class="spinner"></span><span>Проверяем входящие запросы…</span></div>
+} @else if (vm.visibleCount() === 0) {
+  <section class="inbox-empty">
+    <app-icon name="inbox" [size]="34" />
+    <h2>{{ vm.items().length === 0 ? 'Входящих пока нет' : 'Нет подходящих событий' }}</h2>
+    <p>{{ vm.items().length === 0 ? 'Здесь появятся события процессов, вопросы и запросы доступа.' : 'Попробуйте изменить поиск или выбранный фильтр.' }}</p>
+    @if (vm.items().length > 0) { <button class="text-button" type="button" (click)="vm.clearFilters()">Показать все события</button> }
+  </section>
+}
+
+<section class="inbox-list" aria-label="Состояния процессов и запросы OpenCode">
+  @for (group of vm.groups(); track group.key) {
+    <section class="inbox-group" [hidden]="group.visibleCount === 0" [attr.aria-label]="group.title">
+      <h2 class="group-heading">{{ group.title }} <span>{{ group.visibleCount }}</span></h2>
+      @for (item of group.items; track item.id) {
+        <app-inbox-card [hidden]="!vm.isVisible(item)" [exitKind]="vm.exitKind(item.id)" [item]="item" [presentation]="vm.processState(item)" [requestLabel]="vm.requestLabel(item)" [projectLabel]="vm.projectLabel(item)" [available]="vm.available()" [busy]="vm.isSubmitting(item.id)" [sessionReply]="vm.sessionReplyDraft(item)" (sessionReplyToggle)="vm.toggleSessionReply(item)" (sessionReplyText)="vm.setSessionReplyText(item, $event)" (sessionReplySend)="vm.sendSessionReply(item)" (permissionReply)="vm.replyToPermission(item, $event)" (questionAnswer)="vm.submitQuestion(item, $event)" (questionReject)="vm.rejectQuestion(item)" (notificationRead)="vm.markNotificationRead(item)" />
+      }
+    </section>
+  }
+</section>

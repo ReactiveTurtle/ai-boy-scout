@@ -1,0 +1,98 @@
+<section aria-label="Сбор правил агентом"><h2>Собрать правила проекта агентом</h2>
+  <p>Сборщик предложит отдельные правила с цитатами и привязками к этапам. Это черновик, не проверка соблюдения и не разрешение на переход. Процесс, реестр и действующие задачи не изменяются.</p>
+  @if (vm().error()) { <p role="alert" class="error">{{ vm().error() }}</p> }
+  <label>Источники для агента-сборщика, по одному пути на строку<textarea rows="3" [ngModel]="vm().sourcePaths()" (ngModelChange)="vm().setSourcePaths($event)"></textarea></label>
+  <button type="button" [disabled]="vm().busy()" (click)="vm().preview()">Прочитать источники для сборщика</button>
+  @for (source of vm().sources(); track source.path) { <details><summary>{{ source.path }} · {{ source.sha256 }}</summary><pre>{{ source.content }}</pre></details> }
+  <label><span id="rule-collection-process-label">Процесс для сборщика</span><select aria-labelledby="rule-collection-process-label" [ngModel]="vm().processId()" (ngModelChange)="vm().selectProcess($event)">@for (process of vm().processes(); track process.id) { <option [value]="process.id">{{ process.name }}</option> }</select></label>
+  <label>Модель агента-сборщика<input [ngModel]="vm().modelId()" (ngModelChange)="vm().modelId.set($event)" /></label>
+  <label>Вариант модели сборщика<input [ngModel]="vm().variant()" (ngModelChange)="vm().variant.set($event)" /></label>
+  <button type="button" [disabled]="vm().busy() || !vm().sources().length || !vm().processId() || !vm().modelId()" (click)="vm().start()">Собрать черновик агентом</button>
+  <h3>Последние 20 сборов</h3>
+  @for (collection of vm().history(); track collection.id) {
+    <button type="button" class="history" [disabled]="vm().busy()" (click)="vm().select(collection.id)">{{ collection.createdAt }} — {{ vm().statusLabel(collection.status) }}</button>
+  } @empty { <p>Сборы ещё не запускались.</p> }
+  @if (vm().detail(); as detail) {
+    <article aria-label="Черновик правил проекта"><h3>{{ vm().statusLabel(detail.collection.status) }}</h3>
+      <p>Процесс v{{ detail.processRevision }} · {{ detail.model }} {{ detail.variant || '' }}</p>
+      <p class="metadata">Снимок: {{ detail.fingerprint }}</p>
+      @if (detail.freshness !== 'Current') { <p class="warning" role="status">Актуальность не подтверждена. {{ detail.freshnessReason }}</p> }
+      @if (detail.collection.error) { <p class="error">{{ detail.collection.error }}</p> }
+      @if (detail.chatUrl) { <p><a [href]="detail.chatUrl" target="_blank" rel="noopener noreferrer">Чат агента-сборщика</a></p> }
+      @if (vm().canCancel()) { <button type="button" [disabled]="vm().busy()" (click)="vm().cancel()">Отменить сбор</button> }
+      @if (detail.collection.status === 'NeedsReconciliation') {
+        <label>Chat ID существующего чата сборщика<input [ngModel]="vm().chatId()" (ngModelChange)="vm().chatId.set($event)" /></label>
+        <button type="button" [disabled]="vm().busy() || !vm().chatId()" (click)="vm().reconcile()">Сверить чат сборщика</button>
+      }
+      <details><summary>Закреплённые источники и области действия</summary>@for (source of detail.sources; track source.path) { <p>{{ source.path }} · область: {{ source.scopePath }} · {{ source.sha256 }}</p> }</details>
+      @if (detail.draft; as draft) {
+        <p role="status">Предложено правил: {{ draft.rules.length }}. Извлечение выполнено ИИ; семантическая полнота не гарантируется. Публикация возможна только после явного решения по каждому кандидату и замечанию.</p>
+        @for (source of draft.sources; track source.path) { <p>{{ source.path }} — {{ vm().sourceStatusLabel(source.status) }}: {{ source.summary }}</p> }
+        @for (rule of draft.rules; track rule.id) {
+          <section class="candidate" [attr.aria-label]="'Кандидат ' + rule.id"><h4>{{ rule.id }}</h4><p>{{ rule.instruction }}</p><p>Область: {{ rule.scopePath }} · вид проверки: {{ rule.verificationKind }}</p>
+            @for (citation of rule.citations; track $index) { <p>{{ citation.path }} · {{ citation.offset }}+{{ citation.length }}</p><blockquote>{{ citation.quote }}</blockquote> }
+            @for (stage of rule.stages; track stage.stageId) { <p>Этап «{{ vm().stageLabel(stage.stageId) }}»: {{ stage.reason }}</p> }
+            @if (rule.unassignedReason) { <p class="warning">Не привязано к этапу: {{ rule.unassignedReason }}</p> }
+            @if (vm().ruleDecision(rule.id); as decision) {
+              <label><span [id]="'decision-label-' + rule.id">Решение по {{ rule.id }}</span><select [disabled]="vm().busy()" [attr.aria-labelledby]="'decision-label-' + rule.id" [ngModel]="decision.choice" (ngModelChange)="vm().setRule(rule.id, 'choice', $event)">
+                <option value="">Не рассмотрено</option><option value="accept">Принять</option><option value="reject">Отклонить</option>
+              </select></label>
+              <label>Основание решения по {{ rule.id }}<textarea rows="2" [disabled]="vm().busy()" [ngModel]="decision.reason" (ngModelChange)="vm().setRule(rule.id, 'reason', $event)"></textarea></label>
+              @if (decision.choice === 'accept') {
+                <fieldset [disabled]="vm().busy()"><legend>Подтверждённые этапы для {{ rule.id }}</legend>
+                  @for (stage of decision.stages; track stage.stageId) {
+                    <label class="check"><input type="checkbox" [ngModel]="stage.selected" (ngModelChange)="vm().setStage(rule.id, stage.stageId, 'selected', $event)" />{{ stage.title }}</label>
+                    @if (stage.selected) { <label>Основание этапа «{{ stage.title }}» для {{ rule.id }}<textarea rows="2" [ngModel]="stage.reason" (ngModelChange)="vm().setStage(rule.id, stage.stageId, 'reason', $event)"></textarea></label> }
+                  }
+                </fieldset>
+              }
+            }
+          </section>
+        }
+        @for (issue of draft.issues; track $index; let index = $index) {
+          <fieldset [disabled]="vm().busy()"><legend>Замечание {{ index + 1 }}</legend><p class="warning">{{ vm().issueLabel(issue.kind) }} [{{ issue.ruleIds.join(', ') }}]: {{ issue.description }}</p>
+            @if (vm().editor()?.issues?.[index]; as decision) {
+              <label><span [id]="'issue-label-' + index">Решение по замечанию {{ index + 1 }}</span><select [attr.aria-labelledby]="'issue-label-' + index" [ngModel]="decision.resolution" (ngModelChange)="vm().setIssue(index, 'resolution', $event)">
+                <option value="">Не рассмотрено</option><option value="ResolvedBySelection">Разрешено отбором кандидатов</option><option value="Dismissed">Замечание ошибочно — отклонить</option>
+              </select></label>
+              <label>Основание по замечанию {{ index + 1 }}<textarea rows="2" [ngModel]="decision.reason" (ngModelChange)="vm().setIssue(index, 'reason', $event)"></textarea></label>
+            }
+          </fieldset>
+        }
+        <label class="check"><input type="checkbox" [disabled]="vm().busy()" [ngModel]="vm().editor()?.emptySetApproved" (ngModelChange)="vm().setEmpty($event)" />Явно подтверждаю пустой проектный набор. Собственные правила этапов сохраняются.</label>
+        @if (vm().editor()?.bindingRevision !== vm().binding()?.revision) {
+          <p class="warning" role="status">Другая сессия опубликовала новую версию. Введённые решения сохранены; рассмотрите текущую версию перед заменой.</p>
+          <button type="button" [disabled]="vm().busy()" (click)="vm().rebaseDecisions()">Рассмотрел текущую версию, сохранить мои решения для её замены</button>
+        }
+        <p>Подтверждение заменяет проектный набор для этого процесса целиком. Общий процесс и действующие запуски не изменяются; проверка соблюдения ещё не подключена.</p>
+        <button type="button" [disabled]="!vm().canApprove()" (click)="vm().approve()">Подтвердить и опубликовать проектные привязки</button>
+        @if (vm().approvalNotice()) { <p role="status">{{ vm().approvalNotice() }}</p> }
+      }
+    </article>
+  }
+  @if (vm().binding(); as binding) {
+    <section aria-label="Опубликованные проектные привязки"><h3>Проектные привязки к этапам</h3>
+      <p>Текущая версия: {{ binding.current?.version?.number ?? 'нет' }}. Это проектный набор, не изменение общего процесса и не результат проверки.</p>
+      @for (version of binding.history; track version.id) { <button type="button" class="history" [disabled]="vm().busy()" (click)="vm().showVersion(version.id)">Просмотреть версию {{ version.number }}</button> }
+      @if (vm().historicalVersion()) { <button type="button" (click)="vm().showCurrent()">Показать текущую версию</button> }
+      @if (vm().displayedVersion(); as version) {
+        <h4>Просмотр версии {{ version.version.number }}</h4>
+        <p>Процесс v{{ version.processRevision }} · {{ version.version.createdAt }}</p>
+        @if (version.freshness !== 'Current') { <p role="status" class="warning">Исторический набор; актуальность не подтверждена. {{ version.freshnessReason }}</p> }
+        <button type="button" [disabled]="vm().busy()" (click)="vm().select(version.version.collectionId)">Открыть исходный черновик и цитаты</button>
+        <h4>Принятые проектные правила</h4>
+        @for (rule of version.rules; track rule.id) {
+          <p>{{ rule.id }}: {{ rule.instruction }}</p><p>Область: {{ rule.scopePath }} · {{ rule.verificationKind }}</p>
+          @for (stage of rule.stages; track stage.stageId) { <p>Этап «{{ vm().versionStageLabel(version, stage.stageId) }}»: {{ stage.reason }}</p> }
+        } @empty { <p>Явно подтверждён пустой проектный набор.</p> }
+        <details><summary>Все сохранённые решения человека</summary>
+          @for (decision of version.approval.rules; track decision.ruleId) { <p>{{ decision.ruleId }} — {{ decision.accepted ? 'Принято' : 'Отклонено' }}: {{ decision.reason }}</p> }
+          @for (issue of version.approval.issues; track issue.issueIndex) { <p>Замечание {{ issue.issueIndex + 1 }} — {{ issue.resolution === 'Dismissed' ? 'Отклонено' : 'Разрешено отбором' }}: {{ issue.reason }}</p> }
+        </details>
+        <details><summary>Собственные правила этапов в закреплённой редакции процесса (отдельно от проектных)</summary>
+          @for (stage of version.ownStageRules; track stage.stageId) { <h4>{{ stage.title }}</h4>@for (rule of stage.rules; track rule.id) { <p>{{ rule.id }}: {{ rule.instruction }}</p> } @empty { <p>Собственных правил нет.</p> } }
+        </details>
+      }
+    </section>
+  }
+</section>

@@ -1,0 +1,16 @@
+@if (images().length > 0) {
+  <div class="task-image-list" [class.task-image-list-compact]="size() === 'compact'">
+    @for (image of images(); track image.id; let index = $index) {
+      <figure>
+        @if (size() === 'full') {
+          <button appButton class="image-open" type="button" (click)="openedId.set(image.id)" [attr.aria-label]="'Открыть изображение «' + image.fileName + '»'">
+            <img [src]="image.url" [alt]="image.fileName" loading="lazy" />
+          </button>
+          <figcaption>{{ index + 1 }}. {{ image.fileName }}</figcaption>
+          @if (showRoles()) { <app-artifact-role [role]="image.role ?? null" [readOnly]="!editRoles()" [busy]="busy()" (changed)="roleChange.emit({ imageId: image.id, role: $event })" /> }
+        } @else { <img [src]="image.url" [alt]="image.fileName" loading="lazy" /> }
+      </figure>
+    }
+  </div>
+}
+@if (openedId(); as id) { <app-image-viewer [images]="gallery().length ? gallery() : images()" [initialImageId]="id" (closed)="openedId.set(null)" /> }

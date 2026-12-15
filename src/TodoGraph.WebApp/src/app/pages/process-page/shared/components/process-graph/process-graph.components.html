@@ -1,0 +1,58 @@
+<section class="graph-panel" aria-label="Граф этапов процесса" [attr.data-routing-pending]="routingPending()">
+  <app-process-graph-toolbar [processId]="processId()" [processName]="processName()" [processes]="processes()" [stageCount]="stageCount()" [scale]="scale()" [zoomLabel]="zoomLabel()" [busy]="busy()" [dirty]="dirty()" [layoutError]="layoutError()" (validateGraph)="validateGraph.emit()" (saveGraph)="saveGraph.emit()" (reloadGraph)="reloadGraph.emit()" (processSelected)="processSelected.emit($event)" (editStage)="editStageRequested.emit()" (addStage)="addStageRequested.emit()" (addConnection)="addConnectionRequested.emit()" (processEditor)="processRequested.emit()" (zoomIn)="zoom(1.2)" (zoomOut)="zoom(1 / 1.2)" (zoomTo)="zoom($event / scale())" (fit)="fit()" (arrange)="$event === 'compact' ? compact() : reset()" />
+  @if (layoutError()) { <p class="layout-error" role="status">{{ layoutError() }}</p> }
+  @if (connectingSourceId()) { <p class="connection-hint" role="status">Выберите целевой этап или узел завершения для новой связи.</p> }
+  <div class="graph-body">
+  @if (routingPending()) { <span class="routing-status" role="status">Расчёт связей…</span> }
+  <div #viewport class="graph-viewport" [class.panning]="panning()" tabindex="0" aria-label="Поле графа: зажмите мышь для свободного перемещения" (pointerdown)="panStart($event)" (pointermove)="panMove($event)" (pointerup)="panEnd($event)" (pointercancel)="panEnd($event)" (lostpointercapture)="panEnd($event)" (wheel)="wheel($event)">
+    <div class="graph-canvas">
+      <div class="graph-world" [style.width.px]="graph().width" [style.height.px]="graph().height" [style.transform]="worldTransform()">
+        <svg class="graph-connections" [attr.width]="graph().width" [attr.height]="graph().height" [attr.viewBox]="viewBox()" aria-label="Направления переходов">
+          <defs>
+            <marker id="graph-arrow-next" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="5" preserveAspectRatio="none" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#27864c" /></marker>
+            <marker id="graph-arrow-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="5" preserveAspectRatio="none" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#3077aa" /></marker>
+            <marker id="graph-arrow-revision" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="5" preserveAspectRatio="none" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c27d21" /></marker>
+          </defs>
+          @for (edge of renderEdges(); track edge.id) {
+            <g [attr.class]="'graph-edge edge-' + edge.kind" [class.edge-active]="edge.id === selectedEdgeId() || edge.sourceId === selectedStageId() || edge.targetId === selectedStageId()" [attr.data-source]="edge.sourceId" [attr.data-target]="edge.targetId" tabindex="0" role="button" [attr.aria-label]="'Редактировать связь: ' + edge.label" (click)="edgeSelected.emit(edge.id)" (keydown.enter)="edgeSelected.emit(edge.id)" (keydown.space)="$event.preventDefault(); edgeSelected.emit(edge.id)">
+              <title>{{ edge.label }}</title>
+              <path class="edge-hit-area" [attr.d]="edge.path" fill="none" />
+              <path class="edge-line" [attr.d]="edge.path" fill="none" [attr.marker-end]="'url(#graph-arrow-' + edge.kind + ')'" />
+              <g class="edge-label">
+                <line class="label-leader" [attr.x1]="edge.labelAnchor.x" [attr.y1]="edge.labelAnchor.y" [attr.x2]="edge.labelLeaderEnd.x" [attr.y2]="edge.labelLeaderEnd.y" />
+                <circle class="label-anchor" [attr.cx]="edge.labelAnchor.x" [attr.cy]="edge.labelAnchor.y" r="3" />
+                <rect class="label-box" [attr.x]="edge.labelBounds.left" [attr.y]="edge.labelBounds.top" [attr.width]="edge.labelBounds.right - edge.labelBounds.left" [attr.height]="edge.labelBounds.bottom - edge.labelBounds.top" rx="5" />
+                <text [attr.x]="edge.labelX" [attr.y]="edge.labelY" text-anchor="middle" xml:space="preserve">@for (line of edge.labelLines; track $index) {<tspan [attr.x]="edge.labelX" [attr.dy]="$first ? 0 : edge.labelLineHeight">{{ line }}</tspan>}</text>
+              </g>
+            </g>
+          }
+        </svg>
+        @for (node of graph().nodes; track node.id) {
+           <div class="graph-node" tabindex="0" role="button" [class.node-selected]="selectedStageId() === node.id" [class.node-invalid]="invalidStageIds().includes(node.id)" [class.node-start]="node.start" [class.node-terminal]="node.terminal" [style.left.px]="node.x - graph().minX" [style.top.px]="node.y - graph().minY" [attr.data-node-id]="node.id" [attr.data-world-x]="node.x" [attr.data-world-y]="node.y" [attr.aria-label]="(node.start ? 'Стартовый этап' : node.subtitle) + ': ' + node.title + (node.terminal ? '' : '. ' + node.profileTitle)" [attr.aria-describedby]="'graph-keyboard-help'" [attr.title]="(node.start ? 'Стартовый этап: ' : '') + node.title + (node.terminal ? '' : '\n' + node.profileTitle)"
+            (pointerdown)="pointerDown($event, node.id, node)" (pointermove)="pointerMove($event)" (pointerup)="pointerEnd($event)" (pointercancel)="pointerEnd($event)" (lostpointercapture)="pointerEnd($event)" (click)="activate(node.id, node.terminal)" (keydown)="keyDown($event, node.id, node)" (keydown.enter)="activate(node.id, node.terminal)" (keydown.space)="$event.preventDefault(); activate(node.id, node.terminal)">
+            <span class="node-meta">{{ node.subtitle }} @if (node.start) { <span class="start-marker">Старт</span> } @if (node.approval) { <span>Приёмка</span> } @if (!node.terminal) { <app-icon name="edit" [size]="14" /> }</span>
+            <strong>{{ node.title }}</strong>
+            @if (!node.terminal) {
+              <span class="node-profile" [title]="node.profileTitle"><span class="node-model">{{ node.modelLabel }}</span><span class="node-variant">{{ node.variantLabel }}</span></span>
+            }
+          </div>
+          @if (!node.terminal) {
+            <button class="graph-port" type="button" [class.port-active]="connectingSourceId() === node.id" [style.left.px]="node.x + 210 - graph().minX" [style.top.px]="node.y + 8 - graph().minY" [attr.aria-label]="'Создать связь из этапа ' + node.title" (click)="connectionStarted.emit(node.id)">+</button>
+          }
+        }
+      </div>
+    </div>
+    @if (error() || message()) {
+      <details class="graph-feedback" [class.feedback-error]="error()" [attr.role]="error() ? 'alert' : 'status'">
+        <summary [title]="error() || message()">{{ feedbackTitle() }}</summary>
+        <div class="feedback-details">{{ error() || message() }}
+          @for (issue of issues(); track $index) { <button type="button" (click)="activate(issue.stageId, false)">{{ issue.message }}</button> }
+        </div>
+      </details>
+    }
+  </div>
+  <app-process-graph-legend />
+  </div>
+  <p id="graph-keyboard-help" class="graph-help">Нажмите на этап или связь, чтобы редактировать. Выделенная связь: Delete — удалить с подтверждением. <span>Перетаскивание меняет только расположение · колесо — масштаб · зажать поле — перемещение.</span></p>
+  <div class="editor-dock" [hidden]="!editorOpen()" aria-label="Панель редактирования под графом"><ng-content /></div>
+</section>

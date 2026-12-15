@@ -24,6 +24,9 @@ function Get-WorkspaceLockOwner {
         if ($null -eq $owner -or -not $owner.sessionId) {
             return 'Owner metadata is being written; retrying.'
         }
+        if ($owner.mode -eq 'Shared') {
+            return "Shared gate: last entrant session '$($owner.sessionId)', PID $($owner.processId), host '$($owner.hostName)', entered $($owner.startedAt). Other shared holders may still be active. Command: $($owner.command)"
+        }
         return "Owner: session '$($owner.sessionId)', PID $($owner.processId), host '$($owner.hostName)', started $($owner.startedAt). Command: $($owner.command)"
     } catch {
         return 'Owner metadata is temporarily unavailable; retrying.'
@@ -66,7 +69,9 @@ function Enter-WorkspaceQueueLock {
         [string]$LockPath,
         [string]$SessionId,
         [string]$Command,
-        [string]$Description
+        [string]$Description,
+        [ValidateSet('Exclusive', 'Shared')]
+        [string]$Mode = 'Exclusive'
     )
 
     $queueDirectory = "$LockPath.queue"
@@ -110,7 +115,10 @@ function Enter-WorkspaceQueueLock {
 
                 $position = [Array]::IndexOf($tickets, $ticketPath) + 1
                 if ($position -eq 1) {
-                    $lock = Open-WorkspaceLockFile -Path $LockPath -Share Read
+                    # The head may join existing readers; a queued writer prevents later readers
+                    # from bypassing it. Keep ReadWrite access so legacy exclusive writers conflict.
+                    $share = if ($Mode -eq 'Shared') { [System.IO.FileShare]::ReadWrite } else { [System.IO.FileShare]::Read }
+                    $lock = Open-WorkspaceLockFile -Path $LockPath -Share $share
                 }
                 if ($null -ne $lock) {
                     Write-WorkspaceLockMetadata -Stream $lock -Metadata ([ordered]@{
@@ -119,6 +127,7 @@ function Enter-WorkspaceQueueLock {
                         hostName = [Environment]::MachineName
                         startedAt = [DateTimeOffset]::UtcNow.ToString('o')
                         command = $Command
+                        mode = $Mode
                     })
                     $ticket.Dispose()
                     [System.IO.File]::Delete($ticketPath)

@@ -1,0 +1,8 @@
+@use '../../../../../tokens' as *;
+:host { display: grid; gap: .5rem; min-width: 0; font-size: $text-body; line-height: $leading-body; }
+label { display: grid; gap: .25rem; min-width: 0; font-size: $text-small; overflow-wrap: anywhere; }
+input, textarea, select { box-sizing: border-box; width: 100%; min-width: 0; padding: .3rem .4rem; border: 1px solid #bfd5c7; border-radius: .3rem; background: #fff; color: $ink; font-family: inherit; font-size: $text-body; line-height: $leading-body; }
+textarea { resize: vertical; }
+.check { display: flex; align-items: flex-start; gap: .4rem; font-size: $text-body; }
+.check input { flex: 0 0 auto; width: auto; margin-top: .3rem; }
+input:focus, textarea:focus, select:focus { outline: 2px solid #8ac39c; outline-offset: 1px; }

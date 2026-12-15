@@ -1,0 +1,9 @@
+@use '../../../tokens' as *;
+
+:host {
+  font: inherit;
+  font-size: $text-small;
+  cursor: pointer;
+}
+
+:host(:disabled) { cursor: not-allowed; }

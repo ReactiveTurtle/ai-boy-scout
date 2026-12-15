@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /><ProjectReference Include="../../src/Plugins/Host/TodoGraph.Plugins.Host.csproj" /><ProjectReference Include="../../src/BoyScout.Mcp/BoyScout.Mcp.csproj" /></ItemGroup>
+</Project>

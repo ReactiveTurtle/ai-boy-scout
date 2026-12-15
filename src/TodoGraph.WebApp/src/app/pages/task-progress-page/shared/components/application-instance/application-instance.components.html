@@ -1,0 +1,78 @@
+<section class="application-card" aria-label="Приложение задачи">
+  <div class="heading"><div><h2>Приложение задачи</h2><p>Проектный скрипт · запуск в worktree этой задачи</p></div><div class="actions">@if (!vm().hasPresets()) { <button appButton class="button button-primary" type="button" [disabled]="!vm().canStart()" (click)="vm().start()">Запустить приложение</button> }<button appButton class="button button-quiet" type="button" [disabled]="!vm().canStop()" (click)="vm().stop()">Остановить приложение</button></div></div>
+  @if (vm().loading()) { <p role="status">Проверяем процессы и порты…</p> }
+  @if (vm().error()) { <div class="error" role="alert">{{ vm().error() }}</div> }
+  <div class="task-ownership" role="status"><strong>{{ vm().ownershipLabel() }}</strong><span>ID задачи: <code>{{ vm().taskIdentity() }}</code></span></div>
+  @if (vm().worktreePath()) { <div class="worktree"><span>Рабочая папка этой задачи</span><code>{{ vm().worktreePath() }}</code></div> }
+  @if (vm().reason()) { <p class="hint">{{ vm().reason() }}</p> }
+  @if (vm().panelReason()) { <p class="error" role="alert">{{ vm().panelReason() }}</p> }
+  @if (vm().hasPresets()) {
+    <div class="actions preset-actions" role="group" aria-label="Сценарии запуска">
+      @for (preset of vm().presets(); track preset.id) {
+        <button appButton class="button button-primary" type="button" [disabled]="!preset.canStart" [attr.aria-label]="preset.title" (click)="vm().startPreset(preset.id)"><span>{{ preset.title }}</span><small>{{ preset.composition }}</small></button>
+      }
+    </div>
+  }
+  @if (vm().launchLabel()) { <p role="status">{{ vm().launchLabel() }}</p> }
+  @if (vm().launchedComponents()) { <p class="hint">Выбранный при запуске состав: {{ vm().launchedComponents() }}</p> }
+  <section class="http-readiness" aria-label="HTTP-готовность">
+    <p role="status" [class.error]="vm().httpReadiness().failed"><strong>{{ vm().httpReadiness().label }}</strong></p>
+    <p class="hint">Результат только настроенных HTTP-проверок, не E2E и не приёмка. Процессы и TCP-порты показаны отдельно.</p>
+    @if (vm().httpReadiness().error) { <p class="error" role="alert">{{ vm().httpReadiness().error }}</p> }
+    <button appButton class="button button-quiet" type="button" [disabled]="!vm().canCheckHttp()" (click)="vm().refresh()">Проверить HTTP сейчас</button>
+    @if (vm().httpReadiness().observed) { <small>Последнее наблюдение: {{ vm().httpReadiness().observed }}</small> }
+    @if (vm().httpReadiness().checks.length) {
+      <details><summary>Все HTTP-проверки</summary>
+        @for (check of vm().httpReadiness().checks; track check.id) {
+          <article class="http-result"><h3>{{ check.title }}</h3><p>{{ check.stateLabel }}@if (check.statusCode !== null) { · HTTP {{ check.statusCode }} }</p><code>{{ check.url }}</code>@if (check.error) { <p class="error">{{ check.error }}</p> }</article>
+        }
+      </details>
+    }
+  </section>
+  @if (vm().canPreviewPortStop()) { <button appButton class="button button-quiet" type="button" (click)="vm().previewPortStop()">Освободить порты приложения…</button> }
+  @if (vm().portStopPlan(); as plan) {
+    <section class="port-stop-confirmation" role="alert" aria-label="Подтверждение освобождения портов">
+      <h3>{{ plan.targets.length ? 'Остановить приложения, занимающие порты?' : 'Подтверждённые экземпляры приложения не найдены' }}</h3>
+      @if (plan.targets.length) { <p>{{ plan.warning }}</p> }
+      @for (target of plan.targets; track target.id) {
+        <div class="port-stop-target"><strong>{{ target.name }} · {{ target.kindLabel }}</strong><p>Порты: {{ target.portsLabel }} · PID: {{ target.processesLabel }}</p>
+          @if (target.taskLabel) { <p>Будет затронута задача «{{ target.taskLabel }}»</p> }
+          <code>{{ target.applicationPath }}</code>@if (target.worktreePath) { <p>Рабочая папка: <code>{{ target.worktreePath }}</code></p> }
+        </div>
+      }
+      @if (plan.blocked.length) { <p><strong>Эти процессы останутся работать:</strong></p><ul>@for (item of plan.blocked; track item.port + ':' + item.pid) { <li>TCP {{ item.port }} · {{ item.name || 'Процесс' }} · PID {{ item.pid }} — {{ item.reason }}</li> }</ul> }
+      @if (plan.targets.length) { <p class="hint">Подтверждение действительно до {{ plan.expiresLabel }}. Перед остановкой владельцы будут проверены заново.</p> }
+      <div class="actions"><button appButton class="button button-quiet" type="button" [disabled]="vm().busy()" (click)="vm().cancelPortStop()">Отмена</button>@if (plan.targets.length) { <button appButton class="button confirm-stop" type="button" [disabled]="vm().busy()" (click)="vm().confirmPortStop()">Остановить и освободить порты</button> }</div>
+    </section>
+  }
+  @if (vm().generationSummary()) { <p class="hint">Сохранённый вариант проекта: {{ vm().generationSummary() }}</p> }
+  @if (vm().hasPresets()) {
+    <details class="manual-launch"><summary>Выбрать другой состав вручную</summary><ng-container [ngTemplateOutlet]="manualLaunch" /></details>
+  } @else { <ng-container [ngTemplateOutlet]="manualLaunch" /> }
+  <ng-template #manualLaunch>
+    @if (vm().startComponents().length) {
+    <fieldset class="component-selection" [disabled]="vm().busy()" aria-describedby="application-component-hint">
+      <legend>Компоненты для запуска</legend>
+      <p id="application-component-hint" class="hint">Отметьте нужные компоненты и их зависимости. Остальные запускаться не будут.</p>
+      <div class="component-options">
+        @for (component of vm().startComponents(); track component.name) {
+          <label class="component-option"><input type="checkbox" [checked]="component.selected" (change)="vm().selectComponent(component.name, $any($event.target).checked)"><span>{{ component.name }}@if (component.requiresLabel) { <small>{{ component.requiresLabel }}</small> }</span></label>
+        }
+      </div>
+      @if (vm().selectionReason()) { <p class="selection-reason" role="status">{{ vm().selectionReason() }}</p> }
+    </fieldset>
+    }
+    @if (vm().hasPresets()) { <button appButton class="button button-quiet" type="button" [disabled]="!vm().canStart()" (click)="vm().start()">Запустить приложение</button> }
+  </ng-template>
+  <div class="services">
+    @for (service of vm().services(); track service.name) {
+      <article class="service"><div class="service-heading"><h3>{{ service.name }}</h3><span class="state" [class.failed]="service.failed">{{ service.stateLabel }}</span></div>
+        <p class="processes">{{ service.processesLabel }}@if (service.exitCode !== null) { <span> · Код выхода: {{ service.exitCode }}</span> }</p>
+        @if (service.error) { <p class="error">{{ service.error }}</p> }
+        <ul class="ports">@for (port of service.ports; track port.port) { <li [class.conflict]="port.state === 'Occupied'"><strong>TCP {{ port.port }}</strong><span>{{ port.label }}</span>@if (port.ownersLabel) { <span>{{ port.ownersLabel }}</span> }@if (port.url) { <a [href]="port.url" target="_blank" rel="noopener noreferrer">Открыть HTTP</a> }</li> } @empty { <li class="hint">Ожидаемые порты не заданы — готовность определяется только наличием процессов.</li> }</ul>
+        <details><summary>Проектный скрипт и вывод</summary><code>{{ service.scriptPath }}</code><p>Папка запуска: <code>{{ service.directory }}</code></p><pre>{{ service.command }}</pre><pre class="output">{{ service.output.join('\n') || 'Вывода пока нет.' }}</pre></details>
+      </article>
+    }
+  </div>
+  <div class="footer"><button appButton class="text-button" type="button" [disabled]="vm().busy()" (click)="vm().refresh()">Обновить статус</button>@if (vm().observedAt()) { <small>Проверено в {{ vm().observedAt() }}</small> }</div>
+</section>

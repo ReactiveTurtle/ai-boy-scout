@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { sprintRows } from '../../src/Plugins/Tasks/Web/sprints.mjs';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1.');
+for (const info of [null, undefined, { error: 'unavailable', items: [] }, {}, { items: [{ id: 1, name: 'Sprint', state: 'unknown' }] }, { items: [{ id: 1, name: '', state: 'active' }] }]) assert.equal(sprintRows(info), null);
+assert.deepEqual(sprintRows({ items: [] }), []);
+const items = [{ id: 1, name: 'Closed', state: 'closed' }, { id: 2, name: 'Future', state: 'future' }, { id: 3, name: '<img src=x onerror=alert(1)>', state: 'active' }];
+assert.deepEqual(sprintRows({ items }).map(row => row.id), [3, 2, 1]); assert.equal(items[0].id, 1);
+assert.deepEqual(sprintRows({ items }).map(row => row.label), ['Активный', 'Будущий', 'Завершён']);
+assert.equal(sprintRows({ items: [items[0], items[0]] }), null);
+console.log('PASS sprint UI projection: explicit state, active first, immutable, legacy/error distinct from confirmed none. Not browser proof.');

@@ -1,0 +1,18 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; font-size: $text-body; line-height: $leading-body; }
+p { margin: .3rem 0 .75rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+label { display: grid; gap: .3rem; margin: .5rem 0; font-size: $text-small; overflow-wrap: anywhere; }
+textarea, select { box-sizing: border-box; width: 100%; min-width: 0; padding: .4rem; border: 1px solid #bfd5c7; border-radius: .3rem; background: #fff; color: $ink; font-family: inherit; font-size: $text-body; line-height: $leading-body; }
+fieldset { min-width: 0; margin: .75rem 0; padding: .6rem; border: 1px solid $line; border-radius: .4rem; }
+legend { font-size: $text-lead; overflow-wrap: anywhere; }
+button { max-width: 100%; padding: .45rem .6rem; border: 1px solid #a8c8b4; border-radius: .3rem; background: #eff9f3; color: $ink; font-family: inherit; font-size: $text-small; line-height: $leading-body; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #498cba; outline-offset: 1px; }
+.check { display: flex; align-items: flex-start; gap: .4rem; font-size: $text-body; }
+.check input { flex: 0 0 auto; margin-top: .3rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.route-entry { display: grid; gap: .2rem; width: 100%; margin: .5rem 0; }
+.route-entry strong { font-size: $text-body; }
+.route-entry small { font-size: $text-small; }
+.error { color: $danger; }
+summary { cursor: pointer; font-size: $text-small; }

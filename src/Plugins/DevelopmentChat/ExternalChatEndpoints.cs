@@ -1,0 +1,74 @@
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using ModuleContracts.Sessions;
+using ModuleContracts.Inbox;
+
+namespace TodoGraph.DevelopmentChatPlugin;
+
+internal static class ExternalChatEndpoints
+{
+    private const string Consumer = "development-chat";
+    internal static void Map(RouteGroupBuilder group)
+    {
+        group.MapGet("/external/connection", (Guid projectId, string directory, [FromServices] ChatConnectionStore store) =>
+            Invoke(() => Task.FromResult(store.Read(projectId, directory))));
+        group.MapPost("/external/connection", (Guid projectId, [FromBody] SaveChatConnection request, [FromServices] ChatConnectionStore store, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(async () =>
+            {
+                var link = await sessions.ReadAsync(Consumer, projectId, request.LinkId, token);
+                if (!ChatConnectionStore.Same(link.Session.Directory, request.Directory)) throw new InvalidOperationException("Ссылка относится к другому worktree. Подключение не изменено.");
+                return store.Save(projectId, request);
+            }));
+        group.MapGet("/external/preview", (Guid projectId, string directory, string sessionId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.PreviewAsync(Consumer, projectId, directory, sessionId, token)));
+        group.MapPost("/external/links", (Guid projectId, [FromBody] AttachExternalChat request, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.AttachAsync(Consumer, projectId, request.Directory, request.SessionId, token)));
+        group.MapGet("/external/links/{linkId:guid}", (Guid projectId, Guid linkId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.ReadAsync(Consumer, projectId, linkId, token)));
+        group.MapGet("/external/links/{linkId:guid}/messages", (Guid projectId, Guid linkId, string? cursor, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.MessagesAsync(Consumer, projectId, linkId, cursor, token)));
+        group.MapPost("/external/links/{linkId:guid}/sends", (Guid projectId, Guid linkId, [FromBody] SendExternalChat request, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.SendAsync(Consumer, projectId, linkId, request.RequestId, request.Text, token)));
+        group.MapPost("/external/links/{linkId:guid}/sends/{requestId:guid}/check", (Guid projectId, Guid linkId, Guid requestId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.CheckAsync(Consumer, projectId, linkId, requestId, token)));
+        group.MapPost("/external/links/{linkId:guid}/sends/{requestId:guid}/decision", (Guid projectId, Guid linkId, Guid requestId, [FromBody] ExternalChatDecision request, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.DecideAsync(Consumer, projectId, linkId, requestId, request.DecisionId, request.Option, token)));
+        group.MapGet("/external/links/{linkId:guid}/permissions", (Guid projectId, Guid linkId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.PermissionsAsync(Consumer, projectId, linkId, token)));
+        group.MapPost("/external/links/{linkId:guid}/permissions/{id:long}", (Guid projectId, Guid linkId, long id, [FromBody] ExternalPermissionDecision request, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.ReplyPermissionAsync(Consumer, projectId, linkId, id, request.Decision, token)));
+    }
+    private static async Task<IResult> Invoke<T>(Func<Task<T>> action)
+    {
+        try { return Results.Json(await action(), ExternalChatJson.Default.Options); }
+        catch (ArgumentException error) { return Error(error.Message, 400); }
+        catch (KeyNotFoundException error) { return Error(error.Message, 404); }
+        catch (InvalidOperationException error) { return Error(error.Message, 409); }
+        catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException)
+        { return Error("OpenCode или AInbox недоступны. Восстановите подключение и повторите проверку; ввод и исходный RequestId сохранены.", 503); }
+    }
+    private static IResult Error(string message, int status) => Results.Json(new System.Text.Json.Nodes.JsonObject { ["error"] = message }, statusCode: status);
+}
+internal sealed record AttachExternalChat(string Directory, string SessionId);
+internal sealed record SendExternalChat(Guid RequestId, string Text);
+internal sealed record ExternalChatDecision(long DecisionId, string Option);
+internal sealed record ExternalPermissionDecision(string Decision);
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(AttachExternalChat))]
+[JsonSerializable(typeof(ChatConnection))]
+[JsonSerializable(typeof(SaveChatConnection))]
+[JsonSerializable(typeof(ModuleContracts.Plugins.DevelopmentCoordinatorInput))]
+[JsonSerializable(typeof(ModuleContracts.Plugins.DevelopmentCoordinatorDecision))]
+[JsonSerializable(typeof(SendExternalChat))]
+[JsonSerializable(typeof(ExternalChatDecision))]
+[JsonSerializable(typeof(ExternalPermissionDecision))]
+[JsonSerializable(typeof(ExternalChatPreview))]
+[JsonSerializable(typeof(ExternalChatLink))]
+[JsonSerializable(typeof(ExternalChatMessages))]
+[JsonSerializable(typeof(ExternalChatSend))]
+[JsonSerializable(typeof(IReadOnlyList<InboxNativePermission>))]
+[JsonSerializable(typeof(InboxNativePermission))]
+internal partial class ExternalChatJson : JsonSerializerContext;

@@ -1,0 +1,4 @@
+@use '../../../TodoGraph.WebApp/src/app/tokens' as *;
+.archive-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+.archive-badge.archived { background: #fff0bd; color: #7b5419; }
+.archive-badge.incomplete { background: #fff0ee; color: #ac3735; }

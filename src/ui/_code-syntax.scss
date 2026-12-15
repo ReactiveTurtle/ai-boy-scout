@@ -1,0 +1,10 @@
+// Shared light-theme palette for safe highlight.js/lowlight text tokens.
+@mixin code-syntax {
+  :is(.hljs-keyword, .hljs-selector-tag, .hljs-meta) { color:#a31531; }
+  :is(.hljs-string, .hljs-regexp, .hljs-doctag) { color:#0a3069; }
+  :is(.hljs-comment, .hljs-quote) { color:#59636e; font-style:italic; }
+  :is(.hljs-title, .hljs-built_in, .hljs-type) { color:#6639ba; }
+  :is(.hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-variable) { color:#0550ae; }
+  :is(.hljs-tag, .hljs-name, .hljs-selector-class, .hljs-selector-id) { color:#116329; }
+  :is(.hljs-section, .hljs-strong) { font-weight:700; }
+}

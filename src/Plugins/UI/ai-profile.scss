@@ -1,0 +1,35 @@
+@use '../../TodoGraph.WebApp/src/app/tokens' as *;
+:host { display: block; width: 100%; min-width: 0; }
+section { min-width: 0; }
+.pickers { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+.pickers[hidden] { display: none; }
+.profile-status { display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; margin: 8px 0; font-size: $text-small; color: $muted; }
+.profile-status button { padding: 3px 8px; }
+a { color: $accent-strong; }
+.actions { margin-top: 8px; }
+@media (max-width: 650px) { .pickers { grid-template-columns: minmax(0, 1fr); } }
+
+:host([compact]) { width: auto; max-width: 100%; }
+.compact-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; min-width: 0; }
+.compact-controls label { min-width: 0; }
+.compact-model { flex: 1 1 11rem; max-width: 17rem; }
+.compact-variant { flex: 0 1 8rem; }
+.compact-controls select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 2.5rem; padding: .35rem .5rem; font-size: $text-body; }
+.compact-save { min-height: 2.5rem; padding: .35rem .65rem; font-size: $text-small; }
+.compact-controls .preloader { padding: 0; }
+.profile-menu { position: relative; flex: none; }
+.profile-menu > summary { display: grid; place-items: center; min-width: 2.5rem; min-height: 2.5rem; box-sizing: border-box; border: 1px solid $line; border-radius: .5rem; list-style: none; font-size: $text-lead; cursor: pointer; }
+.profile-menu > summary::-webkit-details-marker { display: none; }
+.profile-menu-content { position: absolute; z-index: 20; right: 0; top: calc(100% + .35rem); display: grid; gap: .65rem; width: min(19rem, 75vw); box-sizing: border-box; max-height: 50dvh; overflow-y: auto; padding: .8rem; border: 1px solid $line; border-radius: .65rem; background: #fff; box-shadow: 0 .3rem 1rem #163d2422; font-size: $text-small; }
+.profile-menu-content .hint { margin: 0; color: $muted; font-size: $text-small; }
+.profile-menu-content button { white-space: normal; text-align: left; }
+.compact-error { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: $text-small; color: #ac3735; }
+.compact-error > span { min-width: 0; overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 650px) {
+  .compact-model { flex: 1 1 0; }
+  .compact-variant { flex-basis: 8rem; }
+  .compact-controls:has(.compact-save) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8rem) auto; }
+  .compact-controls:has(.compact-save) .profile-menu { grid-column: 3; grid-row: 1; }
+  .compact-save { grid-column: 1 / 3; grid-row: 2; justify-self: start; }
+}

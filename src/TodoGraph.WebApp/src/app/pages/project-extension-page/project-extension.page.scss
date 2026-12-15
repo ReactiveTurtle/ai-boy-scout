@@ -1,0 +1,13 @@
+@use '../../tokens' as *;
+:host { display: block; min-width: 0; }
+h1 { margin: .3rem 0 1rem; font-size: $text-page; line-height: $leading-heading; overflow-wrap: anywhere; }
+.project-name { margin: 0; color: $muted; font-size: $text-body; }
+.extension-content, .unavailable { min-width: 0; padding: 1rem; border: 1px solid $line; border-radius: .75rem; background: #fff; overflow-wrap: anywhere; }
+.unavailable p { font-size: $text-body; line-height: $leading-body; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.actions button, .actions a { font-size: $text-small; }
+.actions button { padding: .6rem .8rem; border: 1px solid $line; border-radius: .5rem; background: #fff; cursor: pointer; }
+.loading { padding: 1rem; }
+.spinner { display: inline-block; width: 1.25rem; height: 1.25rem; border: 2px solid $line; border-top-color: $accent-strong; border-radius: 50%; animation: extension-spin .8s linear infinite; }
+@keyframes extension-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

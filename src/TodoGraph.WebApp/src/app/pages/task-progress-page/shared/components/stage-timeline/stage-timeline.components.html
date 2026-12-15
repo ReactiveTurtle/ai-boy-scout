@@ -1,0 +1,83 @@
+<section class="timeline" aria-label="Хронология этапов">
+  <header><h2>Хронология задачи</h2></header>
+  @if (progress(); as state) { <app-process-progress [progress]="state" variant="strip" /> }
+  @if (totals(); as time) {
+    <section class="timing-summary" aria-label="Время по всем запускам">
+      <strong>По всем запускам</strong><span>Обработка: {{ time.processing }}</span><span>Ожидание: {{ time.waiting }}</span>
+      @if (time.unknown) { <span>Этапов без измерений: {{ time.unknown }}. Их время не включено в сумму.</span> }
+      @if (time.refreshes) { <span>Включено обновлений процесса: {{ time.refreshes }}.</span> }
+      @if (time.unknownRefreshes) { <span>Обновлений без измерений: {{ time.unknownRefreshes }}. Их время не включено в сумму.</span> }
+      <span class="meta">Измерено на {{ time.asOf }}</span>
+    </section>
+  }
+  @if (!stages().length && !loading() && !error()) { <p class="empty">История появится после запуска первого этапа или публикации артефактов.</p> }
+  <ol class="stages">
+    @for (stage of stages(); track stage.id) {
+      <li class="stage" [class.current]="stage.current" [attr.data-execution-id]="stage.id">
+        <div class="stage-marker">
+          <span class="stage-dot" aria-hidden="true"></span>
+          @if (stage.timestamp; as timestamp) {
+            <time class="stage-time" [attr.datetime]="timestamp.iso" [attr.title]="timestamp.label" [attr.aria-label]="timestamp.label + ': ' + timestamp.date + ', ' + timestamp.time">
+              <span>{{ timestamp.date }}</span><span>{{ timestamp.time }}</span>
+            </time>
+          } @else { <span class="stage-time stage-time-unknown">Время не записано</span> }
+        </div>
+        <div class="stage-content">
+        <div class="stage-heading"><h3>{{ stage.title }}</h3>@if (stage.current) { <span class="badge">Текущий запуск</span> }</div>
+        <p class="meta">{{ stage.runLabel }}</p>
+        <p class="meta">{{ stage.executionLabel }}</p>
+        @if (stage.chatUrl) { <a class="chat-link" [href]="stage.chatUrl" target="_blank" rel="noopener noreferrer">{{ stage.refresh ? 'Открыть чат обновления процесса' : 'Открыть чат этапа' }}</a> }
+        @if (stage.refresh; as refresh) {
+          <section class="refresh-details" aria-label="Обновление процесса в хронологии">
+            <b>{{ refresh.statusLabel }}</b>
+            @if (refresh.countsLabel) { <p>{{ refresh.countsLabel }}</p> }
+            @if (refresh.error) { <p>{{ refresh.error }}</p> }
+            @if (refresh.endedAtLabel) { <p>Завершено или приостановлено: {{ refresh.endedAtLabel }}</p> }
+            @if (stage.timing; as timing) {
+              <p>Обработка: <span data-refresh-timing="processing">{{ timing.processingLabel }}</span></p>
+              <p>В очереди: <span data-refresh-timing="waiting">{{ timing.waitingLabel }}</span></p>
+              <p>Паузы после прерывания не включены в обработку и ожидание.</p>
+            } @else { <p>Время обновления не измерено.</p> }
+          </section>
+        }
+        @if (stage.historyNote) { <p class="history-note">{{ stage.historyNote }}</p> }
+        @if (stage.kind === 'StageExecution') {
+          @if (stage.timing; as timing) { <app-stage-timing [timing]="timing" /> }
+          @else { <p class="meta">Время выполнения не измерено.</p> }
+        }
+        @if (stage.kind === 'StageExecution' || stage.kind === 'Unassigned') {
+        <div class="results">
+          <section aria-label="Артефакты этапа">
+            <h4>Артефакты <span>{{ stage.artifacts.length }}</span></h4>
+            @if (!stage.artifacts.length) { <p class="empty">Артефакты не опубликованы.</p> }
+            @for (artifact of stage.artifacts; track artifact.id) {
+              <details class="artifact" [attr.data-artifact-id]="artifact.id">
+                <summary><strong>{{ artifact.name }}</strong><span class="meta">{{ artifact.kindLabel }} · {{ artifact.createdAt }}</span>@if (artifact.editionLabel) { <span class="edition">{{ artifact.editionLabel }}</span> }</summary>
+                @if (artifact.sourceLabel) { <p class="source">{{ artifact.sourceLabel }}</p> }
+                @if (artifact.images.length) { <app-task-image-list [images]="artifact.images" size="full" /> }
+                @else { <pre>{{ artifact.content }}</pre> }
+              </details>
+            }
+          </section>
+          <section aria-label="Решения и ответы этапа">
+            <h4>Решения и ответы <span>{{ stage.decisions.length }}</span></h4>
+            @if (!stage.decisions.length) { <p class="empty">Решения и ответы пока не зафиксированы.</p> }
+            @for (decision of stage.decisions; track decision.sequence) {
+              <details class="decision" [attr.data-log-sequence]="decision.sequence">
+                <summary><strong>{{ decision.kindLabel }}</strong><span class="meta">Запись №{{ decision.sequence }}</span><span class="preview">{{ decision.text }}</span></summary>
+                <p class="decision-text">{{ decision.text }}</p>
+              </details>
+            }
+          </section>
+        </div>
+        }
+        </div>
+      </li>
+    }
+  </ol>
+  <footer class="pagination" [attr.aria-busy]="loading()">
+    @if (error()) { <p class="load-error" role="alert">{{ error() }}</p><button appButton type="button" [disabled]="loading()" (click)="retry.emit()">Повторить загрузку</button> }
+    @else if (hasMore()) { <button appButton type="button" [disabled]="loading()" (click)="loadMore.emit()">{{ loading() ? 'Загружаем…' : 'Загрузить ещё' }}</button> }
+    @else if (loading()) { <p role="status">Загружаем хронологию…</p> }
+  </footer>
+</section>

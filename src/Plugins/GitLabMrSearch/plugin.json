@@ -1,0 +1,10 @@
+{
+  "id":"gitlab-mr-search", "name":"Поиск MR GitLab", "version":"1.2.3", "apiVersion":1,
+  "runtimeMode":"isolated-v1", "assembly":"GitLabMrSearch.Plugin.dll", "dependencies":["gitlab-connection"],
+  "contributions":[{"slot":"repository.row-tags","entry":"ui/main.js","element":"tg-gitlab-mr-tag","order":20}],
+  "api":{"contractVersion":"1.0","description":"Поиск MR по ветке worktree","operations":[
+    {"id":"find","method":"GET","context":"worktree","path":"/projects/{projectId}/merge-requests","description":"Кандидаты из remote для точной source-ветки. Не привязывает MR. При неоднозначности требуется выбор.","readOnly":true,"largeRead":true,"permissions":[],"parameters":[
+      {"name":"directory","location":"query","required":true,"schema":{"type":"string"}}
+    ],"responseSchema":{"type":"object","properties":{"branch":{"type":"string"},"candidates":{"type":"array","items":{"type":"object","properties":{"iid":{"type":"integer"},"url":{"type":"string"},"state":{"type":"string"},"draft":{"type":"boolean","description":"null если GitLab не сообщил"}}}}}}}
+  ]}
+}

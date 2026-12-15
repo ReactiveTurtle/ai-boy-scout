@@ -1,0 +1,13 @@
+@use '../../../tokens' as *;
+
+:host { display: block; }
+:host(.compact.has-images) { margin: 0 16px 12px 45px; }
+:host(:not(.compact).has-images) { margin-top: 12px; }
+.task-image-list { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.task-image-list figure { margin: 0; max-width: 100%; min-width: 0; }
+.image-open { display: block; padding: 0; border: 0; border-radius: 9px; background: transparent; cursor: zoom-in; max-width: 100%; }
+.image-open:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+.task-image-list img { display: block; max-width: min(100%, 320px); max-height: 240px; object-fit: contain; border: 1px solid #e5e9ed; border-radius: 9px; background: #f8f9fb; }
+.task-image-list figcaption { margin-top: 5px; color: #7a8395; font-size: $text-caption; overflow-wrap: anywhere; }
+.task-image-list-compact { flex-direction: row; flex-wrap: wrap; gap: 7px; }
+.task-image-list-compact img { width: 56px; height: 42px; object-fit: cover; border-radius: 6px; }

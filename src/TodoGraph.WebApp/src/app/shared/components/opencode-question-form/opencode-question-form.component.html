@@ -1,0 +1,39 @@
+@if (currentQuestion(); as question) {
+  <div class="question-content">
+    <div class="question-progress">{{ currentQuestionIndex() + 1 }} из {{ questionCount() }} вопросов</div>
+    <h2>{{ question.header }}</h2>
+    <app-markdown class="question-prompt" [source]="question.question" />
+    <app-agent-context-form [files]="images()" (filesChange)="images.set($event)" [disabled]="disabled || busy"
+      [attachmentsAvailable]="canAttachImages()" [textLabel]="isCustomSelected(currentQuestionIndex()) ? 'Ваш ответ' : undefined"
+      placeholder="Введите свой ответ…" [text]="customAnswer(currentQuestionIndex())" [textRequired]="true"
+      (textChange)="setCustomAnswer(currentQuestionIndex(), $event)">
+    <div context-fields class="answer-options">
+      @for (option of question.options; track option.label) {
+        <label class="answer-option" [class.selected]="isOptionSelected(currentQuestionIndex(), option.label)">
+          <input [type]="question.multiple ? 'checkbox' : 'radio'" [name]="'question-' + item.id + '-' + currentQuestionIndex()" [checked]="isOptionSelected(currentQuestionIndex(), option.label)" [disabled]="disabled || busy" (change)="toggleOption(currentQuestionIndex(), option.label, $any($event.target).checked)" />
+          <span class="answer-copy"><strong>{{ option.label }}</strong><small>{{ option.description }}</small></span>
+        </label>
+      }
+      @if (question.custom) {
+        <label class="answer-option custom-option" [class.selected]="isCustomSelected(currentQuestionIndex())">
+          <input [type]="question.multiple ? 'checkbox' : 'radio'" [name]="'question-' + item.id + '-' + currentQuestionIndex()" [checked]="isCustomSelected(currentQuestionIndex())" [disabled]="disabled || busy" (change)="toggleCustom(currentQuestionIndex(), $any($event.target).checked)" />
+          <span class="answer-copy"><strong>Введите свой ответ</strong><small>Укажите собственный вариант.</small></span>
+        </label>
+      }
+    </div>
+    <div context-actions class="request-actions question-actions">
+      <button appButton class="button button-danger" type="button" [disabled]="disabled || busy" (click)="rejectQuestion()">Отклонить вопрос</button>
+      <div class="question-navigation">
+        @if (currentQuestionIndex() > 0) {
+          <button appButton class="button button-secondary" type="button" [disabled]="busy" (click)="previous()">Назад</button>
+        }
+        @if (isLastQuestion()) {
+          <button appButton class="button button-primary" type="button" [disabled]="disabled || busy || !canSubmit()" (click)="submit()">{{ busy ? 'Отправляем…' : 'Отправить ответы' }}</button>
+        } @else {
+          <button appButton class="button button-primary" type="button" [disabled]="busy || !canContinue(currentQuestionIndex())" (click)="next()">Далее</button>
+        }
+      </div>
+    </div>
+    </app-agent-context-form>
+  </div>
+}

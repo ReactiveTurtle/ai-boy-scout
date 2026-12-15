@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { launchChrome } from '../ProjectContentSmoke/chrome.mjs';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1. Read-only UI check.');
+const output = resolve(process.argv[2]); await mkdir(output, { recursive: false });
+const base = 'http://127.0.0.1:5207', projectId = '37db93da-0111-4b8f-ba22-db7b003d91bb';
+const result = { fixture: false, writes: [], screenshots: [], checks: [] };
+const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE));
+let owned;
+try {
+  const catalog = await (await fetch(base + '/api/plugins')).json();
+  result.version = catalog.plugins.find(value => value.id === 'git-worktrees').version;
+  assert.equal(result.version, '2.1.1');
+  owned = await launchChrome(chromium, output);
+  const context = await owned.browser.newContext({ viewport: null, reducedMotion: 'reduce' });
+  await context.route('**/api/**', route => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) return route.continue();
+    result.writes.push({ method: route.request().method(), path: new URL(route.request().url()).pathname }); return route.abort();
+  });
+  const page = await context.newPage(); page.setDefaultTimeout(20000);
+  await page.goto(`${base}/projects/${projectId}`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  const owner = page.locator('tg-worktree-remove').filter({ has: page.getByRole('button', { name: 'Архивировать', exact: true }) }).first();
+  const archive = owner.getByRole('button', { name: 'Архивировать', exact: true });
+  await archive.waitFor(); await archive.scrollIntoViewIfNeeded();
+  result.palette = await archive.evaluate(node => ({ background: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color, font: getComputedStyle(node).fontSize }));
+  assert.equal(result.palette.background, 'rgb(255, 240, 189)'); assert(parseFloat(result.palette.font) >= 14);
+  assert.equal(await owner.getByRole('button', { name: 'Удалить навсегда', exact: true }).count(), 0);
+  assert(await owner.getByRole('button', { name: 'Удалить без архива', exact: true }).isVisible());
+  const shot = async name => { const path = join(output, name + '.png'); await page.screenshot({ path, timeout: 10000 }); result.screenshots.push(path); };
+  await shot('installed-archive-wide');
+  await archive.click();
+  const dialog = owner.locator('dialog.removal-dialog');
+  await dialog.getByText(/Срок хранения новых архивов — 30 дн/).waitFor();
+  assert.match(await dialog.innerText(), /Только после этого удалит папку и регистрацию/);
+  await shot('installed-archive-dialog-wide');
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  const cdp = await context.newCDPSession(page), { windowId } = await cdp.send('Browser.getWindowForTarget');
+  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: 580, height: 980 } });
+  await page.waitForFunction(() => innerWidth < 700); await archive.scrollIntoViewIfNeeded();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await shot('installed-archive-narrow');
+  await archive.click(); await dialog.getByText(/Срок хранения новых архивов — 30 дн/).waitFor();
+  await shot('installed-archive-dialog-narrow');
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'maximized' } });
+  await archive.scrollIntoViewIfNeeded(); await shot('installed-archive-final');
+  assert.deepEqual(result.writes, []);
+  result.checks.push('actual installed yellow archive/separate red delete, archive dialog30days/files semantics, wide/narrow/no page overflow, no API writes');
+  result.passed = true;
+} catch (error) { result.passed = false; result.error = error.message; throw error; }
+finally { await writeFile(join(output, 'result.json'), JSON.stringify(result, null, 2)); await owned?.close(); }

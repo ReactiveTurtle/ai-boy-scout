@@ -1,0 +1,24 @@
+@use '../../TodoGraph.WebApp/src/app/tokens' as *;
+
+:host { display: block; min-width: 0; margin-block: 12px; container-type: inline-size; }
+.alert { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 14px 16px; border: 1px solid $line; border-left-width: 3px; border-radius: 8px; background: $canvas; color: $ink; }
+.alert-icon { margin-top: 2px; font-size: 22px; }
+.copy { min-width: 0; }
+.heading { margin: 0; font-size: $text-body; font-weight: 650; line-height: $leading-body; }
+.message { margin: 4px 0 0; font-size: $text-body; line-height: $leading-body; white-space: pre-line; overflow-wrap: anywhere; }
+.alert-action { align-self: center; min-height: 36px; max-width: 100%; background: $surface; text-align: center; }
+.warning { background: $warning-soft; border-color: rgba($warning, .28); border-left-color: $warning; }
+.warning .alert-icon { color: $warning; }
+.error { background: $danger-soft; border-color: rgba($danger, .28); border-left-color: $danger; color: $ink; }
+.error .alert-icon { color: $danger; }
+.success { background: $accent-soft; border-color: rgba($accent-strong, .28); border-left-color: $accent-strong; }
+.success .alert-icon { color: $accent-strong; }
+.info { background: #edf3f7; border-color: #c6d6e0; border-left-color: #426d89; }
+.info .alert-icon { color: #426d89; }
+.action-spinner { flex: none; width: 14px; height: 14px; border: 2px solid $line; border-top-color: $accent-strong; border-radius: 50%; animation: alert-spin .8s linear infinite; }
+@keyframes alert-spin { to { transform: rotate(360deg); } }
+@media(prefers-reduced-motion: reduce) { .action-spinner { animation: none; } }
+@container(max-width: 40rem) {
+  .alert { grid-template-columns: 24px minmax(0, 1fr); padding: 12px; gap: 8px 10px; }
+  .alert-action { grid-column: 2; justify-self: start; }
+}

@@ -1,0 +1,17 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; }
+.comments-shortcut { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 0; padding: 4px 0; color: $ink; background: transparent; font-size: $text-small; cursor: pointer; }
+.diff-views { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; border-bottom: 1px solid $line; }
+.diff-views button { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 18px; border: 0; border-bottom: 3px solid transparent; color: $muted; background: transparent; font-size: $text-small; cursor: pointer; }
+.diff-views button[aria-pressed='true'] { border-bottom-color: $accent-strong; color: $accent-strong; font-weight: 650; }
+.view-count { padding: 1px 6px; border-radius: 5px; color: $accent-strong; background: $accent-soft; }
+.view-attention { color: #79551e; font-weight: 600; }
+:is(.diff-views button, .comments-shortcut):focus-visible { outline: 2px solid $accent-strong; outline-offset: -2px; }
+.file-comment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.file-discussion { min-width: 0; padding: 0 14px 14px; border-top: 1px solid $line; }
+.file-discussion app-task-file-comment-composer { margin-top: 12px; }
+.file-discussion-label { color: $muted; font-size: $text-small; }
+.comment-count { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid $line; border-radius: 6px; background: #fff; color: $accent-strong; font-size: $text-small; }
+.line-comment { border: 0; border-radius: 3px; padding: 0 3px; color: inherit; background: transparent; font: inherit; font-size: $text-small; cursor: pointer; }
+.line-comment:hover:not(:disabled), .line-comment:focus-visible { color: $accent-strong; background: $accent-soft; outline: 1px solid #bad8c3; }
+.line-comment:disabled { cursor: default; }

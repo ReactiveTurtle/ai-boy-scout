@@ -1,0 +1,49 @@
+@use 'todograph:tokens' as *;
+:host { display:block; min-width:0; }
+:host([hidden]) { display:none !important; }
+.remark { min-width:0; border:1px solid $line; border-radius:10px; background:$surface; color:$ink; container-type:inline-size; }
+.remark-heading { margin-bottom:12px; }
+.remark-location { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; min-width:0; color:#526259; font-size:$text-small; }
+.source-label { display:inline-flex; align-items:center; gap:5px; border-radius:5px; padding:3px 7px; font-size:$text-small; }
+.source-blue { background:#eaf2ff; color:#245585; }
+.source-orange { background:#fff1e6; color:#8a4313; }
+.source-green { background:#e8f7ed; color:#246b45; }
+.source-purple { background:#f0eafa; color:#65428b; }
+.source-neutral { background:#f0f3f1; color:#526259; }
+.remark-code-context { min-width:0; margin-bottom:14px; }
+.remark-file-heading { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:6px 8px; margin-bottom:8px; color:#526259; font-size:$text-small; }
+.remark-file { min-width:0; overflow-wrap:anywhere; }
+.remark-number,time { font-size:$text-caption; }
+.line-badge { font-size:$text-small; }
+.remark-badges { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-start; gap:6px; min-width:0; margin-top:2px; padding-top:12px; border-top:1px solid #d1deed; }
+.remark-status,.local-status,.external-status { display:inline-flex; align-items:center; gap:5px; border-radius:5px; padding:4px 8px; font-size:$text-small; overflow-wrap:anywhere; }
+.local-status,.remark-status.neutral { color:#526259; background:#f0f3f1; }
+.local-status.closed,.remark-status.success { color:$accent-strong; background:$accent-soft; }
+.remark-status.pending { color:#76530a; background:#fff5d7; }
+.remark-status.error { color:$danger; background:$danger-soft; }
+.external-status { color:#8a4313; background:#fff1e6; }
+.remark-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:20px; padding:16px; }
+.remark-source-column { min-width:0; }
+.remark-answer-column { min-width:0; padding:14px 16px; background:#f3f8f5; border-left:3px solid $accent-strong; border-radius:6px; }
+.remark-answer-column.answer-error { background:#fff6e5; border-left-color:#946620; }
+.remark-actionbar { padding:14px 16px; border-top:1px solid $line; }
+.comment-block { display:grid; grid-template-columns:32px minmax(0,1fr); gap:10px 12px; padding:14px 16px; border:1px solid #d1deed; border-left:3px solid #6d90b9; border-radius:4px 12px 12px; background:#f4f7fc; }
+.comment-content { min-width:0; }
+.comment-note-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin-bottom:8px; color:#365f75; }
+.comment-author-avatar { display:inline-flex; align-items:center; justify-content:center; flex:none; width:32px; height:32px; border-radius:50%; background:#dce8fa; color:#365f96; }
+.comment-author-avatar.unknown { background:#e9eef2; color:#526259; }
+.comment-author-name { min-width:0; font-size:$text-body; line-height:$leading-body; overflow-wrap:anywhere; }
+.comment-note-heading time { color:#526259; overflow-wrap:anywhere; }
+.comment-text { margin:0; font-size:$text-body; line-height:$leading-body; overflow-wrap:anywhere; }
+.plain { white-space:pre-wrap; }
+.markdown p { margin:0 0 12px; }
+.markdown p:last-child { margin-bottom:0; }
+.markdown pre,.table-scroll { max-width:100%; overflow:auto; }
+.markdown table { table-layout:auto; font:inherit; }
+.markdown td,.markdown th { padding:6px; font:inherit; border:1px solid $line; }
+.markdown a { overflow-wrap:anywhere; }
+.markdown h4 { font-size:$text-lead; line-height:$leading-heading; }
+.code-message { display:flex; align-items:center; gap:8px; font-size:$text-small; }
+.panel-error { padding:0 16px 16px; }
+@container(max-width:52rem) { .remark-columns { grid-template-columns:minmax(0,1fr); gap:16px; } }
+@media(max-width:700px) { .remark-columns { padding:12px; } .comment-block { padding:12px; gap:8px; } .remark-actionbar,.remark-answer-column { padding:12px; } }

@@ -1,0 +1,66 @@
+<section class="graph-element-editor" role="region" aria-label="Редактор элемента графа">
+  <header><div>@if (state().stageSubtitle) { <small>{{ state().stageSubtitle }}</small> }<h3>{{ state().stage?.title || (state().mode === 'process' ? 'Параметры процесса' : 'Связь этапов') }}</h3></div><button appButton class="close-editor" type="button" aria-label="Закрыть редактор" title="Закрыть редактор" (click)="closeEditor.emit()"><app-icon name="close" [size]="21" /></button></header>
+  @if (state().error) { <p class="error" role="alert">{{ state().error }}</p> }
+  @if (state().result) { <p class="result" role="status">{{ state().result }}</p> }
+  <div class="inspector-content">
+  @if (state().stage; as stage) {
+    <form id="graph-stage-form" (ngSubmit)="closeEditor.emit()">
+      <fieldset [disabled]="state().busy">
+        <label>Название этапа<input name="graphStageTitle" required [ngModel]="stage.title" (ngModelChange)="stageChange.emit({ title: $event })" /></label>
+        @if (state().isStartStage) {
+          <p>Новые запуски процесса начинаются с этого этапа.</p>
+        } @else {
+          <button appButton class="button button-quiet" type="button" (click)="setStartStage.emit()"><app-icon name="play_arrow" [size]="18" /> Сделать стартовым</button>
+          <p>Точка входа для новых запусков. Порядок этапов и связи не изменятся.</p>
+        }
+        @if (stage.workflow?.routing === 'OutgoingCount') {
+          <p>Инструкции агенту, не shell-скрипты. Общие «до» и «после» относятся только к этому этапу.</p>
+          <section class="prompt-section"><h4>1. До работы</h4><label>Общие инструкции до работы<textarea name="graphStageBefore" rows="5" maxlength="8000" [ngModel]="stage.beforeInstructions" (ngModelChange)="stageChange.emit({ beforeInstructions: $event })"></textarea></label><p>Затем добавятся инструкции фактически пройденной входящей связи.</p></section>
+        }
+        <section class="prompt-section"><h4>{{ stage.workflow?.routing === 'OutgoingCount' ? '2. Основная работа' : 'Основная работа' }}</h4><label>Инструкции этапа<textarea name="graphStageInstructions" rows="12" required [ngModel]="stage.instructions" (ngModelChange)="stageChange.emit({ instructions: $event })"></textarea></label></section>
+        @if (stage.workflow?.routing === 'OutgoingCount') {
+          <section class="prompt-section"><h4>3. После работы</h4><p>Сначала выбирается выход и выполняются его инструкции, затем — общие инструкции ниже. Основная работа не повторяется.</p><label>Общие инструкции после работы<textarea name="graphStageAfter" rows="5" maxlength="8000" [ngModel]="stage.afterInstructions" (ngModelChange)="stageChange.emit({ afterInstructions: $event })"></textarea></label></section>
+        }
+        @if (state().routingPanel; as panel) { <section class="prompt-section"><h4>Исходящие связи</h4><app-stage-routing-panel [state]="panel" (action)="routingAction.emit($event)" /></section> }
+        <details><summary>Модель и размышления</summary>
+        <label>Модель этапа<select aria-label="Модель этапа" name="graphStageModel" [ngModel]="stage.modelOverride" (ngModelChange)="stageModelChange.emit($event)"><option value="">Наследовать модель процесса</option>@for (group of state().models; track group.providerId) { <optgroup [label]="group.providerId">@for (model of group.models; track model.id) { <option [value]="model.id">{{ model.name }}</option> }</optgroup> }</select></label>
+        <label>Вариант размышлений<select aria-label="Вариант размышлений" name="graphStageVariant" [ngModel]="stage.variantOverride" (ngModelChange)="stageChange.emit({ variantOverride: $event })"><option value="">Наследовать вариант процесса</option>@for (variant of state().variants; track variant.id) { <option [value]="variant.id">{{ variant.label }}</option> }</select></label>
+        </details>
+        @if (stage.workflow) { <details><summary>Дополнительно: поля ответа и обычные кнопки</summary><app-stage-behavior [interactionsOnly]="true" [criteria]="stage.completionCriteria" [workflow]="stage.workflow" [targets]="state().targets" (criteriaChange)="stageChange.emit({ completionCriteria: $event })" (workflowChange)="stageChange.emit({ workflow: $event })" /></details> }
+        @if (!stage.workflow && state().backwardTargets.length) {
+          <label>Ограниченный повтор<select aria-label="Ограниченный повтор" name="graphRepeatTarget" [ngModel]="stage.backwardTargetStageId" (ngModelChange)="stageChange.emit({ backwardTargetStageId: $event })"><option value="">Без повтора</option>@for (target of state().backwardTargets; track target.id) { <option [value]="target.id">{{ target.label }}</option> }</select></label>
+          @if (stage.backwardTargetStageId) { <label>Максимум повторов<input name="graphRepeatLimit" type="number" min="1" required [ngModel]="stage.maxRepeats" (ngModelChange)="stageChange.emit({ maxRepeats: +$event })" /></label> }
+        }
+        <details><summary>Порядок и удаление этапа</summary>
+        <div class="actions"><button appButton class="button button-small button-quiet" type="button" [disabled]="!state().canMoveStageUp" (click)="moveStage.emit(-1)">Этап раньше</button><button appButton class="button button-small button-quiet" type="button" [disabled]="!state().canMoveStageDown" (click)="moveStage.emit(1)">Этап позже</button></div>
+        <button appButton class="button button-quiet danger" type="button" [disabled]="!state().canDeleteStage" (click)="deleteStage.emit()">Удалить этап</button>
+        </details>
+      </fieldset>
+    </form>
+  }
+  @if (state().mode === 'connection') {
+    @if (state().connection.countBased) {
+      <fieldset [disabled]="state().busy">
+        <label>Целевой этап<select aria-label="Целевой этап" [ngModel]="state().connection.targetId" (ngModelChange)="connectionChange.emit({ targetId: $event })"><option value="" [disabled]="!!state().connection.beforeTargetInstructions?.trim()">Завершить процесс</option>@for (target of state().targets; track target.id) { <option [value]="target.id">{{ target.label }}</option> }</select></label>
+        @if (state().conditionRequired) { <label>Условие этой связи<textarea class="route-condition" rows="5" maxlength="8000" required [ngModel]="state().connection.condition" (ngModelChange)="connectionChange.emit({ condition: $event })"></textarea></label> }
+        @else { <p class="route-condition">Безусловный переход</p><p>У единственного выхода нет условия. Добавление второго потребует условия обоих выходов.</p> }
+        @if (state().missingConditions.length) { <div class="missing-conditions" role="status"><p>Для сохранения задайте условия всех выходов:</p>@for (route of state().missingConditions; track route.id) { <button appButton type="button" (click)="selectConnection.emit(route.id)">Задать условие: {{ route.targetLabel }}</button> }</div> }
+        <label class="check"><input type="checkbox" [ngModel]="state().connection.requiresApproval" (ngModelChange)="connectionChange.emit({ requiresApproval: $event })" />Требуется одобрение этой связи</label><p>Адресная кнопка подтверждает только эту связь и актуальные редакции документов.</p>
+        <section class="prompt-section"><h4>После работы исходного этапа</h4><label>Инструкции выбранного выхода<textarea rows="6" maxlength="8000" [ngModel]="state().connection.afterSourceInstructions" (ngModelChange)="connectionChange.emit({ afterSourceInstructions: $event })"></textarea></label><p>Выполняются после выбора этой связи, перед общими инструкциями «после» исходного этапа.</p></section>
+        <section class="prompt-section"><h4>До работы целевого этапа</h4><label>Инструкции фактического входа<textarea rows="6" maxlength="8000" [disabled]="!state().connection.targetId" [ngModel]="state().connection.beforeTargetInstructions" (ngModelChange)="connectionChange.emit({ beforeTargetInstructions: $event })"></textarea></label><p>{{ state().connection.targetId ? 'Выполняются после общих инструкций «до» целевого этапа. Чтобы выбрать завершение процесса, явно очистите это поле.' : 'У завершения процесса нет целевого этапа.' }}</p></section>
+        <button appButton class="button button-quiet danger" type="button" [disabled]="!state().canDeleteConnection" (click)="deleteConnection.emit()">Удалить связь</button>
+        @if (!state().canDeleteConnection) { <p>У этапа должен оставаться хотя бы один выход.</p> }
+      </fieldset>
+    } @else {
+      <p>Эта связь использует прежние правила. Открытие редактора их не меняет.</p>
+      @if (state().connection.condition) { <p class="route-condition">{{ state().connection.condition }}</p> }
+      @if (state().connection.legacyRepeat) { <label>Максимум повторов<input type="number" min="1" [ngModel]="state().connection.maxRepeats" (ngModelChange)="connectionChange.emit({ maxRepeats: +$event })" /></label><button appButton type="button" (click)="deleteConnection.emit()">Удалить ограниченный повтор</button> }
+      @else { <button appButton type="button" (click)="routingAction.emit({ kind: 'begin' })">Перевести исходный этап на новые связи</button> }
+    }
+  }
+  <ng-content />
+  </div>
+  <footer>
+    <span>Изменения в черновике. Проверка и сохранение — общими кнопками над полотном.</span>
+  </footer>
+</section>

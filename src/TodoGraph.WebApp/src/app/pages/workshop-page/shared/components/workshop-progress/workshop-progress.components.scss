@@ -1,0 +1,12 @@
+@use '../../../../../tokens' as *;
+:host { display: flex; flex: none; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid $line; background: $canvas; }
+:host(.needs-decision) { background: $warning-soft; }
+.current-step { flex: 1; display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.current-step > [role='status'] { display: inline-flex; align-items: center; gap: 6px; font-size: $text-small; font-weight: 600; }
+.step-detail { color: $muted; font-size: $text-small; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: $text-small; line-height: $leading-body; border: 1px solid $line; border-radius: 8px; background: $surface; color: $ink; padding: 9px 12px; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+.preloader::before { content: ''; width: 16px; height: 16px; flex: none; border: 2px solid $line; border-top-color: $accent-strong; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media(prefers-reduced-motion: reduce) { .preloader::before { animation: none; border-right-color: $accent-strong; } }

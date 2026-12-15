@@ -1,0 +1,12 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; margin: 4px 0 12px; min-width: 0; }
+nav { display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid #dce6df; }
+button { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 11px 18px; border: 0; border-bottom: 3px solid transparent; color: #697b6d; background: transparent; font-size: $text-small; cursor: pointer; }
+button[aria-selected='true'] { border-bottom-color: #246b45; color: #246b45; font-weight: 650; }
+button:focus-visible { outline: 2px solid #83b596; outline-offset: 2px; }
+.attention-dot { flex: 0 0 8px; height: 8px; border-radius: 50%; background: #a9671d; }
+@media (max-width: 620px) {
+  nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  button { flex: none; padding: 10px 12px; white-space: nowrap; }
+}

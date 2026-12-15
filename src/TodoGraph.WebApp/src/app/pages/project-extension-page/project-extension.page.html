@@ -1,0 +1,10 @@
+<header><p class="project-name">{{ vm.projectName() }}</p><h1>{{ vm.title() }}</h1></header>
+<app-project-navigation [projectId]="vm.projectId()" />
+@if (vm.unavailable(); as reason) {
+  <section class="unavailable" role="alert"><p>{{ reason }}</p><div class="actions"><button type="button" (click)="vm.retry()">Проверить доступность раздела</button><a [routerLink]="['/projects', vm.projectId(), 'settings']" fragment="plugins">Настроить плагины проекта</a><a routerLink="/">К проектам</a></div></section>
+} @else if (!vm.mounted().length) {
+  <div class="loading" role="status" aria-label="Загрузка раздела проекта" aria-busy="true"><span class="spinner"></span></div>
+}
+@for (tab of vm.mounted(); track tab.key) {
+  <section class="extension-content" [attr.aria-label]="tab.title"><app-plugin-slot slot="project.tab" [pluginId]="tab.pluginId" [element]="tab.element" [context]="vm.context()" /></section>
+}

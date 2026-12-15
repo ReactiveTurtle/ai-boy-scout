@@ -1,0 +1,6 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; min-height: 0; }
+.coordinator-chat { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; overflow: hidden; border: 1px solid $line; border-radius: 14px; background: #fff; }
+.chat-context { min-width: 0; max-height: 35%; overflow: auto; flex-shrink: 1; }
+app-plugin-slot { min-height: 0; }
+#development-stage-actions { scroll-margin-top: 1rem; max-height: 45%; overflow: auto; flex-shrink: 1; }

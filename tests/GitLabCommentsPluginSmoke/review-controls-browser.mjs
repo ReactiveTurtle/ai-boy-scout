@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1.');
+const [base, projectId, folder] = process.argv.slice(2), output = resolve(folder);
+assert(output.includes(join('artifacts', 'gitlab-comments')));
+const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE ?? resolve(process.env.LOCALAPPDATA, 'Temp/opencode/repair-chain-browser-a91d/node_modules/playwright/index.mjs')));
+const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--start-maximized'] });
+const context = await browser.newContext({ viewport: null }), page = await context.newPage(); page.setDefaultTimeout(60000);
+const errors = [], writes = [], checks = []; page.on('pageerror', error => errors.push(error.message));
+page.on('request', request => { if (request.method() !== 'GET' && request.url().includes('/api/')) writes.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() }); });
+await context.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort());
+let releaseModels; const modelsGate = new Promise(resolve => releaseModels = resolve);
+await context.route('**/api/opencode/models', async route => { await modelsGate; await route.continue().catch(() => {}); });
+const widget = page.locator('tg-gitlab-comments'), controls = widget.getByRole('region', { name: 'Управление разбором MR', exact: true });
+const picker = widget.getByRole('combobox', { name: 'Редакция MR 7', exact: true });
+const mass = widget.getByRole('button', { name: 'Массовый разбор', exact: true });
+const batch = widget.getByRole('region', { name: 'Массовый разбор MR', exact: true });
+const thread = widget.getByRole('article', { name: 'Обсуждение d-1', exact: true });
+const stats = async () => (await page.request.get(base + '/fixture/independent-stats')).json();
+const idle = () => page.waitForFunction(() => { const v = document.querySelector('tg-gitlab-comments'); return v?.worktree && !v.loading && !v.refreshing && !v.syncing; }, null, { polling: 250 });
+async function capture(name, area = controls) {
+  await area.scrollIntoViewIfNeeded();
+  const layout = await area.evaluate(node => ({ overflow: document.documentElement.scrollWidth > innerWidth + 1 || node.scrollWidth > node.clientWidth + 2,
+    clipped: [...node.querySelectorAll('button,label')].filter(el => el.getClientRects().length && el.scrollWidth > el.clientWidth + 3).map(el => el.textContent.trim()),
+    inputSizes: [...node.querySelectorAll('select,input,textarea')].map(el => parseFloat(getComputedStyle(el).fontSize)) }));
+  assert.equal(layout.overflow, false); assert.deepEqual(layout.clipped, []); assert(layout.inputSizes.every(size => size >= 16));
+  checks.push({ name, ...layout }); await area.screenshot({ path: join(output, name + '.png') });
+}
+try {
+  await page.goto(base); await controls.waitFor();
+  assert(await picker.isVisible()); assert(await mass.isEnabled());
+  assert(await widget.getByRole('button', { name: 'Настроить подключение', exact: true }).isEnabled());
+  assert.equal(await widget.locator('[data-mr-settings],details[data-review-settings],details[data-batch-settings]').count(), 0);
+  await mass.click(); await batch.getByRole('heading', { name: 'Массовый разбор', exact: true }).waitFor();
+  assert(await batch.getByRole('button', { name: 'Посмотреть состав', exact: true }).isDisabled());
+  releaseModels(); await widget.getByRole('combobox', { name: 'Модель разбора', exact: true }).waitFor();
+  await widget.getByRole('combobox', { name: 'Модель разбора', exact: true }).selectOption('fixture/reviewer');
+  await widget.getByRole('combobox', { name: 'Режим разбора', exact: true }).selectOption('exact');
+  await widget.getByRole('button', { name: 'Сохранить для сценария', exact: true }).click();
+  await page.waitForFunction(() => !!document.querySelector('tg-gitlab-comments')?.model, null, { polling: 250 });
+  await batch.getByRole('button', { name: 'Закрыть подготовку', exact: true }).click(); await capture('visible-controls-wide');
+  let releaseHistory, holdHistory = true; const historyGate = new Promise(resolve => releaseHistory = resolve);
+  await context.route('**/history/1', async route => { if (holdHistory) { await historyGate; holdHistory = false; } await route.continue().catch(() => {}); });
+  await picker.selectOption('1'); await widget.getByRole('status', { name: 'Загрузка редакции', exact: true }).waitFor();
+  assert(await mass.isEnabled()); await picker.selectOption(''); releaseHistory();
+  await widget.getByRole('region', { name: 'Сохранённая редакция 1', exact: true }).waitFor({ state: 'detached' });
+  await picker.selectOption('1'); await widget.getByText('Исторический снимок от', { exact: false }).waitFor();
+  const history = widget.getByRole('region', { name: 'Сохранённая редакция 1', exact: true });
+  assert.equal(await history.getByRole('button', { name: 'Разобрать с ИИ', exact: true }).count(), 0);
+  await picker.selectOption('');
+  await thread.getByRole('button', { name: 'Ответить', exact: true }).click();
+  const draft = thread.getByRole('textbox', { name: 'Текст ответа d-1', exact: true }); await draft.fill('Черновик сохраняется при актуализации');
+  const previousTime = await widget.locator('.review-updated time').getAttribute('datetime');
+  let releaseRead, holdRead = true; const readGate = new Promise(resolve => releaseRead = resolve);
+  await context.route('**/worktree?**', async route => { if (holdRead) { await readGate; holdRead = false; } await route.continue().catch(() => {}); });
+  await widget.getByRole('button', { name: 'Перечитать состояние', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('tg-gitlab-comments')?.refreshing, null, { polling: 250 });
+  assert.equal(await widget.getByRole('region', { name: 'GitLab review', exact: true }).getAttribute('aria-busy'), 'false');
+  assert.equal(await widget.getByRole('status', { name: 'Обновление обсуждений', exact: true }).count(), 0);
+  assert.equal(await widget.locator('.review-updated time').getAttribute('datetime'), previousTime);
+  assert.equal(await draft.inputValue(), 'Черновик сохраняется при актуализации'); assert(await mass.isEnabled());
+  releaseRead(); await idle();
+  let failSync = true;
+  await context.route('**/subscriptions/*/sync', route => failSync ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Проверяем ошибку фоновой актуализации' }) }) : route.continue());
+  const beforeFailure = await widget.locator('.review-updated time').getAttribute('datetime');
+  await widget.getByRole('button', { name: 'Обновить из GitLab', exact: true }).click(); await idle();
+  await widget.getByText('Проверяем ошибку фоновой актуализации', { exact: true }).waitFor();
+  assert.equal(await widget.locator('.review-updated time').getAttribute('datetime'), beforeFailure);
+  assert.equal(await draft.inputValue(), 'Черновик сохраняется при актуализации');
+  failSync = false; await widget.getByRole('button', { name: 'Обновить из GitLab', exact: true }).click(); await idle();
+  assert.equal(await widget.locator('.review-updated time').getAttribute('datetime'), await widget.evaluate(v => v.subscriptions[0].synchronizedAt));
+  await mass.click(); await batch.getByRole('combobox', { name: 'Состав массового разбора', exact: true }).selectOption('All');
+  const beforePreview = await stats();
+  await batch.getByRole('button', { name: 'Посмотреть состав', exact: true }).click();
+  await batch.getByRole('button', { name: /^Запустить \d+ разборов…$/ }).waitFor();
+  assert.deepEqual(await stats(), beforePreview, 'Preview launched native AI/GitLab mutations');
+  assert(await batch.getByRole('region', { name: 'Состав и результаты прогона', exact: true }).isVisible());
+  assert.equal(await batch.getByRole('button', { name: 'Закрыть подготовку', exact: true }).count(), 0);
+  await capture('visible-batch-preview-wide', batch);
+  const beforeCancel = writes.length; page.once('dialog', dialog => dialog.dismiss());
+  await batch.getByRole('button', { name: /^Запустить \d+ разборов…$/ }).click(); assert.equal(writes.length, beforeCancel);
+  await page.request.post(base + '/fixture/ai-mode/Hold'); page.once('dialog', dialog => dialog.accept());
+  await batch.getByRole('button', { name: /^Запустить \d+ разборов…$/ }).click();
+  await batch.getByRole('button', { name: 'Остановить оставшуюся очередь…', exact: true }).waitFor();
+  await page.reload(); await batch.getByRole('button', { name: 'Остановить оставшуюся очередь…', exact: true }).waitFor();
+  page.once('dialog', dialog => dialog.accept()); await batch.getByRole('button', { name: 'Остановить оставшуюся очередь…', exact: true }).click();
+  await batch.getByText('Оставшаяся очередь остановлена', { exact: true }).waitFor();
+  const stopped = await widget.evaluate(v => v.subscriptions[0].batches.at(-1)); assert.equal(stopped.state, 'Stopped');
+  assert(stopped.items.some(item => item.state === 'Skipped'));
+  await page.request.post(base + '/fixture/complete');
+  const cdp = await context.newCDPSession(page), { windowId } = await cdp.send('Browser.getWindowForTarget');
+  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: 560, height: 920 } });
+  await page.waitForFunction(() => innerWidth < 650, null, { polling: 250 });
+  await capture('visible-controls-narrow'); await capture('visible-batch-stopped-narrow', batch);
+  assert.deepEqual(errors, []);
+  assert(!writes.some(write => /resolutions|replies|deletions|implementations/.test(write.path)));
+  await writeFile(join(output, 'visible-controls-result.json'), JSON.stringify({ passed: true, checks, errors, writes,
+    visibleActions: true, delayedProfileIndependent: true, historyReadOnly: true, quietRefresh: true, failureTimePreserved: true,
+    draftPreserved: true, previewNoAi: true, cancelNoDispatch: true, startReloadStop: true }, null, 2));
+  console.log('PASS visible controls, history, background refresh/time/draft/error and batch preview/cancel/start/reload/stop in Chrome. ' + output);
+} catch (error) { await writeFile(join(output, 'visible-controls-failure.json'), JSON.stringify({ error: error.message, errors, writes, checks }, null, 2)); await page.screenshot({ path: join(output, 'visible-controls-failure.png'), timeout: 10000 }).catch(() => {}); throw error; }
+finally { releaseModels(); await browser.close(); }

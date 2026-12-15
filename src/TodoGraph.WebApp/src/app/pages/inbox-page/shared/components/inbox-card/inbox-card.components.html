@@ -1,0 +1,76 @@
+@let entry = item();
+@let process = presentation();
+<article class="inbox-card">
+  <header class="inbox-card-header">
+    <div class="request-icon" [class.error-icon]="process?.tone === 'error'" [class.completed-icon]="process?.tone === 'completed'" [class.stopped-icon]="process?.tone === 'stopped'">
+      <app-icon [name]="process?.icon || (entry.kind === 'Notification' ? 'notifications' : entry.kind === 'Permission' ? 'folder_open' : 'help_outline')" [size]="24" />
+    </div>
+    <div class="request-context">
+      <span class="request-kind" [class.error-text]="process?.tone === 'error'">{{ requestLabel() }}</span>
+      @if (entry.sessionCompletion; as completion) { <time class="completion-time" [attr.datetime]="completion.completedAt">{{ completion.completedAt | date:'dd.MM.yyyy HH:mm' }}</time> }
+      <h3>{{ entry.sessionTitle }}</h3>
+      @if (entry.taskTitle || entry.taskNumber) {
+        @if (entry.projectId && entry.workspaceId) { <a class="task-context" [routerLink]="['/projects', entry.projectId, 'worktree']" [queryParams]="{ directory: entry.projectDirectory }">Worktree · {{ entry.taskTitle || entry.projectDirectory }}</a> }
+        @else if (entry.projectId && entry.projectTaskId) {
+          <a class="task-context" [routerLink]="['/projects', entry.projectId, 'tasks', entry.projectTaskId]">{{ entry.taskNumber ? entry.taskNumber + ' · ' : '' }}{{ entry.taskTitle }}</a>
+        } @else { <span class="task-context">{{ entry.taskNumber ? entry.taskNumber + ' · ' : '' }}{{ entry.taskTitle }}</span> }
+      }
+      <span class="project-context" [title]="entry.projectDirectory"><app-icon name="folder_open" [size]="19" /> {{ projectLabel() }}</span>
+    </div>
+    <span class="pending-indicator" [class.state-error]="process?.tone === 'error'" [class.state-completed]="process?.tone === 'completed' || !!entry.notification?.readAt" [class.state-stopped]="process?.tone === 'stopped'">{{ entry.notification ? (entry.notification.readAt ? 'Прочитано' : 'Новое') : process?.label || 'Ожидает ответа' }}</span>
+  </header>
+
+  @if ((entry.processStatus === 'WaitingForUser' || entry.processStatus === 'Blocked') && process) {
+    <div class="process-request-content"><h4>{{ process.heading }}</h4><app-process-inbox-response [item]="entry" /></div>
+  }
+  @if (entry.permission; as permission) {
+    <app-opencode-permission-form [permission]="permission" [disabled]="!available()" [busy]="busy()" (reply)="permissionReply.emit($event)" />
+  }
+  @if (entry.question) {
+    <app-opencode-question-form [item]="entry" [disabled]="!available()" [busy]="busy()" (answer)="questionAnswer.emit($event)" (reject)="questionReject.emit()" />
+  }
+  @if (entry.notification; as notification) {
+    <div class="process-request-content">
+      <app-markdown [source]="notificationPreview()" />
+      @if (notificationPreview() !== notificationMessage()) {
+        <details class="completion-message"><summary>Полное итоговое сообщение</summary><app-markdown [source]="notificationMessage()" /></details>
+      }
+    </div>
+  }
+
+  @if (entry.sessionCompletion; as completion) {
+    @if (completion.replyStatus === 'Sent') {
+      <div class="session-reply-result" role="status"><p>Ответ отправлен в исходную сессию. Новый итог появится во Входящих.</p><details><summary>Ваш ответ</summary><p class="notification-message">{{ completion.replyText }}</p></details></div>
+    } @else if (sessionReply().open) {
+      <form class="feedback-form session-reply-form" (ngSubmit)="sessionReplySend.emit()">
+        <label [attr.for]="'session-reply-' + entry.id">Сообщение в эту сессию</label>
+        <textarea [id]="'session-reply-' + entry.id" name="sessionReply" rows="4" maxlength="16000" required [disabled]="busy() || completion.replyStatus === 'Pending'" [ngModel]="sessionReply().text" (ngModelChange)="sessionReplyText.emit($event)" placeholder="Уточните результат или попросите продолжить работу"></textarea>
+        <p class="feedback-help">{{ completion.replyStatus === 'Pending' ? 'Ответ сохранён, но доставка пока не подтверждена. Можно проверить доставку; сообщение не будет отправлено повторно вслепую.' : 'Ответ пройдёт через AInbox в исходную сессию. Другая или последняя активная сессия не выбирается.' }}</p>
+        <button appButton class="button" type="submit" [disabled]="busy() || !available() || !sessionReply().text.trim()">{{ busy() ? 'Отправляем…' : completion.replyStatus === 'Pending' ? 'Проверить доставку' : 'Отправить в сессию' }}</button>
+      </form>
+    }
+  }
+
+  <footer class="card-footer">
+    <div class="card-links">
+      @if (entry.sessionCompletion?.replyStatus === 'Available') {
+        <button appButton class="button" type="button" [disabled]="busy()" (click)="sessionReplyToggle.emit()">{{ sessionReply().open ? 'Скрыть ответ' : 'Ответить' }}</button>
+      }
+      @if (entry.notification && !entry.notification.readAt) {
+        <button appButton class="button button-secondary" type="button" [disabled]="busy()" (click)="notificationRead.emit()">Отметить прочитанным</button>
+      }
+      @if (entry.projectId && entry.workspaceId) { <a class="button task-link" [routerLink]="['/projects', entry.projectId, 'worktree']" [queryParams]="{ directory: entry.projectDirectory }">Открыть worktree <app-icon name="north_east" [size]="17" /></a> }
+      @else if (entry.projectId && entry.projectTaskId) {
+        <a class="button task-link" [routerLink]="['/projects', entry.projectId, 'tasks', entry.projectTaskId]">Открыть задачу <app-icon name="north_east" [size]="17" /></a>
+      }
+      <a class="button button-secondary" routerLink="/processes"><app-icon name="layers" [size]="20" /> Все процессы</a>
+    </div>
+    <details class="card-details">
+      <summary>Подробности <app-icon name="expand_more" [size]="20" /></summary>
+      <div class="detail-content">
+        @if (process && entry.processStatus !== 'WaitingForUser' && entry.processStatus !== 'Blocked') { <h4>{{ process.heading }}</h4><p class="process-request-prompt">{{ process.message }}</p> }
+        <span class="detail-label">Рабочая папка</span><p class="session-directory">{{ entry.projectDirectory || 'Не указана' }}</p>
+      </div>
+    </details>
+  </footer>
+</article>

@@ -1,0 +1,15 @@
+<article class="remark" [attr.data-comment-id]="vm().id" [attr.data-source-id]="vm().sourceId">
+  <header class="remark-heading"><div class="remark-summary">
+    <div class="remark-location"><span [class]="'source-label source-' + vm().sourceTone"><app-icon [name]="vm().sourceIcon" [size]="16" />{{ vm().sourceLabel }}</span>@if (vm().author) { <span>{{ vm().author }}</span> }<span class="remark-number">#{{ vm().ordinal }}</span><span class="remark-file" [title]="vm().path || ''">{{ vm().fileName }}</span><span class="line-badge" [title]="vm().lineLabel">{{ vm().lineCode }}</span><time [attr.datetime]="vm().createdAt">{{ vm().dateLabel }}</time></div>
+  </div><div class="remark-badges"><span class="local-status" [class.closed]="vm().closedLocally" [attr.aria-label]="'Локальная отметка: ' + vm().localStatusLabel"><app-icon [name]="vm().closedLocally ? 'check_circle' : 'radio_button_unchecked'" [size]="16" />{{ vm().localStatusLabel }}</span>@if (vm().statusText !== 'Открыто' && vm().statusText !== 'Закрыто' && vm().statusText !== 'Закрыто у нас') { <span [class]="'remark-status ' + vm().statusTone"><app-icon [name]="vm().statusIcon" [size]="16" />{{ vm().statusText }}</span> }@if (vm().externalStatus) { <span class="external-status">{{ vm().externalStatus }}</span> }</div></header>
+  <div class="remark-columns">
+    <section class="remark-source-column" aria-label="Исходный код и комментарий">
+      @if (vm().code; as code) { <app-review-code [vm]="code" /> }
+      @if (vm().codeMessage) { <p class="code-message" [attr.role]="vm().codeLoading ? 'status' : null" [attr.aria-busy]="vm().codeLoading">@if (vm().codeLoading) { <span class="spinner" aria-hidden="true"></span> }{{ vm().codeMessage }}</p> }
+      <div class="comment-block" [class.comment-note]="threadPresentation()">@if (threadPresentation()) { <header class="comment-note-heading"><app-icon name="chat_bubble_outline" [size]="19" /><strong>Замечание</strong></header> }@if (vm().format === 'markdown') { <div class="comment-text markdown-comment"><app-markdown [source]="vm().text" /></div> } @else { <p class="comment-text">{{ vm().text }}</p> }</div>
+    </section>
+    <section class="remark-answer-column" aria-label="Анализ замечания" [class.answer-error]="vm().statusTone === 'error'" [class.thread-presentation]="threadPresentation()"><div class="remark-body"><ng-content select="[remark-details]" /></div></section>
+  </div>
+  @if (separateActions()) { <div class="remark-actionbar"><ng-content select="[remark-footer]" /></div> }
+  <ng-content select="[remark-context]" />
+</article>

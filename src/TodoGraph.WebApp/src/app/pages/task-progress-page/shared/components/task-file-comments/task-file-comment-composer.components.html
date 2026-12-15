@@ -1,0 +1,23 @@
+@if (vm().notice(); as notice) { <p class="notice" role="status">{{ notice }}</p> }
+@if (vm().error(); as error) { <p class="error" role="alert">{{ error }}</p> }
+@if (vm().recoveryBlocked()) { <p class="warning">Сначала проверьте историю задачи. Сброс ниже не создаёт комментарий и не повторяет неизвестную отправку.</p><button appButton class="button button-quiet" type="button" (click)="vm().showHistory()">Открыть историю для проверки</button><button appButton class="button button-quiet" type="button" (click)="vm().acknowledgeRecovery()">Проверил историю — сбросить повреждённую отправку</button> }
+@if (vm().draft(); as draft) {
+  <form class="comment-composer" [attr.aria-label]="draft.line ? 'Комментарий к строке' : 'Комментарий ко всему файлу'" (submit)="$event.preventDefault(); vm().save()" [attr.aria-busy]="vm().sending()">
+    <header><app-icon name="add_comment" [size]="20" /><h3>{{ draft.line ? 'Комментарий к строке' : 'Комментарий к файлу' }}</h3><code class="target-path">{{ draft.path }}</code></header>
+    @if (draft.line; as line) { <p class="line-label">{{ draft.lineLabel }}</p><pre class="original-line"><code>{{ line.text }}</code></pre> }
+    <p class="target-version">Исходная версия <code>{{ draft.version }}</code> · Сохранение не запускает агента.</p>
+    @if (draft.metadataOnly) { <p class="warning">Содержимое не подтверждено: комментарий сохранит наблюдение метаданных, а не точную редакцию файла.</p> }
+    @if (draft.limitation) { <p class="muted">{{ draft.limitation }}</p> }
+    @if (draft.changed && !draft.frozen) { <p class="warning" role="status">Файл или запуск изменились. Черновик оставлен у исходной версии. @if (draft.line) { Перечитайте Diff и заново выберите строку по номеру «Было» или «Стало». Текст замечания сохранится; прежний номер не переносится автоматически. } @else { Перечитайте Diff и явно выберите показанную редакцию. }</p> }
+    @if (draft.contextUnavailable && !draft.frozen) { <p class="muted">Сохранение недоступно: нужен актуальный Diff незархивированной задачи. Черновик сохранён.</p> }
+    <label for="task-file-comment-text">Текст комментария</label>
+    <textarea id="task-file-comment-text" rows="4" maxlength="8000" [value]="draft.text" [disabled]="draft.frozen || vm().sending()" (input)="vm().edit($any($event.target).value)" [placeholder]="draft.line ? 'Замечание к выбранной строке исходной версии' : 'Замечание ко всему файлу, без привязки к строке'"></textarea>
+    <div class="composer-actions">
+      <span class="character-count">{{ draft.text.length }} / 8000</span>
+      @if (draft.changed && !draft.frozen && !draft.line) { <button appButton class="button button-quiet" type="button" [disabled]="!draft.canRebind" (click)="vm().rebind()">Использовать показанную версию файла</button> }
+      @if (!draft.frozen) { <button appButton class="button button-quiet" type="button" [disabled]="vm().sending()" (click)="vm().cancel()">Отменить черновик</button> }
+      <button appButton class="button button-primary" type="submit" [disabled]="!draft.canSave">{{ vm().sending() ? 'Сохраняем…' : vm().uncertain() ? 'Проверить и повторить сохранение' : 'Сохранить комментарий' }}</button>
+    </div>
+    @if (draft.frozen) { <p class="muted">До подтверждения исхода отправки текст и версия зафиксированы. Повтор использует тот же RequestId, без нового комментария-дубля.</p> }
+  </form>
+}

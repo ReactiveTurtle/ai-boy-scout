@@ -1,0 +1,4 @@
+@use '../../tokens' as *;
+:host { display: block; min-width: 0; }
+h1 { font-size: $text-page; line-height: $leading-heading; overflow-wrap: anywhere; }
+p { font-size: $text-body; line-height: $leading-body; }

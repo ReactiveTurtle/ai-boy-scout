@@ -1,0 +1,16 @@
+<form (ngSubmit)="view().canSubmit && !view().busy && apply.emit()" aria-label="Смена модели этапа задачи">
+  <p>Текущая модель этапа: <code>{{ view().currentModel }}</code>@if (view().currentVariant) { · {{ view().currentVariant }} }.</p>
+  <p>Выберите замену только для этого этапа в снимке задачи. Чат, инструкции и история сохранятся; общая настройка процесса не меняется.</p>
+  <label><span>Другая модель этапа</span><select name="replacementModel" [ngModel]="view().selectedModel" (ngModelChange)="modelChange.emit($event)" [disabled]="view().loading || view().busy" required>
+    <option value="" disabled>{{ view().loading ? 'Загружаем модели…' : 'Выберите модель' }}</option>
+    @for (option of view().options; track option.id) { <option [value]="option.id">{{ option.label }}</option> }
+  </select></label>
+  <label><span>Вариант модели</span><select name="replacementVariant" [ngModel]="view().selectedVariant" (ngModelChange)="variantChange.emit($event)" [disabled]="!view().selectedModel || view().loading || view().busy">
+    <option value="">По умолчанию</option>
+    @for (variant of view().variants; track variant) { <option [value]="variant">{{ variant }}</option> }
+  </select></label>
+  <small>Список получен от подключённых провайдеров OpenCode. Доступ по текущему аккаунту проверяется провайдером при запросе.</small>
+  @if (view().error) { <p role="alert">{{ view().error }}</p> }
+  <div><button appButton class="primary" type="submit" [disabled]="!view().canSubmit || view().busy">{{ view().busy ? 'Меняем модель…' : 'Сменить модель и продолжить' }}</button>
+    <button appButton type="button" [disabled]="view().loading || view().busy" (click)="reload.emit()">Обновить список моделей</button></div>
+</form>

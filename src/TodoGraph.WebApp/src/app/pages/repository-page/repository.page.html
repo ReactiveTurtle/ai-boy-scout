@@ -1,0 +1,8 @@
+<header class="heading"><div><span class="eyebrow">РЕПОЗИТОРИЙ</span><h1>{{ vm.project()?.name || 'Репозиторий' }}</h1>
+  @if (vm.project(); as project) { <div class="path"><app-icon name="folder" [size]="18" /><code [title]="project.fullPath">{{ project.fullPath }}</code><button appButton type="button" class="copy-path" aria-label="Скопировать путь к репозиторию" (click)="vm.copyRepositoryPath()"><app-icon name="content_copy" [size]="18" /></button></div> }
+</div></header>
+<app-project-navigation [projectId]="vm.projectId" />
+@if (vm.error(); as error) { <p class="notice notice-error" role="alert">{{ error }} <button appButton type="button" (click)="vm.load()">Повторить сведения о проекте</button></p> }
+@if (vm.notice(); as notice) { <p role="status">{{ notice }}</p> }
+<app-plugin-slot slot="repository.content" [context]="vm.pluginContext()" (managed)="vm.managed.set($event)" />
+@if (!vm.managed()) { <section class="unavailable" role="status"><h2>Представление репозитория не подключено</h2><p>Подключите подходящий плагин в настройках. Встроенный список не подменяет отсутствующего или отключённого владельца.</p><a [routerLink]="['/projects', vm.projectId, 'settings']" fragment="plugins">Плагины проекта</a></section> }

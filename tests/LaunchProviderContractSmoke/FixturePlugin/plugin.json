@@ -1,0 +1,9 @@
+{
+  "id": "launch-contract-proof",
+  "name": "Изолированная проверка контракта запуска",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "assembly": "LaunchProviderContract.Plugin.dll",
+  "dependencies": ["application-launch"],
+  "contributions": []
+}

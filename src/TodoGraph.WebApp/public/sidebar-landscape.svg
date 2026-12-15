@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 520" fill="none" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="ridge" x1="264" y1="174" x2="78" y2="500" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#276d4b" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#103c2c" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="valley" x1="228" y1="320" x2="82" y2="508" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1e5b40" stop-opacity=".65"/>
+      <stop offset="1" stop-color="#0a2b20" stop-opacity=".12"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 356C72 347 108 307 151 267C198 223 238 189 280 169V520H0Z" fill="url(#ridge)"/>
+  <path d="M0 356C72 347 108 307 151 267C198 223 238 189 280 169" stroke="#75bd92" stroke-opacity=".1"/>
+  <path d="M0 411C72 391 98 412 153 362C203 316 233 265 280 247V520H0Z" fill="url(#valley)"/>
+  <path d="M0 411C72 391 98 412 153 362C203 316 233 265 280 247" stroke="#77c098" stroke-opacity=".09"/>
+</svg>

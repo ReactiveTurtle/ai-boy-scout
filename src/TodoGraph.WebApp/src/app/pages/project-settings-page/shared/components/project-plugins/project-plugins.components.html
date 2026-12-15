@@ -1,0 +1,40 @@
+<section class="plugins-card" id="plugins" aria-labelledby="project-plugins-heading" [attr.aria-busy]="vm().loading()">
+  <header>
+    <div class="section-title"><span class="section-icon"><app-icon name="extension" size="24" /></span><div><h2 id="project-plugins-heading">Плагины проекта</h2><p>Применяются сразу к этому проекту и его worktree. Данные не удаляются.</p></div></div>
+    <a routerLink="/plugins"><app-icon name="folder_open" />Общий каталог плагинов<app-icon name="arrow_outward" size="18" /></a>
+  </header>
+  @if (vm().loading()) { <div class="loading" role="status" aria-label="Загрузка плагинов проекта"><span class="spinner"></span><span>{{ vm().busy() ? 'Сохраняем настройку…' : 'Загружаем плагины…' }}</span></div> }
+  @if (vm().error(); as error) { <p class="error" role="alert">{{ error }}</p><button appButton type="button" class="button button-quiet" [disabled]="vm().loading()" (click)="vm().load()">Повторить загрузку плагинов</button> }
+  @if (vm().notice(); as notice) { <p class="notice" role="status">{{ notice }}</p> }
+  @if (vm().confirmed()) {
+    <div class="plugin-toolbar">
+      <label class="plugin-search"><app-icon name="search" /><input #search type="search" aria-label="Поиск плагинов по названию, ID или версии" placeholder="Поиск плагинов…" [value]="vm().query()" (input)="vm().setQuery(search.value)" /></label>
+      <div class="plugin-filters" role="group" aria-label="Состояние плагинов">
+        @for (filter of vm().filters(); track filter.id) {
+          <button appButton type="button" [attr.aria-pressed]="vm().filter() === filter.id" (click)="vm().setFilter(filter.id)">{{ filter.label }} ({{ filter.count }})</button>
+        }
+      </div>
+    </div>
+    <p class="results-count" role="status" aria-live="polite">Показано {{ vm().visiblePlugins().length }} из {{ vm().plugins().length }}</p>
+    <div class="plugin-list">
+      @for (plugin of vm().visiblePlugins(); track plugin.id) {
+        <article class="plugin-row">
+          <div class="plugin-description"><span class="package-icon"><app-icon name="extension" size="24" /></span><div><h3>{{ plugin.name }}</h3><p class="plugin-meta"><code>{{ plugin.id }}</code><span aria-hidden="true"> · </span>{{ plugin.version }}<span aria-hidden="true"> · </span>@if (plugin.releaseDate) { Выпуск <time [attr.datetime]="plugin.releasedAt">{{ plugin.releaseDate }}</time> } @else { Дата выпуска не указана }</p></div></div>
+          <div class="plugin-availability" [id]="'project-plugin-state-' + plugin.id">
+            <p class="plugin-state" [class.enabled]="plugin.enabled" [class.unavailable]="!plugin.available"><app-icon [name]="plugin.enabled ? 'check_circle' : 'info'" size="18" />{{ vm().statusLabel(plugin) }}</p>
+            @if (!plugin.enabled && plugin.reason) { <p class="plugin-reason">{{ plugin.reason }}</p> }
+          </div>
+          <button appButton type="button" class="plugin-switch" role="switch" [attr.aria-checked]="plugin.configuredEnabled && plugin.available" [attr.aria-label]="'Плагин проекта: ' + plugin.name" [attr.aria-describedby]="'project-plugin-state-' + plugin.id"
+            [disabled]="vm().loading() || !!vm().busy() || !plugin.available" (click)="vm().toggle(plugin)"><span></span></button>
+        </article>
+      } @empty {
+        <div class="empty-plugins">
+          <app-icon [name]="vm().plugins().length ? 'search_off' : 'extension'" size="28" />
+          <p>{{ vm().plugins().length ? 'Плагины по этому запросу не найдены.' : 'Установленных плагинов пока нет.' }}</p>
+          @if (vm().plugins().length) { <button appButton type="button" (click)="vm().resetFilters(); search.focus()">Сбросить поиск и фильтр</button> }
+        </div>
+      }
+    </div>
+  }
+  <p class="hint"><app-icon name="info" /><span>Глобально отключённые и незагруженные пакеты включаются в <a routerLink="/plugins">общем каталоге</a> после перезапуска TodoGraph. Уже начатые операции не прерываются.</span></p>
+</section>

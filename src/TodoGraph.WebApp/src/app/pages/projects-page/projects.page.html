@@ -1,0 +1,91 @@
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">ВАШЕ ПРОСТРАНСТВО</div>
+    <h1>Проекты</h1>
+    <p class="page-subtitle">Локальные рабочие папки и задачи — в одном месте.</p>
+  </div>
+  <button appButton class="button button-primary" type="button" (click)="vm.openCreateForm()">
+    <app-icon name="add" [size]="16" /> Добавить проект
+  </button>
+</div>
+
+<div class="summary-row">
+  <div class="summary-card">
+    <span class="summary-icon"><app-icon name="grid_view" [size]="18" /></span>
+     <div><strong>{{ vm.projectCount() }}</strong><span>проектов</span></div>
+  </div>
+  <div class="summary-note"><span class="status-dot"></span> Пути к папкам остаются на этом компьютере</div>
+</div>
+
+@if (vm.error()) {
+  <div class="notice notice-error" role="alert">
+    <span>{{ vm.error() }}</span>
+    <button appButton class="text-button" type="button" (click)="vm.load()">Повторить</button>
+  </div>
+}
+
+@if (vm.showCreateForm()) {
+  <section class="create-panel">
+    <div class="panel-heading">
+      <div><h2>Добавить проект</h2><p>Выберите локальную папку для задач и процессов.</p></div>
+      <button appButton class="icon-button" type="button" aria-label="Закрыть" (click)="vm.closeCreateForm()"><app-icon name="close" [size]="16" /></button>
+    </div>
+    <form class="create-form" (ngSubmit)="vm.createProject()">
+      <label>
+        <span>Название проекта</span>
+        <input [ngModel]="vm.projectName()" (ngModelChange)="vm.setProjectName($event)" name="projectName" placeholder="Например, обновление сайта" required />
+      </label>
+      <label class="path-field">
+        <span>Путь к папке</span>
+        <div class="folder-input-row"><input [ngModel]="vm.fullPath()" (ngModelChange)="vm.setFullPath($event)" name="fullPath" placeholder="C:\Work\my-project" required /><button appButton class="button button-quiet" type="button" (click)="vm.chooseFolder()" [disabled]="vm.choosingFolder()">{{ vm.choosingFolder() ? 'Открываем…' : 'Выбрать папку…' }}</button></div>
+      </label>
+      <div class="form-actions">
+        <button appButton class="button button-quiet" type="button" (click)="vm.closeCreateForm()">Отмена</button>
+        <button appButton class="button button-primary" type="submit" [disabled]="vm.saving()">
+          {{ vm.saving() ? 'Создаём…' : 'Добавить проект' }}
+        </button>
+      </div>
+    </form>
+  </section>
+}
+
+<section class="list-section">
+  <div class="section-heading">
+    <div><h2>Все проекты</h2><p>Закрепляйте нужные проекты вверху списка. Выбор сохраняется в этом браузере.</p></div>
+    <span class="count-pill">Всего: {{ vm.projectCount() }}</span>
+  </div>
+
+  @if (vm.pinError()) {
+    <div class="notice notice-error" role="alert"><span>{{ vm.pinError() }}</span><button appButton class="text-button" type="button" (click)="vm.retryPins()">Перечитать закрепления</button></div>
+  }
+  <span class="pin-announcement" role="status">{{ vm.pinMessage() }}</span>
+
+  @if (vm.loading()) {
+    <div class="loading-card"><span class="spinner"></span><span>Загружаем проекты…</span></div>
+  } @else if (vm.projects().length === 0) {
+    <div class="empty-card">
+      <div class="empty-illustration"><app-icon name="folder_open" [size]="32" /></div>
+      <h3>Пока нет проектов</h3>
+      <p>Добавьте локальную папку, чтобы создавать задачи и запускать процессы.</p>
+      <button appButton class="button button-primary" type="button" (click)="vm.openCreateForm()">Добавить первый проект</button>
+    </div>
+  } @else {
+    <div class="project-list">
+      @for (project of vm.projects(); track project.id) {
+        <article class="project-card" [class.pinned]="project.pinned" [attr.data-project-id]="project.id">
+          <button appButton class="project-open-button" type="button" (click)="vm.openProject(project.id)" [attr.aria-label]="'Открыть проект ' + project.name">
+          <span class="project-avatar">{{ project.initial }}</span>
+          <span class="project-copy">
+            <strong>{{ project.name }}</strong>
+            <span class="path-line"><app-icon name="folder" [size]="14" /> {{ project.fullPath }}</span>
+          </span>
+          <span class="project-open">Открыть проект <app-icon name="arrow_forward" [size]="16" /></span>
+          </button>
+          <button appButton class="pin-action" type="button" [class.is-pinned]="project.pinned" [attr.aria-pressed]="project.pinned" [attr.aria-label]="(project.pinned ? 'Открепить проект ' : 'Закрепить проект ') + project.name" [disabled]="!vm.pinsReady()" (click)="vm.togglePin(project.id)">
+            <app-icon name="push_pin" [size]="18" />{{ project.pinned ? 'Открепить' : 'Закрепить' }}
+          </button>
+        </article>
+      }
+    </div>
+  }
+</section>

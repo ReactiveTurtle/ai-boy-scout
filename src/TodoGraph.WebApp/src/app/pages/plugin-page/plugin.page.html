@@ -1,0 +1,1 @@
+@if (vm.plugin(); as plugin) { <h1>{{ plugin.name }}</h1><app-plugin-slot slot="page" [pluginId]="vm.id()" [context]="vm.context()" /> } @else { <h1>Плагин недоступен</h1><p>Проверьте, установлен ли пакет, его совместимость и состояние в разделе «Плагины».</p> }

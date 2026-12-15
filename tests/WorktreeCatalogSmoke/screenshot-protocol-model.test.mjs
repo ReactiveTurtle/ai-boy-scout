@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { protocolMetadata } from './screenshot-protocol-model.mjs';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use scripts/invoke-verify.ps1.');
+const send = protocolMetadata('2026-12-07T14:00:00Z pw:protocol SEND ► {"id":42,"method":"Page.captureScreenshot","params":{"secret":"DO-NOT-STORE"},"sessionId":"owned"}', 'capture', 'time');
+const receive = protocolMetadata('\u001b[33mpw:protocol \u001b[0m◀ RECV {"id":42,"result":{"data":"PRIVATE-BASE64"},"sessionId":"owned"}', 'capture', 'time');
+assert.equal(send.direction, 'send'); assert.equal(receive.direction, 'receive');
+assert.equal(send.id, receive.id); assert.equal(send.sessionId, receive.sessionId);
+assert.equal(receive.phase, 'capture');
+assert(!JSON.stringify(send).includes('DO-NOT-STORE')); assert(!JSON.stringify(receive).includes('PRIVATE-BASE64'));
+assert.equal(protocolMetadata('pw:protocol ◀ RECV {"id":7,"error":{"code":-1,"message":"PRIVATE"}}', 'test').errorCode, -1);
+assert.equal(protocolMetadata('pw:protocol ◀ RECV not-json', 'test'), null);
+assert.equal(protocolMetadata('pw:browser unrelated', 'test'), null);
+console.log('PASS actual SEND/RECV debug labels, ANSI, response identity and metadata-only redaction');

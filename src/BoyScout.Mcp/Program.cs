@@ -1,35 +1,20 @@
-using BoyScout.Application.Reports;
-using BoyScout.Application.Tasks;
-using BoyScout.Domain.Reports;
-using BoyScout.Domain.Tasks;
-using BoyScout.Infrastructure.Reports;
-using BoyScout.Infrastructure.Tasks;
-using BoyScout.Infrastructure.Persistence;
-using BoyScout.Infrastructure.Configuration;
+using BoyScout.Mcp;
 using BoyScout.Mcp.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-var builder = Host.CreateApplicationBuilder(args);
-builder.Logging.ClearProviders();
-builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
-
-var config = new BoyScoutConfigService();
-if (config.LoadStatus().Backend != StorageBackend.Sqlite)
-{
-    throw new InvalidOperationException("Firebase storage is not available until the remote workflow is implemented.");
-}
-
-var database = new BoyScoutDatabase(BoyScoutDatabasePath.Resolve());
-database.Migrate();
-
-builder.Services.AddSingleton(database);
-builder.Services.AddSingleton<IReportStore>(_ => new ReportStore(database, config));
-builder.Services.AddSingleton<ITaskStore>(_ => new TaskStore(database, config));
-builder.Services
-    .AddMcpServer()
-    .WithStdioServerTransport()
-    .WithTools<BoyScoutReportTools>();
-
+var context = new McpProjectContext(Environment.CurrentDirectory,
+    Shared: string.Equals(Environment.GetEnvironmentVariable("BOY_SCOUT_MCP_SHARED"), "true", StringComparison.OrdinalIgnoreCase));
+Environment.CurrentDirectory = Path.GetPathRoot(AppContext.BaseDirectory)!;
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
+builder.Logging.ClearProviders(); builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+builder.Services.AddSingleton(context);
+builder.Services.AddSingleton<ScoutApiClient>();
+builder.Services.AddMcpServer(options => options.ServerInstructions =
+    "Boy Scout is an optional TodoGraph plugin. Always pass the caller's absolute project path to add and filtered list. " +
+    "The HTTP API enforces project ownership/disabled. No SQLite or CLI fallback exists. " +
+    "When TodoGraph/plugin is unavailable, preserve the observation and explain the required connection/settings; do not claim it was recorded. " +
+    "A report or AI conclusion never authorizes fixing it. Only a human accepts/plans/dismisses observations.")
+    .WithStdioServerTransport().WithTools<BoyScoutReportTools>();
 await builder.Build().RunAsync();

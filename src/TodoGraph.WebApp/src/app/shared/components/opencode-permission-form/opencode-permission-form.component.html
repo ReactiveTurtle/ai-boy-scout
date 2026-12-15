@@ -1,0 +1,22 @@
+<div class="permission-content">
+  <h2>OpenCode запрашивает доступ</h2>
+  <div class="permission-action">{{ permission.permission === 'external_directory' ? 'Доступ к папке вне рабочего каталога' : permission.permission }}</div>
+  @if (reason) { <p class="permission-reason">{{ reason }}</p> }
+  <div class="path-list">
+    <span class="detail-label">Запрошенные пути</span>
+    @for (pattern of permission.patterns; track pattern) { <code>{{ pattern }}</code> }
+  </div>
+  @if (permission.always.length > 0) {
+    <p class="permission-note">OpenCode предлагает сохранить правило для проекта:</p>
+    <div class="path-list">
+      @for (pattern of permission.always; track pattern) { <code>{{ pattern }}</code> }
+    </div>
+  }
+  <div class="request-actions">
+    <button appButton class="button button-danger" type="button" [disabled]="disabled || busy" (click)="submit('reject')">Отклонить</button>
+    @if (permission.always.length > 0) {
+      <button appButton class="button button-secondary" type="button" [disabled]="disabled || busy" (click)="submit('always')">Разрешить для проекта</button>
+    }
+    <button appButton class="button button-primary" type="button" [disabled]="disabled || busy" (click)="submit('once')">{{ busy ? 'Отправляем…' : 'Разрешить один раз' }}</button>
+  </div>
+</div>

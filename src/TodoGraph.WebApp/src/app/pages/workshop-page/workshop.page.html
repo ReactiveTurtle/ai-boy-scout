@@ -1,0 +1,131 @@
+@let state = vm.state();
+<header class="page-heading"><div class="heading-intro"><span class="heading-mark"><app-icon name="construction" [size]="26" /></span><div><h1>Мастерская</h1><p>Обсуждайте идеи, разрабатывайте плагины и проверяйте результат в одном диалоге.</p></div></div>
+<div class="heading-actions">
+  <button type="button" (click)="vm.refresh()" [disabled]="state.loading || state.busy"><app-icon name="refresh" [size]="18" />Обновить</button>
+  @if (state.busy && state.pending?.kind !== 'send') { <span class="preloader" role="status" aria-label="Обработка запроса мастерской">{{ state.pending?.kind === 'create' ? 'Создаём чат…' : 'Проверяем запрос…' }}</span> }
+</div></header>
+@for (owner of vm.ownerErrors(); track owner.id) { <div class="source-error"><app-icon name="warning" [size]="18" /><p><strong>{{ owner.name }} · чаты недоступны</strong><span>{{ owner.error }}</span></p></div> }
+<section class="attention-summary" [class.has-attention]="!!vm.attentionItems().length" aria-label="Внимание мастерской" [attr.aria-busy]="vm.attentionLoading()">
+  @if (vm.attentionLoading()) { <span class="preloader" role="status" aria-label="Проверка внимания чатов">Проверяем запросы чатов…</span> }
+  @if (vm.attentionItems().length) { <app-icon name="notifications_active" [size]="20" /><strong>Чатов, требующих внимания: {{ vm.attentionItems().length }}</strong><button type="button" (click)="vm.openAttention()" [disabled]="vm.blocked()">Перейти к работе<app-icon name="arrow_forward" [size]="16" /></button> }
+  @else if (vm.attentionUpdatedAt() && !vm.attentionError()) { <span class="hint status-line"><app-icon name="notifications_none" [size]="18" />Нет чатов, требующих внимания</span> }
+  @if (vm.attentionUpdatedAt(); as updated) { <span class="updated-at attention-updated">Сводка получена <time [attr.datetime]="vm.updatedIso(updated)">{{ vm.updatedTime(updated) }}</time>@if (vm.attentionError()) { · часть данных не подтверждена }</span> }
+</section>
+@if (vm.attentionError()) {
+  <section class="attention-error" aria-label="Ошибка проверки запросов" [attr.aria-busy]="vm.attentionLoading()">
+    <app-icon name="warning" [size]="20" />
+    <div><strong>Не удалось проверить запросы мастерской</strong><p role="alert">{{ vm.attentionError() }}</p><p class="hint">Значок в меню сообщает об ошибке проверки, а не о новом разрешении. Чаты и черновики сохранены.</p></div>
+    <button type="button" (click)="vm.refreshAttention()" [disabled]="vm.attentionRefreshing()">Повторить проверку запросов</button>
+  </section>
+}
+@if (state.error) { <p class="error" role="alert">{{ state.error }}</p> }
+@if (state.notice) { <p class="notice" role="status">{{ state.notice }}</p> }
+@if (vm.uncertainDelivery()) { <div class="pending"><span>Ответ на отправку потерян. Сообщение сохранено; сначала проверим, принято ли оно.</span><button type="button" (click)="vm.replay()" [disabled]="state.busy || state.invalidIntent">Сверить исходный запрос</button></div> }
+<div class="workspace" [class.has-chat]="!!state.selected" [class.has-inspection]="!!vm.inspection()" [attr.aria-busy]="state.loading">
+  <aside class="chat-list" aria-label="Чаты мастерской">
+    <div class="list-heading"><div><h2>Чаты</h2>@if (state.listUpdatedAt) { <p class="updated-at">Список получен <time [attr.datetime]="vm.updatedIso(state.listUpdatedAt)">{{ vm.updatedTime(state.listUpdatedAt) }}</time></p> }</div><button type="button" class="primary" (click)="vm.newChat()" [disabled]="vm.blocked() || !state.list"><app-icon name="add" [size]="18" />Новый чат</button></div>
+    @if (state.loading) { <span class="preloader" role="status" aria-label="Загрузка мастерской">Обновляем чаты…</span> }
+    @if (state.list) {
+      @for (chat of vm.chats(); track chat.projectId + ':' + chat.id) { <button type="button" class="chat-item" [class.selected]="chat.id === state.selected && chat.projectId === state.projectId" [attr.aria-pressed]="chat.id === state.selected && chat.projectId === state.projectId" (click)="vm.selectChat(chat)" [disabled]="state.busy || state.loading"><strong>{{ chat.title }}</strong><span class="status-line" [attr.data-tone]="vm.statusTone(chat.status)"><app-icon [name]="vm.statusIcon(chat.status)" [size]="16" /><span>{{ vm.chatLabel(chat) }}</span></span>@if (vm.attentionFor(chat); as reason) { <span class="chat-attention"><app-icon name="notifications_active" [size]="16" />{{ reason }}</span> }</button> }
+      @if (!state.loading && !vm.chats().length) { <p class="hint">{{ vm.ownerErrors().length ? 'Часть истории недоступна. Проверьте сообщения об ошибках источников.' : 'Чатов пока нет. Начните с идеи или вопроса — технические параметры агент определит сам.' }}</p> }
+    }
+  </aside>
+  @if (state.viewLoading && !state.view) { <section class="empty-chat" aria-busy="true"><span class="preloader" role="status" aria-label="Загрузка чата">Открываем переписку…</span></section> }
+  @else if (state.view; as view) {
+    <section class="chat-panel" aria-label="Чат мастерской" [attr.aria-busy]="state.viewLoading">
+      <header class="chat-heading"><button type="button" class="back" (click)="vm.select('')" [disabled]="vm.blocked()"><app-icon name="arrow_back" [size]="18" />К списку чатов</button><div><h2>{{ view.chat.title }}</h2>@if (state.viewUpdatedAt) { <span class="updated-at chat-updated">Переписка получена <time [attr.datetime]="vm.updatedIso(state.viewUpdatedAt)">{{ vm.updatedTime(state.viewUpdatedAt) }}</time></span> }</div><button type="button" (click)="vm.changes()" [disabled]="state.changesLoading" aria-controls="workshop-inspection"><app-icon name="difference" [size]="18" />Изменения</button></header>
+      <div class="model-toolbar" aria-label="Настройки модели мастерской" [attr.aria-busy]="state.modelsLoading">
+        @if (state.modelsLoading) { <span class="preloader" role="status" aria-label="Загрузка моделей">Получаем модели…</span> }
+        @if (state.modelsError) { <p class="error" role="alert">Модели недоступны: {{ state.modelsError }} <button type="button" (click)="vm.loadModels()">Повторить загрузку моделей</button></p> }
+        <label>Модель<select aria-label="Модель мастерской" [ngModel]="state.model" (ngModelChange)="vm.profile($event)" [disabled]="vm.blocked() || vm.active() || state.modelsLoading"><option value="">Выберите модель…</option>@for (model of state.models; track model.id) { <option [value]="model.id">{{ model.name }} · {{ model.providerId }}</option> }</select></label>
+        @if (vm.variants().length) { <label>Режим<select aria-label="Режим модели мастерской" [ngModel]="state.variant" (ngModelChange)="vm.profile(state.model, $event)" [disabled]="vm.blocked() || vm.active()"><option value="">По умолчанию</option>@for (variant of vm.variants(); track variant) { <option [value]="variant">{{ variant }}</option> }</select></label> }
+      </div>
+      <app-workshop-progress [vm]="vm.progress()" (action)="vm.control($event)" />
+      <div class="chat-body">
+      @if (vm.accessVisible()) {
+      <section class="access-requests" aria-label="Разрешения чтения и поиска" [attr.aria-busy]="state.accessLoading || state.accessBusy">
+        @if (state.accessUpdatedAt && (state.access?.items?.length || state.accessError)) { <p class="updated-at">Запросы доступа получены <time [attr.datetime]="vm.updatedIso(state.accessUpdatedAt)">{{ vm.updatedTime(state.accessUpdatedAt) }}</time></p> }
+        @if (state.accessBusy) { <span class="preloader" role="status" aria-label="Передача решения доступа">Передаём ваше решение…</span> }
+        @if (state.accessError) { <p class="error" role="alert">{{ state.accessError }} <button type="button" (click)="vm.loadAccess()" [disabled]="state.accessLoading || state.accessBusy">Обновить запросы доступа</button></p> }
+        @for (request of state.access?.items ?? []; track request.id) {
+          <article class="access-request">
+            <strong>{{ vm.permissionLabel(request.action) }}</strong>
+            @if (request.reason) { <p>{{ request.reason }}</p> }
+            @for (resource of request.resources; track $index) { <code>{{ resource }}</code> }
+            @for (parameter of vm.permissionParameters(request); track parameter.name) { <p class="hint">{{ parameter.name }}<code>{{ parameter.value }}</code></p> }
+            @if (request.state === 'pending') { <p class="hint">Запрос сохранён в AInbox. До вашего решения операция ждёт; запись вне плагинов не разрешается.</p><p class="hint">Отказ завершит текущий шаг агента и отклонит остальные ожидающие разрешения этой сессии.</p><div class="access-actions"><button type="button" (click)="vm.decideAccess(request.id, 'once')" [disabled]="state.accessLoading || state.accessBusy || !!state.accessError">Разрешить один раз</button><button type="button" (click)="vm.decideAccess(request.id, 'reject')" [disabled]="state.accessLoading || state.accessBusy || !!state.accessError">Отказать</button></div> }
+            @else { <p role="status">Исход передачи решения не подтверждён. Автоматического повтора нет.</p>@if (request.canReconcile) { <p class="hint">Сверка повторит только сохранённое решение в тот же запрос, если он ещё ожидает ответа.</p><button type="button" (click)="vm.decideAccess(request.id, 'reconcile')" [disabled]="state.accessLoading || state.accessBusy || !!state.accessError">Сверить и повторить исходное решение</button> } @else { <p class="hint">Исходный запрос больше не допускает ответ. Проверьте результат в исходной сессии OpenCode или Входящих.</p> } }
+          </article>
+        }
+      </section>
+      }
+      <div class="transcript" aria-label="Переписка">
+        @for (turn of view.turns; track turn.input.requestId) {
+          <article class="message user"><span class="speaker"><app-icon name="person" [size]="18" />Вы</span>@if (turn.input.text) { <p>{{ turn.input.text }}</p> }<app-task-image-list size="full" [showRoles]="false" [images]="vm.turnImages(turn)" /></article>
+          @if (turn.rejection || turn.execution?.result || vm.executionError(turn.execution) || !$last || !vm.activity()) { <article class="message assistant"><span class="speaker"><app-icon name="construction" [size]="18" />Мастерская</span>
+            @if (turn.rejection) { <p class="error" role="alert">{{ turn.rejection }}</p> }
+            @if (turn.execution; as execution) {
+              @if (execution.result; as result) { @if (result.outcome === 'Continue') { <p class="hint">Ход работы</p> }<app-markdown [source]="result.summary" />@if (result.evidence) { <button type="button" class="text-action" (click)="vm.openEvidence(turn.input.requestId)" aria-controls="workshop-inspection">Полный отчёт<app-icon name="open_in_new" [size]="16" /></button> } }
+              @else if (!$last || !vm.activity()) { <p class="action-state">{{ vm.label(execution.status) }}</p> }
+              @if (execution.status === 'AccessRejected') { <p class="hint">Поручение завершено после вашего отказа. Автоматического продолжения нет; дальнейшую работу можно задать новым сообщением. Это состояние мастерской, не итоговый ответ агента.</p> }
+              @if (vm.executionError(execution); as error) { <p class="error" role="alert">{{ error }}</p> }
+            } @else if (!turn.rejection && !vm.activity()) { <p>Сообщение сохранено. Его принятие требует проверки.</p> }
+          </article> }
+          @for (check of turn.checks ?? []; track check.requestId) {
+            @if (vm.checkVisible(check)) {
+            <section class="message verification" aria-label="Проверки плагина" [attr.aria-busy]="check.status === 'Queued' || check.status === 'Running' || check.status === 'Publishing'">
+              @let badge = vm.checkBadge(check);
+              <header class="check-heading"><strong>{{ check.plugin }}</strong><p class="status-line" role="status" [attr.data-tone]="badge.tone" [attr.aria-label]="badge.label"><app-icon [name]="badge.icon" [size]="18" /><span>{{ badge.label }}</span></p></header>
+              <p>{{ vm.checkSummary(check) }}</p>
+              @if (vm.currentSetup(check)) { <p class="setup-intent">{{ check.setupMessage }}</p> }
+              @if (check.inboxRequestId) { <p class="hint">Исходное обращение AInbox №{{ check.inboxRequestId }}</p> }
+              @if (check.canCloseSetup && turn.execution) {
+                @let closure = vm.setupReply(check.requestId);
+                <div class="setup-reply" [attr.aria-busy]="!!closure.busy">
+                  <p class="hint">Можно закрыть только устаревшее обращение AInbox. Исходники и история сохранятся; исполнитель и проверка не запустятся.</p>
+                  <button type="button" (click)="vm.closeStaleSetup(check, turn.execution.id)" [disabled]="closure.busy">Закрыть устаревший запрос</button>
+                  @if (closure.busy) { <span class="preloader" role="status" aria-label="Сверка и закрытие устаревшего запроса">Сверяем исходное обращение…</span> }
+                  @if (closure.error) { <p class="error" role="alert">{{ closure.error }}</p> }
+                </div>
+              }
+              @if (check.status === 'Waiting' && check.inboxRequestId && turn.execution?.id === vm.last()?.id) {
+                @let reply = vm.setupReply(check.requestId);
+                <div class="setup-reply" [attr.aria-busy]="!!reply.busy">
+                  @if (reply.busy) { <span class="preloader" role="status" aria-label="Ответ на запрос настройки">Передаём или сверяем ответ…</span> }
+                  @if (reply.error) { <p class="error" role="alert">{{ reply.error }}</p> }
+                  @if (reply.notice) { <p role="status">{{ reply.notice }}</p> }
+                  @if (reply.decision || reply.error) {
+                    <button type="button" (click)="vm.reconcileSetup(check)" [disabled]="reply.busy">Сверить исходный ответ</button>
+                    @if (reply.decision && reply.status === 'pending' && !reply.error) { <button type="button" (click)="vm.replySetup(check, reply.decision)" [disabled]="reply.busy">Повторить сохранённый ответ</button> }
+                  } @else if (!reply.status || reply.status === 'pending') {
+                    <div class="access-actions"><button type="button" (click)="vm.replySetup(check, 'continue')" [disabled]="reply.busy">Настроено — проверить снова</button><button type="button" (click)="vm.replySetup(check, 'defer')" [disabled]="reply.busy">Отложить проверку</button><button type="button" (click)="vm.replySetup(check, 'cancel')" [disabled]="reply.busy">Отменить проверку</button></div>
+                  }
+                </div>
+              }
+              <div class="check-actions"><span class="updated-at">Снимок {{ check.revision.slice(0, 12) }}</span><button type="button" class="text-action" (click)="vm.openCheck(check)" aria-controls="workshop-inspection"><app-icon name="description" [size]="16" />Лог проверки</button>@if (check.setupMessage && !vm.currentSetup(check)) { <button type="button" class="text-action" (click)="vm.openHistory(check)" aria-controls="workshop-inspection">История запроса</button> }</div>
+            </section>
+            }
+          }
+          @for (initial of turn.integrations ?? []; track initial.requestId) {
+            <app-workshop-integration [vm]="vm.integrationCard(initial)" (action)="$event === 'refresh' ? vm.readIntegration(initial) : vm.actIntegration(vm.integrationReport(initial), turn.execution!.id, $event)" />
+          }
+        }
+        @if (vm.outgoing(); as outgoing) { <article class="message user outgoing"><span class="speaker"><app-icon name="person" [size]="18" />Вы</span><p>{{ outgoing.text }}</p></article> }
+        @if (!view.turns.length && !vm.outgoing()) { <div class="welcome"><app-icon name="chat_bubble_outline" [size]="32" /><h3>С чего начнём?</h3><p>Опишите идею, задайте вопрос или поручите изменение. Агент сначала изучит существующие плагины и выберет, что доработать.</p></div> }
+      </div>
+      </div>
+      <div class="composer">
+        <form (ngSubmit)="vm.send()" (paste)="attachments.paste($event)" (dragover)="attachments.dragOver($event)" (drop)="attachments.drop($event)">
+          <label class="sr-only" for="workshop-message">Сообщение мастерской</label><textarea id="workshop-message" aria-label="Сообщение мастерской" rows="2" maxlength="8000" placeholder="Что обсудим или изменим? Можно вставить картинку." [ngModel]="state.draft" (ngModelChange)="vm.draft($event)" name="message"></textarea>
+          <app-reply-image-attachments #attachments [compact]="true" layout="rows" [files]="vm.files()" [disabled]="vm.attachmentsDisabled()" (filesChange)="vm.images($event)" />
+          @if (vm.imageBusy()) { <span class="preloader" role="status" aria-label="Сохранение и восстановление изображений">Сохраняем или восстанавливаем вложения…</span> }
+          @if (vm.imageError()) { <p class="error" role="alert">{{ vm.imageError() }} <button type="button" (click)="vm.loadImages()" [disabled]="vm.imageBusy()">Повторить загрузку вложений</button></p> }
+          <div class="composer-tools">
+          <button type="button" (click)="attachments.openPicker()" [disabled]="vm.attachmentsDisabled()"><app-icon name="attach_file" [size]="18" />Прикрепить изображения</button>
+          <button class="primary" type="submit" [disabled]="!vm.canSend()"><app-icon name="arrow_upward" [size]="18" />Отправить</button></div>
+        </form><p class="safety">PNG, JPEG, WebP · до 20 картинок, 10 МБ каждая, 25 МБ всего. Вставьте из буфера или выберите файл. Проверки не устанавливают плагин; разрешения запрашиваются отдельно.</p>
+      </div>
+    </section>
+  } @else { <section class="empty-chat"><app-icon name="forum" [size]="40" /><h2>Чат с действиями</h2><p>Выберите переписку из списка или начните новый чат. Агент найдёт нужные плагины — выбирать проект заранее не нужно.</p><button type="button" class="primary" (click)="vm.newChat()" [disabled]="vm.blocked() || !state.list"><app-icon name="add" [size]="18" />Начать новый чат</button></section> }
+  @if (vm.inspection(); as panel) { <app-workshop-inspector id="workshop-inspection" [vm]="panel" (close)="vm.closeInspection()" (retry)="vm.changes()" (selectFile)="vm.selectInspectionFile($event)" /> }
+</div>

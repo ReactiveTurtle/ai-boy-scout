@@ -1,0 +1,10 @@
+{
+  "id": "project-screen",
+  "name": "Проект",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "dependencies": [],
+  "contributions": [
+    { "slot": "project.content", "entry": "ui/main.js", "element": "tg-project-screen", "order": 10 }
+  ]
+}

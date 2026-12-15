@@ -1,0 +1,12 @@
+{
+  "id": "comment-api-panel",
+  "name": "Проверка публичного API замечаний",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "runtimeMode": "isolated-v1",
+  "assembly": "CommentApiPanel.dll",
+  "dependencies": [],
+  "contributions": [
+    { "slot": "worktree.panel", "entry": "ui/main.js", "element": "tg-comment-api-panel", "order": 30, "title": "Замечания к Diff" }
+  ]
+}

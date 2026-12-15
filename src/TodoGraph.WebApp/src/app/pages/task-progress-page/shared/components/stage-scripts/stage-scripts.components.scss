@@ -1,0 +1,13 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; }
+.scripts { min-width: 0; padding: 16px; margin: 16px 0; border: 1px solid $line; border-radius: 12px; background: $surface; font-size: $text-small; }
+.heading { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+strong, summary, a, button { font-size: $text-small; overflow-wrap: anywhere; }
+summary { cursor: pointer; }
+details { min-width: 0; margin: 12px 0; }
+p { font-size: $text-body; overflow-wrap: anywhere; }
+.plan { padding: 12px 0; border-bottom: 1px solid $line; }
+code, pre { font-size: $text-small; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+pre { max-height: 320px; overflow: auto; background: $canvas; padding: 12px; }
+.failed { border-color: $danger; }
+.error { color: $danger; }

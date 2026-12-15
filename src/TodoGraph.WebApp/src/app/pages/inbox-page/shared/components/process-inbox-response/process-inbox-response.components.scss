@@ -1,0 +1,9 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; min-width: 0; }
+app-stage-interaction { margin: 14px 0 0; }
+.process-request-prompt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.response-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin: 14px 0; }
+small, .document-note { color: #667085; line-height: 1.5; }
+.document-list { padding-left: 20px; overflow-wrap: anywhere; }
+.document-list small { display: block; font-size: $text-small; }

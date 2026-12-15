@@ -1,0 +1,34 @@
+<section aria-label="Условия исходящих связей">
+  @if (state().countBased && !state().converting) {
+    <label>Следующую связь выбирает<select aria-label="Следующую связь выбирает" [ngModel]="state().selection" (ngModelChange)="action.emit({ kind: 'selection', value: $event })" [ngModelOptions]="{ standalone: true }"><option value="">Агент автоматически</option><option value="Manual" [disabled]="state().routes.length > 32">Пользователь после завершения работы</option></select></label>
+    @if (state().selection === 'Manual') { <p>Результат будет сохранён, затем процесс обязательно уведомит через AInbox и дождётся выбора связи в TodoGraph. Повторного вызова агента для выбора не будет. Одобрения проверяются отдельно для выбранной связи.</p> }
+    @if (state().routes.length > 32) { <p>Ручной выбор сейчас доступен для этапов с не более чем 32 связями — лимит API AInbox. В автоматическом режиме сохраняются все связи.</p> }
+    <p>Один выход — безусловный. Несколько выходов — каждый со своим условием. Инструкции после выбора выполняются отдельно в том же чате.</p>
+    @for (route of state().routes; track route.id) {
+      <button class="route-entry" type="button" (click)="action.emit({ kind: 'select', edgeId: route.edgeId })"><strong>{{ state().routes.length === 1 ? 'Безусловный переход' : route.condition || 'Укажите условие связи' }}</strong><span>{{ route.targetLabel }}</span><small>{{ route.requiresApproval ? 'Нужно одобрение этой связи' : 'Без отдельного одобрения' }}</small></button>
+    }
+    <button type="button" (click)="action.emit({ kind: 'add' })">Добавить связь</button>
+  } @else if (state().converting) {
+    <p>Настройте все выходы этапа вместе. Единственный выход станет безусловным; при нескольких нужны условия каждого. Типы успех/доработка и общий критерий больше не ограничивают выход. Сохранённый процесс пока не изменён.</p>
+    <p>В проектах с обязательным ревью нужна явная граница защищённых этапов. Политика проекта здесь не меняется.</p>
+    @if (state().routes.length === 1 && state().previousConditions.length) { <p>Прежнее условие единственного выхода будет удалено:</p>@for (condition of state().previousConditions; track $index) { <p>{{ condition }}</p> } }
+    @for (route of state().routes; track route.id) {
+      <fieldset><legend>{{ route.label }}</legend><p>{{ route.targetLabel }}</p>
+        @if (state().routes.length > 1) { <label>Условие связи к «{{ route.targetLabel }}»<textarea [attr.aria-label]="'Условие связи к «' + route.targetLabel + '»'" rows="3" maxlength="8000" [ngModel]="route.condition" (ngModelChange)="action.emit({ kind: 'route', id: route.id, patch: { condition: $event } })" [ngModelOptions]="{ standalone: true }"></textarea></label> }
+        <label>Одобрение связи «{{ route.label }}»<select [attr.aria-label]="'Одобрение связи «' + route.label + '»'" [ngModel]="route.approval" (ngModelChange)="action.emit({ kind: 'route', id: route.id, patch: { approval: $event } })" [ngModelOptions]="{ standalone: true }"><option value="">Выберите явно</option><option value="required">Нужно одобрение этой связи</option><option value="none">Без отдельного одобрения</option></select></label>
+      </fieldset>
+    }
+    @if (state().replacesApproval) {
+      <p>Прежние общие кнопки одобрения: {{ state().legacyApprovalLabels.join(', ') || 'общее обязательное одобрение' }}. Для выбранных связей будут созданы отдельные адресные кнопки. Обычные действия и поля сохранятся.</p>
+    }
+    <label class="check"><input type="checkbox" [ngModel]="state().replacementConfirmed" (ngModelChange)="action.emit({ kind: 'confirm', value: $event })" [ngModelOptions]="{ standalone: true }" />Подтверждаю замену прежних правил выхода и общих одобрений. Один выход — без условия; адресные одобрения сохраняются согласно выбору выше.</label>
+    @if (state().error) { <p class="error" role="status">{{ state().error }}</p> }
+    <div class="actions"><button type="button" [disabled]="!state().canApply" (click)="action.emit({ kind: 'apply' })">Перевести этап в черновике</button><button type="button" (click)="action.emit({ kind: 'cancel' })">Отменить перевод</button></div>
+  } @else {
+    <p>Этап использует прежние правила выхода. Они сохраняются, пока вы явно не переведёте этот этап на связи по числу выходов.</p>
+    @if (state().commonCriterion) { <details><summary>Прежний общий критерий</summary><p>{{ state().commonCriterion }}</p></details> }
+    @if (state().blockedReason) { <p role="status">{{ state().blockedReason }}</p> }
+    <button type="button" [disabled]="!!state().blockedReason" (click)="action.emit({ kind: 'begin' })">Перевести на новые связи</button>
+    <p>Это меняет только общий черновик. Текущие запуски сохранят прежние снимки.</p>
+  }
+</section>

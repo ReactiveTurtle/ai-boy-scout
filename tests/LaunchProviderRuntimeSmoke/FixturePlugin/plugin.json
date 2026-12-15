@@ -1,0 +1,1 @@
+{"id":"launch-runtime-proof","name":"Runtime fixture only","version":"1.0.1","runtimeMode":"isolated-v1","exports":["application-launch-provider"],"apiVersion":1,"assembly":"LaunchProviderRuntime.Plugin.dll","dependencies":["application-launch"],"contributions":[]}

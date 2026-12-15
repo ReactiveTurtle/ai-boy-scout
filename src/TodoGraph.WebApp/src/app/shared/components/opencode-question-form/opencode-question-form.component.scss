@@ -1,0 +1,23 @@
+@use '../../../tokens' as *;
+
+.question-content { padding: 22px 24px 24px; font-size: $text-body; }
+.question-content h2 { margin: 0 0 10px; color: #202838; font-size: $text-section; }
+.question-progress { margin-bottom: 16px; color: #29364e; font-size: $text-small; font-weight: 650; }
+.question-prompt { margin: 0 0 18px; color: #30394b; line-height: 1.55; }
+.answer-options { display: grid; gap: 8px; }
+.answer-option { display: flex; align-items: flex-start; gap: 11px; padding: 12px 14px; border: 1px solid #dfe3eb; border-radius: 10px; background: #fff; cursor: pointer; }
+.answer-option.selected { border-color: #526db4; background: #f4f7ff; }
+.answer-option input { flex: 0 0 auto; margin-top: 3px; accent-color: #526db4; }
+.answer-copy { display: grid; min-width: 0; gap: 4px; color: #293244; overflow-wrap: anywhere; }
+.answer-copy small { color: #626d7e; font-size: $text-small; line-height: $leading-body; }
+.request-actions, .question-navigation { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; }
+.request-actions { margin-top: 22px; }
+.request-actions .button { min-height: 42px; font-size: $text-small; }
+.question-actions { justify-content: space-between; width: 100%; }
+.question-navigation { margin-left: auto; }
+
+@media (max-width: 700px) {
+  .question-content { padding: 17px; }
+  .question-actions { align-items: stretch; flex-direction: column; }
+  .request-actions > button { flex: 1 1 auto; }
+}

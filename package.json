@@ -7,18 +7,22 @@
     "node": ">=22.5.0"
   },
   "scripts": {
-    "start:mcp": "dotnet artifacts/mcp/BoyScout.Mcp.dll",
-    "publish:mcp": "dotnet publish src/BoyScout.Mcp/BoyScout.Mcp.csproj --configuration Release --output artifacts/mcp",
-    "build:web": "npm --prefix web-ui run build",
-    "publish:ui": "npm run build:web && dotnet publish src/BoyScout.Api/BoyScout.Api.csproj --configuration Release --output artifacts/api",
-    "start:ui": "dotnet artifacts/api/BoyScout.Api.dll --contentRoot . --urls http://127.0.0.1:5187",
-    "start:todo-graph": "dotnet run --project src/TodoGraph.Api --urls http://127.0.0.1:5207",
+    "start:mcp": "dotnet artifacts/boy-scout-mcp/BoyScout.Mcp.dll",
+    "publish:mcp": "dotnet publish src/BoyScout.Mcp/BoyScout.Mcp.csproj --configuration Release --output artifacts/boy-scout-mcp",
+    "build:todo-graph": "npm --prefix src/TodoGraph.WebApp run build",
+    "deploy:todo-graph-ui": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-update.ps1 -Mode Shared -Command \"npm.cmd run build:todo-graph; if ($LASTEXITCODE -eq 0) { node scripts/deploy-todograph-static-ui.mjs }\"",
+    "publish:todo-graph": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-todograph-host.ps1",
+    "prepare:todo-graph-plugin": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/publish-plugins.ps1",
+    "register:todo-graph-plugin-baselines": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/register-bundled-plugin-baselines.ps1",
+    "start:todo-graph": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-todograph-api-background.ps1 -Foreground",
+    "update:todo-graph": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-todograph-autostart.ps1",
+    "update:todo-graph-plugin": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/update-todograph-plugin.ps1",
     "install:todo-graph-background": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-todograph-autostart.ps1",
     "remove:todo-graph-background": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/remove-todograph-autostart.ps1",
-    "backup:db": "node scripts/backup-database.mjs",
-    "verify:migration": "node scripts/verify-migration.mjs",
-    "test": "dotnet test BoyScout.sln && npm run test:mcp",
-    "test:mcp": "dotnet build BoyScout.sln && node tests/dotnet-mcp-smoke-test.mjs"
+    "export:legacy-boy-scout": "node src/Plugins/BoyScout/Tools/export-legacy.mjs",
+    "test": "npm run test:boy-scout-plugin",
+    "test:boy-scout-plugin": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/BoyScoutPluginSmoke/verify.ps1",
+    "test:mcp": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/BoyScoutPluginSmoke/verify.ps1 -WithoutBrowser"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.30.0"

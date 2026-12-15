@@ -1,0 +1,18 @@
+<section class="ai-card" aria-labelledby="ai-defaults-title" [attr.aria-busy]="vm().state().loading || vm().state().saving">
+  <header><span class="section-icon"><app-icon name="psychology" /></span><div><h2 id="ai-defaults-title">ИИ по умолчанию</h2><p>Общий профиль для всех плагинов этого проекта и его worktree.</p></div><span class="scope">Проект</span></header>
+  @if (vm().state().loading || vm().state().saving) { <div class="progress" role="status" [attr.aria-label]="vm().state().saving ? 'Сохранение AI-профиля' : 'Загрузка AI-профиля'"><span class="spinner" aria-hidden="true"></span><span>{{ vm().state().saving ? 'Сохраняем профиль' : 'Читаем профиль и каталог моделей' }}</span></div> }
+  @if (vm().state().loaded) {
+    <div class="fields">
+      <label>Модель<select aria-label="Модель проекта" [value]="vm().state().model" [disabled]="vm().state().loading || vm().state().saving" (change)="vm().controller.chooseModel($any($event.target).value)"><option value="">Не задана</option>@if (vm().missingModel()) { <option [value]="vm().state().model" selected>{{ vm().state().model }} — недоступна</option> } @for (model of vm().state().models; track model.id) { <option [value]="model.id" [selected]="model.id === vm().state().model">{{ model.id }}</option> }</select></label>
+      <label>Вариант размышлений<select aria-label="Вариант размышлений проекта" [value]="vm().state().variant" [disabled]="!vm().state().model || vm().state().loading || vm().state().saving || (!vm().variants().length && !vm().state().variant)" (change)="vm().controller.chooseVariant($any($event.target).value)"><option value="">По умолчанию модели</option>@if (vm().missingVariant()) { <option [value]="vm().state().variant" selected>{{ vm().state().variant }} — недоступен</option> }@for (variant of vm().variants(); track variant) { <option [value]="variant" [selected]="variant === vm().state().variant">{{ variant }}</option> }</select></label>
+    </div>
+    @if (vm().invalid()) { <p class="error" role="alert">{{ vm().invalid() }}</p> }
+    @if (!vm().state().loading && !vm().state().models.length) { <p class="hint" role="status">В OpenCode нет доступных моделей. Подключите провайдера в OpenCode и нажмите «Перечитать».</p> }
+    @if (!vm().state().model) { <p class="hint">Дефолт не задан: в сценарии нужно выбрать модель явно. Автоматической подмены нет.</p> }
+    <p class="hint">Плагины могут переопределить модель и вариант для своего сценария. Эти настройки и уже начатые запросы не изменятся.</p>
+    @if (vm().state().dirty) { <p class="saved">Сохранено: {{ vm().state().saved?.model || 'не задано' }} · {{ vm().state().saved?.variant || 'по умолчанию модели' }}</p> }
+    <div class="actions"><button appButton type="button" class="button button-primary" [disabled]="!vm().canSave()" (click)="vm().controller.save()">Сохранить профиль</button><button appButton type="button" class="button button-quiet" [disabled]="vm().state().loading || vm().state().saving" (click)="vm().load()">Перечитать</button>@if (vm().state().dirty) { <span class="unsaved">Есть несохранённые изменения</span> }</div>
+  }
+  @if (vm().state().error) { <div class="error" role="alert">{{ vm().state().error }} @if (!vm().state().loaded) { <button appButton type="button" class="button button-quiet" (click)="vm().load()">Повторить загрузку AI-профиля</button> }</div> }
+  @if (vm().state().notice) { <p class="success" role="status">{{ vm().state().notice }}</p> }
+</section>

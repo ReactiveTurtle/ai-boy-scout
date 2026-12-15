@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TodoGraph.Application.Processes;
 using TodoGraph.Application.Projects;
+using TodoGraph.Application.GitLab;
+using TodoGraph.Application.Inbox;
 using TodoGraph.Infrastructure.Persistence;
 using TodoGraph.Infrastructure.Persistence.Repositories;
 
@@ -23,6 +25,12 @@ public static class DependencyInjection
         services.AddScoped<IProjectRepository, EfProjectRepository>();
         services.AddScoped<IProcessRepository, EfProcessRepository>();
         services.AddScoped<IProcessRunRepository, EfProcessRunRepository>();
+        services.AddScoped<IProcessRefreshRepository, EfProcessRefreshRepository>();
+        services.AddScoped<ITaskTimelineReader, EfTaskTimelineReader>();
+        services.AddScoped<IArtifactCommentRepository, EfArtifactCommentRepository>();
+        services.AddScoped<IGitLabUserSettingsRepository, EfGitLabUserSettingsRepository>();
+        services.AddScoped<IGitLabReviewRepository, EfGitLabReviewRepository>();
+        services.AddScoped<IInboxReplyRepository, EfInboxReplyRepository>();
         return services;
     }
 }

@@ -1,0 +1,62 @@
+@use 'todograph:tokens' as *;
+@use 'sass:color';
+:host { display:block; min-width:0; }
+[hidden] { display:none !important; }
+.project-screen { display:grid; gap:18px; }
+.project-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.project-heading > div { min-width:0; }
+.eyebrow { color:$muted; font-size:$text-caption; letter-spacing:.08em; margin:0 0 4px; }
+h1 { font-size:$text-page; line-height:$leading-heading; margin:0; overflow-wrap:anywhere; }
+h2 { display:flex; align-items:center; gap:10px; }
+.project-path { display:flex; align-items:flex-start; gap:8px; color:$muted; margin:10px 0 0; }
+.project-path code { min-width:0; }
+.project-path button { flex:none; padding:2px; border:0; background:transparent; }
+.project-nav { display:flex; flex-wrap:wrap; gap:8px; border-bottom:1px solid $line; padding-bottom:16px; }
+.project-nav button, .project-nav a { min-height:42px; }
+button[aria-pressed=true] { color:$accent-strong; background:$accent-soft; border-color:$accent-strong; font-weight:600; }
+.unavailable-tab { font-size:$text-small; color:$muted; padding:8px; }
+.card { margin:0; padding:22px; border-radius:14px; }
+.toolbar { align-items:flex-start; gap:14px; }
+.toolbar > div { min-width:0; }
+.toolbar p { margin:8px 0 0; }
+.plugin-tools { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:20px 0 12px; }
+.search { display:flex; align-items:center; gap:8px; flex:1 1 18rem; padding:0 12px; border:1px solid $line; border-radius:8px; }
+.search input { border:0; background:transparent; padding-left:0; }
+.filters { display:flex; flex-wrap:wrap; gap:6px; }
+.results { margin:12px 0; }
+.plugin-list { display:grid; }
+.plugin-row { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(8rem,auto); gap:16px; align-items:center; padding:18px 0; border-top:1px solid $line; }
+.plugin-row:hover, .plugin-row:focus-within { background:color.mix($accent-soft,$surface,45%); }
+.identity { display:flex; gap:12px; align-items:flex-start; min-width:0; }
+.identity > div { min-width:0; }
+.identity h3 { font-size:$text-body; }
+.identity p { margin:4px 0 0; }
+.package-icon { display:flex; padding:10px; background:$accent-soft; color:$accent-strong; border-radius:10px; }
+.availability p { display:flex; align-items:flex-start; gap:6px; margin:0; font-size:$text-small; }
+.availability .hint { margin-top:6px; }
+.availability .status-badge { align-items:center; width:fit-content; max-width:100%; padding:4px 8px; border-radius:8px; }
+.enabled { color:$accent-strong; background:$accent-soft; }
+.inactive { color:color.mix($ink,$warning,25%); background:$warning-soft; }
+.plugin-setting { display:flex; align-items:center; justify-content:flex-end; align-self:stretch; padding-inline-start:16px; border-inline-start:1px solid $line; }
+.switch { justify-self:end; border:0; padding:8px 0; background:none; }
+.switch-track { display:flex; align-items:center; width:36px; padding:3px; border-radius:12px; background:$muted; flex:none; }
+.switch-track > span { width:14px; height:14px; border-radius:50%; background:white; }
+.switch[aria-checked=true] .switch-track { background:$accent-strong; justify-content:flex-end; }
+.freshness, .notice { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.problem { display:flex; align-items:flex-start; flex-wrap:wrap; gap:12px; padding:16px; border:1px solid #e8c1b6; background:$danger-soft; border-radius:10px; color:$danger; }
+.problem > div { flex:1 1 18rem; min-width:0; }
+.problem p { margin:4px 0; }
+.empty { display:grid; justify-items:start; gap:8px; padding:20px 0; }
+.repository { display:flex; flex-direction:column; gap:12px; }
+a { color:$accent-strong; }
+@media(max-width:700px) {
+  .project-heading { flex-wrap:wrap; }
+  .card { padding:16px; }
+  .plugin-row { grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+  .plugin-setting { padding-inline-start:10px; }
+  .identity { grid-column:1 / -1; }
+  .package-icon { padding:6px; }
+  .switch { align-self:start; }
+  .plugin-tools { align-items:stretch; }
+  .filters button { flex:1 1 auto; }
+}

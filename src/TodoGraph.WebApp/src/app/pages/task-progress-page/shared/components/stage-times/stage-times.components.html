@@ -1,0 +1,39 @@
+<div class="timing-overview">
+  @if (process; as timing) {
+    <section class="process-timing" aria-labelledby="execution-time-heading">
+      <header class="timing-heading">
+        <span class="timing-icon"><app-icon name="schedule" [size]="28" /></span>
+        <div class="timing-heading-copy">
+          <div class="timing-title"><h2 id="execution-time-heading">Время выполнения</h2><span class="run-label">{{ timing.runLabel }}</span></div>
+          <p class="started-at"><app-icon name="calendar_today" [size]="18" /><span>Начало: @if (timing.startedAt) { <time [attr.datetime]="timing.startedAt">{{ timing.startedAtLabel }}</time> } @else { {{ timing.startedAtLabel }} }</span></p>
+        </div>
+      </header>
+      <table aria-label="Время текущего запуска и всего по задаче">
+        <thead><tr><th scope="col">Период</th><th scope="col">Всего</th><th scope="col">Обработка</th><th scope="col">Ожидание</th></tr></thead>
+        <tbody>
+          <tr class="current-run"><th scope="row"><span><app-icon name="play_arrow" [size]="20" />Текущий запуск</span></th><td data-process-timing="elapsed">{{ timing.elapsedLabel }}</td><td data-process-timing="processing">{{ timing.processingLabel }}</td><td data-process-timing="waiting">{{ timing.waitingLabel }}</td></tr>
+          <tr class="history"><th scope="row"><span><app-icon name="layers" [size]="20" />Всего по задаче</span></th><td data-history-timing="elapsed">{{ history?.elapsedLabel ?? '—' }}</td><td data-history-timing="processing">{{ history?.processingLabel ?? '—' }}</td><td data-history-timing="waiting">{{ history?.waitingLabel ?? '—' }}</td></tr>
+        </tbody>
+      </table>
+      <div class="timing-note"><app-icon name="info" [size]="18" /><p>Общее время = обработка + ожидание. {{ history?.note ?? 'История пока недоступна; загрузка повторится автоматически.' }}</p></div>
+    </section>
+  }
+  @if (progress; as state) {
+    <section class="stage-timing" aria-label="Прогресс этапов"><app-process-progress [progress]="state" /></section>
+  } @else if (current || executions.at(-1); as selected) {
+    <section class="stage-timing" aria-label="Время этапов"><app-stage-timing [timing]="selected.timing" /></section>
+  }
+</div>
+<div class="timing-details">
+  @if (executions.length) {
+    <details class="all-stage-times">
+      <summary>Все запуски этапов ({{ executions.length }})</summary>
+      <ol>@for (execution of executions; track execution.executionId) {
+        <li><strong>{{ execution.stageTitle || execution.stagePosition }} · запуск {{ execution.executionNumber }}</strong><app-stage-timing [timing]="execution.timing" /></li>
+      }</ol>
+    </details>
+  }
+  @if (process; as timing) {
+    <details class="timing-help"><summary>О расчёте времени</summary><p>{{ timing.note }}</p></details>
+  }
+</div>

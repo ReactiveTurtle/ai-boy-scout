@@ -1,0 +1,26 @@
+@use '../../tokens' as *;
+:host { display: block; min-width: 0; font-size: $text-body; line-height: $leading-body; }
+header, section { margin-bottom: 1.25rem; }
+h1 { font-size: $text-page; line-height: $leading-heading; }
+h2 { font-size: $text-section; line-height: $leading-heading; }
+h3, legend { font-size: $text-lead; line-height: $leading-heading; }
+section { padding: 1.25rem; border: 1px solid #d9dce5; border-radius: .75rem; background: #fff; }
+label { display: grid; gap: .4rem; margin: 1rem 0; font-size: $text-small; }
+input, textarea, select { box-sizing: border-box; width: 100%; min-width: 0; padding: .65rem; border: 1px solid #b9bfce; border-radius: .4rem; font: inherit; font-size: $text-body; }
+.check { display: flex; align-items: flex-start; gap: .65rem; font-size: $text-body; }
+.check input { width: auto; flex: 0 0 auto; margin-top: .3rem; }
+button { font: inherit; font-size: $text-small; padding: .55rem .8rem; border: 1px solid #aab6cb; border-radius: .4rem; background: #f5f7fc; cursor: pointer; white-space: normal; text-align: left; max-width: 100%; }
+button:disabled { cursor: default; opacity: .6; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #3456bb; outline-offset: 2px; }
+fieldset { min-width: 0; margin: 1.2rem 0; border: 1px solid #d9dce5; border-radius: .5rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: $text-small; line-height: 1.6; background: #f5f7fb; padding: 1rem; }
+p, li, summary, a, legend { overflow-wrap: anywhere; }
+summary { cursor: pointer; padding: .6rem 0; }
+.notice { padding: .8rem; background: #eef3ff; border-radius: .4rem; }
+.error { color: #a12626; }
+.metadata { font-size: $text-caption; }
+article { margin: 1rem 0; padding-top: .5rem; border-top: 1px solid #d9dce5; }
+.finding { padding: .8rem; border-left: 3px solid #ba7130; margin: .8rem 0; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; }
+.evidence { display: block; overflow-wrap: anywhere; margin: .5rem 0; }
+@media (max-width: 600px) { section { padding: .8rem; } fieldset { padding: .6rem; } }

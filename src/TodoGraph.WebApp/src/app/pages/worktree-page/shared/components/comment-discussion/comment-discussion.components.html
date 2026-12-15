@@ -1,0 +1,48 @@
+<section class="discussion" aria-label="Чат по замечанию" [attr.aria-busy]="(vm().loading() && !vm().loaded()) || vm().busy()">
+  <header class="chat-heading"><strong>Чат по замечанию</strong><span>Координатор — разбор · Исполнитель — правки</span></header>
+  @if (vm().loading() && !vm().loaded()) { <div class="loading" role="status" aria-label="Читаем обсуждение"><span class="spinner"></span>Читаем обсуждение…</div> }
+  @if (vm().error(); as error) { <p class="error" role="alert">{{ error }}</p><button appButton type="button" [disabled]="vm().loading() || vm().busy()" (click)="vm().load()">Перечитать обсуждение</button> }
+  @if (vm().notice(); as notice) { <p class="notice" role="status">{{ notice }}</p> }
+  <div #transcript class="chat-transcript" role="region" aria-label="Сообщения чата" tabindex="0" (scroll)="trackScroll()"><div #messages class="chat-messages">
+  @for (turn of vm().previousTurns(); track turn.sequence) {
+    <div class="dialogue-turn" [attr.data-reply-sequence]="turn.sequence">
+      <section class="dialogue-answer" data-author="coordinator" [attr.aria-label]="'Ответ ИИ #' + turn.sequence"><header class="answer-heading"><span class="role-avatar coordinator-avatar"><app-icon name="forum" [size]="19" /></span><strong>Координатор</strong><span>Разбор · #{{ turn.sequence }}</span></header><app-markdown [source]="turn.replyText" /></section>
+      <ng-container [ngTemplateOutlet]="actionList" [ngTemplateOutletContext]="{ $implicit: turn.actions }" />
+    </div>
+    @if ($first && vm().hiddenPreviousTurns()) { <button appButton class="previous-messages" type="button" (click)="vm().showPreviousMessages()">Предыдущие сообщения</button> }
+  }
+  <div class="dialogue-turn current-turn" [attr.data-reply-sequence]="vm().currentReplySequence()" data-current-answer="true">
+    <div class="coordinator-message"><ng-content /></div>
+    <ng-container [ngTemplateOutlet]="actionList" [ngTemplateOutletContext]="{ $implicit: vm().currentActions() }" />
+  </div>
+  </div></div>
+  @if (!followingLatest()) { <button appButton class="latest-messages" type="button" (click)="showLatest()"><app-icon name="arrow_downward" [size]="17" />К последним сообщениям</button> }
+  @for (item of vm().items(); track item.request.requestId) {
+    @if (item.active && item.execution; as execution) {
+      <div class="live-execution"><p class="execution-state" role="status">Исполнитель · {{ item.stateLabel }}</p><div class="actions"><button appButton type="button" [disabled]="vm().busy() || vm().uncertain()" (click)="vm().control(execution, 'stop')">Остановить правки</button>@if (execution.status === 'Uncertain') { <button appButton type="button" [disabled]="vm().busy() || vm().uncertain()" (click)="vm().control(execution, 'reconcile')">Проверить прежнее исполнение</button> }</div></div>
+    }
+  }
+  @if (vm().lastUpdated(); as updated) { <p class="hint dialogue-updated">Обсуждение получено в <time [attr.datetime]="updated">{{ vm().updatedLabel() }}</time></p> }
+  @if (vm().busy()) { <div class="loading" role="status" aria-label="Передаём решение по замечанию"><span class="spinner"></span>Подтверждаем действие…</div> }
+  @if (vm().uncertain()) { <button appButton type="button" [disabled]="vm().busy()" (click)="vm().retry()">Проверить исходное действие по замечанию</button> }
+  @if (vm().recoveryBlocked()) { <button appButton type="button" [disabled]="vm().busy() || vm().loading()" (click)="vm().acknowledgeStorage()">Историю проверил — сбросить повреждённую запись обсуждения</button> }
+  <div class="chat-composer"><label>Сообщение координатору<textarea aria-label="Сообщение координатору" placeholder="Напишите ответ, уточнение или решение…" rows="2" maxlength="8000" [value]="vm().text()" [disabled]="vm().busy()" (input)="vm().edit($any($event.target).value)"></textarea></label><button appButton class="reply-action" type="button" [disabled]="disabled() || !vm().canReply()" (click)="showLatest(); vm().act('Reply')"><app-icon name="send" [size]="18" />Отправить</button></div>
+  <p class="hint">Отправка — только обсуждение. Правки — после принятия; закрытие замечания — отдельно.</p>
+  <div class="proposal-decision"><strong>Последнее предложение координатора @if (vm().currentReplySequence(); as sequence) { · #{{ sequence }} }</strong>@if (!followingLatest()) { <p class="hint">Чтобы принять или отклонить предложение, вернитесь к последним сообщениям.</p> }<div class="proposal-actions" role="group" aria-label="Решение по предложению координатора"><button appButton class="accept" type="button" [disabled]="disabled() || !vm().canAccept() || !followingLatest()" (click)="vm().act('Accept')">Принять и выполнить</button><button appButton class="reject" type="button" title="Отклонить предложение без изменения кода" [disabled]="disabled() || !vm().canReject() || !followingLatest()" (click)="vm().act('Reject')">Отклонить предложение</button></div></div>
+</section>
+<ng-template #actionList let-items>
+  @for (item of items; track item.request.requestId) {
+    <article class="action" data-author="human" [attr.data-action]="item.request.action" [attr.data-request-id]="item.request.requestId" [attr.aria-busy]="item.active && item.execution?.status !== 'Uncertain'"><header><span class="role-avatar human-avatar"><app-icon name="person" [size]="19" /></span><strong>Вы</strong><span>{{ item.label }}</span><time>{{ item.date }}</time></header>
+      @if (item.request.text) { <p class="human-text">{{ item.request.text }}</p> }
+      @if (!item.execution && item.stateLabel) { <p class="execution-state" role="status">{{ item.stateLabel }}</p> }
+    </article>
+    @if (item.execution; as execution) {
+        <section class="execution-message" data-author="executor" aria-label="Исправление агентом" [attr.data-request-id]="item.request.requestId" [attr.data-execution-id]="execution.id" [attr.data-state]="execution.status" [attr.aria-busy]="item.active && execution.status !== 'Uncertain'">
+        <header class="executor-heading"><span class="role-avatar executor-avatar"><app-icon name="build" [size]="19" /></span><strong>Исполнитель</strong></header>
+        @if (item.stateLabel) { <p class="execution-state" role="status">@if (item.active && execution.status !== 'Uncertain') { <span class="spinner" aria-hidden="true"></span> }{{ item.stateLabel }}</p> }
+        @if (execution.error) { <p class="error" role="alert">{{ execution.error }}</p> }
+        @if (execution.result; as result) { <app-markdown [source]="result.summary" />@if (result.evidence) { <section class="execution-evidence" aria-label="Проверки и ограничения исправления"><strong>Проверки и ограничения</strong><app-markdown [source]="result.evidence" /></section> }<p class="hint">Результат исполнителя не закрывает замечание автоматически. Перечитайте Diff для просмотра правок.</p> }
+        </section>
+    }
+  }
+</ng-template>

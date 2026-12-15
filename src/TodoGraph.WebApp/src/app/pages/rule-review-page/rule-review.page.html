@@ -1,0 +1,109 @@
+<header><h1>Ревью по правилам</h1><p>Полнотой обхода управляет TodoGraph. Заключение ИИ не доказывает отсутствие всех ошибок.</p></header>
+<app-project-navigation [projectId]="vm.projectId" />
+<ng-template #reviewBoundary>
+  <fieldset aria-label="Граница обязательного ревью"><legend>Граница обязательного ревью</legend>
+    <label class="check"><input type="checkbox" [disabled]="vm.busy() || vm.boundaryLocked()" [ngModel]="vm.explicitBoundary()" (ngModelChange)="vm.setExplicitBoundary($event)" />Защищённые этапы выбираются явно, независимо от типа связи</label>
+    @if (vm.explicitBoundary()) {
+      <p>До закрытия проверок нельзя перейти в выбранные этапы или завершить процесс. Возврат к другим этапам не считается одобрением.</p>
+      <details><summary>Выбрать защищённые этапы · {{ vm.protectedStageIds().length }}</summary>
+        @for (stage of vm.boundaryStages(); track stage.id) {
+          <label class="check"><input type="checkbox" [disabled]="vm.busy()" [ngModel]="vm.isProtected(stage.id)" (ngModelChange)="vm.setProtected(stage.id, $event)" />{{ stage.label }}</label>
+        }
+      </details>
+      @if (!vm.protectedStageIds().length) {
+        <p>Ни один этап не выбран: будет защищено только завершение процесса.</p>
+        <label class="check"><input type="checkbox" [disabled]="vm.busy()" [ngModel]="vm.completionOnlyConfirmed()" (ngModelChange)="vm.completionOnlyConfirmed.set($event)" />Подтверждаю защиту только завершения, без ограничения входа в этапы</label>
+      }
+    } @else { <p>Сохранена прежняя совместимая граница по маршрутам процесса. Включите явный выбор, чтобы отделить защиту от типа связи; текущий набор выбранных этапов будет сохранён.</p> }
+  </fieldset>
+</ng-template>
+@if (vm.loading()) { <p role="status">Загружаем правила и результаты…</p> }
+@if (vm.error()) { <p class="notice error" role="alert">{{ vm.error() }}</p> }
+@if (vm.notice()) { <p class="notice" role="status">{{ vm.notice() }}</p> }
+@if (!vm.loading() && !vm.taskId) {
+  <app-rule-collection [vm]="vm.collection" />
+  <section aria-label="Реестр правил"><h2>Утверждённый реестр проекта</h2>
+    <p>Текущая версия: {{ vm.project()?.ruleSet?.version ?? 'нет' }}. Состав и цитаты утверждает человек; агент не может сократить список проверок.</p>
+    <label>Файлы-источники, по одному относительному пути на строку<textarea rows="3" [ngModel]="vm.sourcePaths()" (ngModelChange)="vm.setSourcePaths($event)"></textarea></label>
+    <button type="button" [disabled]="vm.busy()" (click)="vm.preview()">Прочитать редакции источников</button>
+    @for (source of vm.sources(); track source.path) { <details><summary>{{ source.path }} · SHA-256 {{ source.sha256 }}</summary><pre>{{ source.content }}</pre></details> }
+    @for (rule of vm.rules(); track $index; let index = $index) {
+      <fieldset><legend>Правило {{ index + 1 }}</legend>
+        <label>Постоянный ID<input [ngModel]="rule.id" (ngModelChange)="vm.setRule(index, 'id', $event)" /></label>
+        <label>Что и как проверять<textarea rows="3" [ngModel]="rule.instruction" (ngModelChange)="vm.setRule(index, 'instruction', $event)"></textarea></label>
+        <label>Путь источника<input [ngModel]="rule.sourcePath" (ngModelChange)="vm.setRule(index, 'sourcePath', $event)" /></label>
+        <label>Точная цитата<textarea rows="2" [ngModel]="rule.sourceQuote" (ngModelChange)="vm.setRule(index, 'sourceQuote', $event)"></textarea></label>
+        <label>Способ проверки<select [ngModel]="rule.verificationKind" (ngModelChange)="vm.setRule(index, 'verificationKind', $event)"><option value="Source">Анализ закреплённого кода</option><option value="Behavior">Поведение — нужен доверенный receipt</option><option value="Execution">Выполнение работы — нужен доверенный receipt</option></select></label>
+        <button type="button" (click)="vm.removeRule(index)" [disabled]="vm.busy()">Убрать из новой версии</button>
+      </fieldset>
+    }
+    <button type="button" (click)="vm.addRule()" [disabled]="vm.busy()">Добавить правило</button>
+    <p>Поведенческие и операционные правила без зарегистрированного checker блокируются кодом. Успех сборки не выдаётся за их выполнение.</p>
+    @if (!vm.rules().length) { <label class="check"><input type="checkbox" [ngModel]="vm.emptyApproved()" (ngModelChange)="vm.emptyApproved.set($event)" />Явно подтверждаю пустой набор для этого пилота</label> }
+    <label class="check"><input type="checkbox" [ngModel]="vm.approvedSources()" (ngModelChange)="vm.approvedSources.set($event)" />Я прочитал показанные редакции и подтверждаю состав, смысл и цитаты правил</label>
+    <button type="button" [disabled]="vm.busy() || !vm.approvedSources() || !vm.sources().length" (click)="vm.approve()">Утвердить новую версию правил</button>
+  </section>
+  <section aria-label="Политика ревью"><h2>Обязательное ревью будущих задач</h2>
+    <p>Сохранение настройки не меняет уже созданные задачи. Неполный снимок блокирует продвижение.</p>
+    <label class="check"><input type="checkbox" [ngModel]="vm.enabled()" (ngModelChange)="vm.enabled.set($event)" />Включать обязательное ревью для новых задач проекта</label>
+    <label>Процесс<select [ngModel]="vm.processId()" (ngModelChange)="vm.selectProcess($event)">@for (process of vm.processes(); track process.id) { <option [value]="process.id">{{ process.label }}</option> }</select></label>
+    <label>Этап, перед работой которого выполнить ревью<select [ngModel]="vm.entryStageId()" (ngModelChange)="vm.entryStageId.set($event)"><option value="">Выберите этап явно</option>@for (stage of vm.stageOptions(); track stage.id) { <option [value]="stage.id">{{ stage.label }}</option> }</select></label>
+    <ng-container [ngTemplateOutlet]="reviewBoundary" />
+    <label>Модель проверяющего<input [ngModel]="vm.modelId()" (ngModelChange)="vm.modelId.set($event)" /></label>
+    <label>Вариант модели<input [ngModel]="vm.variant()" (ngModelChange)="vm.variant.set($event)" /></label>
+    <label>Разрешённые входные файлы/каталоги, по одному на строку<textarea rows="3" [ngModel]="vm.inputPaths()" (ngModelChange)="vm.inputPaths.set($event)"></textarea></label>
+    <button type="button" [disabled]="vm.busy() || !vm.project()?.ruleSet || !vm.entryStageId() || !vm.canSaveBoundary()" (click)="vm.savePolicy()">Сохранить политику будущих задач</button>
+  </section>
+}
+@if (!vm.loading() && vm.taskId) {
+  <p><a [routerLink]="['/projects', vm.projectId, 'tasks', vm.taskId]">К ходу выполнения задачи</a> · <a [routerLink]="['/projects', vm.projectId, 'rules']" [queryParams]="{ taskId: vm.taskId }">Правила и источники в контексте задачи</a></p>
+  @if (vm.task(); as task) {
+    @if (!task.required) { <section><h2>Обязательное ревью не включено</h2><p>Задача не была создана под включённой политикой. Существующие задачи автоматически не меняются.</p></section> }
+    @else {
+      <section aria-label="Полнота ревью"><h2>{{ task.gate?.allowed ? task.gate?.allowedWithExceptions ? 'Допущено с явными исключениями' : 'Обязательные проверки завершены' : 'Продвижение заблокировано' }}</h2>
+        <p role="status">{{ vm.progress() }}</p><p>Положительный результат не заменяет отдельное согласование результата задачи.</p>
+        @if (task.error) { <p class="error">{{ task.error }}</p> }
+        <ul>@for (blocker of task.gate?.blockers; track $index) { <li>{{ blocker.ruleId ? blocker.ruleId + ': ' : '' }}{{ blocker.message }}</li> }</ul>
+        <button type="button" [disabled]="vm.busy()" (click)="vm.refresh()">Сверить входы и обновить проверки</button>
+        <details><summary>Настроить правила, привязку, входы и модель этой задачи</summary><p>Будет применена последняя утверждённая версия правил проекта. Изменение входов или модели создаст новое поколение; старые находки и история сохранятся.</p>
+          <label>Этап начала ревью текущего процесса<select [ngModel]="vm.entryStageId()" (ngModelChange)="vm.entryStageId.set($event)"><option value="">Выберите этап</option>@for (stage of vm.stageOptions(); track stage.id) { <option [value]="stage.id">{{ stage.label }}</option> }</select></label>
+          <ng-container [ngTemplateOutlet]="reviewBoundary" />
+          @if (vm.taskSettingsChanged()) { <p class="error" role="alert">Настройки или запуск задачи изменились. Ваши поля не перезаписаны; перечитайте настройки перед подтверждением.</p> }
+          <button type="button" [disabled]="vm.busy()" (click)="vm.reloadSettings()">Перечитать настройки этой задачи</button>
+          <label>Входные файлы и каталоги этой задачи<textarea rows="3" [ngModel]="vm.inputPaths()" (ngModelChange)="vm.inputPaths.set($event)"></textarea></label>
+          <label>Модель проверяющего этой задачи<input [ngModel]="vm.modelId()" (ngModelChange)="vm.modelId.set($event)" /></label>
+          <label>Вариант модели этой задачи<input [ngModel]="vm.variant()" (ngModelChange)="vm.variant.set($event)" /></label>
+          <button type="button" [disabled]="vm.busy() || !vm.entryStageId() || !vm.canSaveBoundary() || vm.taskSettingsChanged()" (click)="vm.adopt()">Явно подтвердить настройки ревью этой задачи</button>
+        </details>
+      </section>
+      <section><h2>Решения человека</h2><label>Основание решения или согласованная доработка<textarea rows="3" [ngModel]="vm.reason()" (ngModelChange)="vm.reason.set($event)"></textarea></label>
+        @if (task.reworkRoutes.length) { <label>Маршрут доработки<select [ngModel]="vm.reworkRouteId()" (ngModelChange)="vm.reworkRouteId.set($event)"><option value="">Выберите маршрут явно</option>@for (route of task.reworkRoutes; track route.id) { <option [value]="route.id">{{ route.label }}</option> }</select></label> }
+      </section>
+      @for (generation of task.generations; track generation.id) {
+        <section [attr.aria-label]="'Поколение ' + generation.number"><h2>Поколение {{ generation.number }} {{ generation.id === task.currentGenerationId ? '— текущее' : '— история, не разрешение для текущего кода' }}</h2><p class="metadata">Fingerprint: {{ generation.fingerprint }}</p>
+          @for (attempt of generation.attempts; track attempt.id) { <p>{{ attempt.ruleId }} · попытка {{ attempt.number }} · {{ vm.phaseLabel(attempt.phase) }} @if (attempt.chatUrl) { <a [href]="attempt.chatUrl" target="_blank" rel="noopener noreferrer">Чат проверки</a> } @if (attempt.error) { <span class="error">{{ attempt.error }}</span> }
+            @if (generation.id === task.currentGenerationId && attempt.phase === 'Blocked') { <button type="button" [disabled]="vm.busy()" (click)="vm.retry(generation, attempt.ruleId)">Повторить заблокированную проверку</button> }
+          </p> }
+          @for (attempt of generation.attempts; track attempt.id) { @if (attempt.phase === 'NeedsReconciliation' && generation.id === task.currentGenerationId) {
+            <label>Chat ID уже зарегистрированного чата этой попытки<input [ngModel]="vm.reconciliationChatId()" (ngModelChange)="vm.reconciliationChatId.set($event)" /></label>
+            <p>Сервер проверит точный заголовок попытки и каталог. Слепое создание второго чата запрещено.</p>
+            <button type="button" [disabled]="vm.busy() || !vm.reconciliationChatId()" (click)="vm.reconcile(generation, attempt.id)">Сверить существующий чат</button>
+          } }
+          @for (report of generation.reports; track report.ruleId) { <article><h3>{{ report.ruleId }} — {{ vm.outcomeLabel(report.outcome) }}</h3><p>{{ report.summary }}</p>
+            @for (evidence of report.evidence; track $index) { <button class="evidence" type="button" [disabled]="vm.busy()" (click)="vm.read(generation, evidence)">{{ evidence.path }} · {{ evidence.offset }}+{{ evidence.length }}</button> }
+            @if (report.outcome === 'NotApplicable' && generation.id === task.currentGenerationId) { <button type="button" [disabled]="vm.busy() || !vm.reason().trim()" (click)="vm.decide(generation, report, null, 'NotApplicableConfirmed')">Подтвердить неприменимость этого правила</button> }
+            @for (finding of report.findings; track finding.id) { <div class="finding"><p>{{ finding.description }}</p><button class="evidence" type="button" (click)="vm.read(generation, finding.location)">{{ finding.location.path }} · {{ finding.location.offset }}+{{ finding.location.length }}</button>
+              <div class="actions"><button type="button" [disabled]="vm.busy() || !vm.reason().trim()" (click)="vm.decide(generation, report, finding, 'FindingRejected')">Отклонить находку</button>
+                @if (generation.id === task.currentGenerationId) { <button type="button" [disabled]="vm.busy() || !vm.reason().trim()" (click)="vm.decide(generation, report, finding, 'RiskAccepted')">Явно принять риск</button>
+                  @if (task.reworkRoutes.length) { <button type="button" [disabled]="vm.busy() || !vm.reason().trim() || !vm.reworkRouteId()" (click)="vm.requestFix(generation, report, finding)">Передать согласованную доработку</button> }
+                } @else { <button type="button" [disabled]="vm.busy() || !vm.reason().trim()" (click)="vm.decide(generation, report, finding, 'FixVerified')">Подтвердить исправление после новой проверки</button> }
+              </div></div> }
+          </article> }
+          @for (decision of generation.decisions; track $index) { <p class="notice">{{ decision.ruleId }} — {{ vm.decisionLabel(decision.kind) }}: {{ decision.reason }}</p> }
+          @if (generation.decisionHistory.length) { <details><summary>История решений: {{ generation.decisionHistory.length }}</summary>@for (event of generation.decisionHistory; track $index) { <p>{{ event.at }} · {{ event.decision.ruleId }} · {{ vm.decisionLabel(event.decision.kind) }}: {{ event.decision.reason }}</p> }</details> }
+        </section>
+      }
+    }
+  }
+}
+@if (vm.evidenceText()) { <section aria-label="Закреплённое свидетельство"><h2>Материал проверенного снимка</h2><pre>{{ vm.evidenceText() }}</pre><button type="button" (click)="vm.evidenceText.set(null)">Закрыть материал</button></section> }

@@ -1,0 +1,30 @@
+<section aria-label="Выбор следующей связи" class="manual-route">
+  <h3>Работа завершена — выберите следующую связь</h3>
+  <p>Результат сохранён. Переход не вызывает агента повторно и не выдаёт разрешений на операции.</p>
+  <details><summary>Результат этапа</summary><app-markdown [source]="view().conclusion" /></details>
+  <button appButton class="button button-quiet" type="button" (click)="documents.emit()">Изучить текущие документы</button>
+  <fieldset [disabled]="busy()">
+    @for (field of view().fields; track field.id) {
+      <label [class.check]="field.kind === 'Checkbox'">{{ field.label }}{{ field.required ? ' *' : '' }}
+        @switch (field.kind) {
+          @case ('Multiline') { <textarea rows="3" maxlength="8000" [ngModel]="field.value" (ngModelChange)="valueChange.emit({ id: field.id, value: $event })" [ngModelOptions]="{ standalone: true }"></textarea> }
+          @case ('Checkbox') { <input type="checkbox" [ngModel]="field.value === 'true'" (ngModelChange)="valueChange.emit({ id: field.id, value: $event ? 'true' : 'false' })" [ngModelOptions]="{ standalone: true }" /> }
+          @default { <input maxlength="8000" [ngModel]="field.value" (ngModelChange)="valueChange.emit({ id: field.id, value: $event })" [ngModelOptions]="{ standalone: true }" /> }
+        }
+      </label>
+    }
+    @for (route of view().routes; track route.id) {
+      <article class="route" [attr.data-transition-id]="route.id">
+        <h4>{{ route.label }}</h4><p class="target">{{ route.targetLabel }}</p><p>{{ route.condition }}</p>
+        @if (route.requiresApproval) {
+          <p>Нужно явное одобрение этой связи на текущие версии документов.</p>
+          @for (action of route.actions; track action.id) {
+            <button appButton class="button button-primary" type="button" (click)="choose.emit({ transitionId: route.id, actionId: action.id })">{{ action.label }}</button>
+          }
+        } @else {
+          <button appButton class="button button-primary" type="button" (click)="choose.emit({ transitionId: route.id, actionId: null })">Выбрать: {{ route.label }}</button>
+        }
+      </article>
+    }
+  </fieldset>
+</section>

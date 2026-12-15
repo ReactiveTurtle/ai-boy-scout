@@ -7,6 +7,10 @@ public enum ProcessRunStatus
 {
     Running,
     WaitingForUser,
+    WaitingForGitLabReview,
     Completed,
     Blocked,
+    Superseded,
+    Stopping,
+    Stopped,
 }

@@ -1,0 +1,78 @@
+@use 'todograph:tokens' as *;
+.launch-root { padding: 12px 0; }
+.observation-sources { flex-basis: 100%; min-width: 0; }
+.observation-coverage, .observation-source { font-size: $text-small; color: $muted; overflow-wrap: anywhere; }
+.observation-coverage { display: flex; align-items: flex-start; gap: .35rem; margin: .35rem 0; }
+.observation { display: flex; flex-direction: column; gap: .2rem; font-size: $text-small; margin: .4rem 0; overflow-wrap: anywhere; }
+.observation-status { display: inline-flex; align-items: center; gap: .3rem; }
+.observation.running .observation-status { color: $accent-strong; }
+.observation.attention .observation-status { color: #71501b; }
+.observation.error .observation-status { color: #a12e31; }
+.observation-source-state .error button { margin-left: .5rem; }
+.observed-preview:empty { display: none; }
+.launch-header, .service-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.launch-header > div { flex: 1 1 20rem; }
+.eyebrow { display: block; font-size: $text-caption; letter-spacing: .08em; color: $muted; margin-bottom: 6px; }
+.runtime-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 14px; margin: 14px 0 0; background: $accent-soft; border: 1px solid $line; border-radius: 10px; }
+.runtime-summary > span { font-size: $text-small; }
+.state { display: inline-flex; padding: 4px 10px; border-radius: 20px; background: #e7f4ed; color: $accent-strong; font-size: $text-small; }
+.state.attention { background: #fff2d9; color: #71501b; }
+.launch-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; }
+.card { padding: 20px; }
+fieldset { border: 0; padding: 0; margin: 16px 0; min-width: 0; }
+legend { font-size: $text-small; color: $muted; margin-bottom: 10px; }
+.component { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0; font-size: $text-body; cursor: pointer; }
+.component input { flex: none; width: 18px; height: 18px; margin: 4px 0 0; accent-color: $accent-strong; }
+.component span { min-width: 0; overflow-wrap: anywhere; }
+.component small { display: block; color: $muted; font-size: $text-small; }
+.actions { margin-top: 16px; }
+.attention { padding: 12px; border-left: 3px solid #be8c34; border-radius: 6px; background: #fff9ed; }
+.preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
+.settings-link { display: inline-block; margin-top: 12px; font-size: $text-small; color: $accent-strong; }
+.service-list, .ports { list-style: none; padding: 0; margin: 12px 0 0; }
+.service-list > li { padding: 16px 0; border-top: 1px solid $line; }
+.service-heading strong { overflow-wrap: anywhere; min-width: 0; }
+.launch-links { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.launch-links a { display: flex; flex: 1 1 16rem; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid $line; border-radius: 8px; background: $accent-soft; color: $accent-strong; text-decoration: none; }
+.launch-links a strong { font-size: $text-small; }
+.launch-links a span { font-size: $text-body; overflow-wrap: anywhere; }
+.launch-links a:hover { text-decoration: underline; }
+.launch-links a:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+.script-progress { margin: 12px 0; padding: 12px 14px; border-left: 3px solid $accent-strong; border-radius: 6px; background: $accent-soft; }
+.script-progress p { margin: 4px 0; font-size: $text-body; }
+.script-progress.error { border-left-color: #b23b32; background: #fff3f1; }
+.runtime-summary.runtime-error { border-color: #efd1cc; background: #fff3f1; }
+.state.error { background: #ffe6e1; color: #8d2e27; }
+.badge.error { background: #ffe6e1; color: #8d2e27; }
+.badge.attention { background: #fff2d9; color: #71501b; }
+.runtime-summary:has(.state.attention) { background: #fff9ed; border-color: #e4cfaa; }
+.progress-unavailable { margin: 12px 0; }
+.launch-timing { margin: 12px 0; padding: 12px 14px; border: 1px solid $line; border-radius: 8px; background: $accent-soft; }
+.timing-phase { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: $text-body; overflow-wrap: anywhere; }
+.timing-total { margin: 6px 0; font-size: $text-body; }
+.timing-total strong, .timing-phase span, .timing-stages strong { font-variant-numeric: tabular-nums; }
+.timing-stages { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; padding: 0; margin: 8px 0 0; font-size: $text-small; }
+.timing-stages li { min-width: 0; overflow-wrap: anywhere; }
+.timing-source, .timing-incomplete { margin: 6px 0 0; }
+.component-action { margin: 12px 0; padding: 12px 0; border-top: 1px solid $line; }
+.developer-tools-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 10px; }
+.developer-tools-heading h4 { margin: 0; font-size: $text-body; }
+.component-action .developer-tools-heading button { margin-top: 0; }
+.action-description { margin: 0 0 10px; }
+.action-result { padding: 12px; background: $accent-soft; border-radius: 8px; overflow-wrap: anywhere; }
+.action-result strong { display: block; font-size: $text-body; }
+.action-result p { font-size: $text-body; margin: 6px 0; }
+.component-action button { margin-top: 8px; }
+.ports { font-size: $text-small; margin-bottom: 12px; }
+.ports li { overflow-wrap: anywhere; margin: 6px 0; }
+.service-output { max-height: 26rem; overflow: auto; padding: 12px; background: #f3f7f5; border: 1px solid $line; border-radius: 8px; }
+.component-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
+.component-toolbar > div { flex: 1 1 22rem; }
+.component-toolbar h3 { margin: 0; }
+.component-toolbar p { margin: 6px 0 0; }
+.component-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; gap: 16px; margin-top: 16px; }
+.component-card { min-width: 0; }
+.component-card .service-list { margin-top: 0; }
+.component-card .service-list > li { border-top: 0; padding: 0; }
+.component-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media(max-width:850px) { .launch-layout { grid-template-columns: minmax(0, 1fr); gap: 0; } .card { padding: 16px; } }

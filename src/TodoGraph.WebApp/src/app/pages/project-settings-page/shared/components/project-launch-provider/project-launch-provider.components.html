@@ -1,0 +1,41 @@
+<section class="provider-card" id="launch-provider" aria-label="Провайдер запуска" [attr.aria-busy]="vm().loading() || !!vm().busy()">
+  <header><span class="section-icon"><app-icon name="play_circle" /></span><div><h2>Провайдер запуска</h2><p>Один маршрут для проекта и всех его worktree.</p></div></header>
+  @if (vm().loading()) {
+    <div class="loading"><span class="spinner" role="status" aria-label="Загрузка провайдеров запуска"></span><span>Проверяем привязку и доступность…</span></div>
+  } @else {
+    @if (vm().error()) { <p class="error" role="alert">{{ vm().error() }}</p> }
+    @if (vm().selection(); as selection) {
+      <div class="current-provider"><span class="eyebrow">Текущий маршрут</span><div class="current-heading"><h3>{{ vm().currentLabel() }}</h3><span class="state" [class.warning]="vm().currentState() === 'Недоступен'">{{ vm().currentState() }}</span></div>
+        @if (vm().currentReason()) { <p>{{ vm().currentReason() }}</p> }
+        @if (!selection.pluginId) { <p>Пока используется сохранённый профиль прежнего запуска. После выбора провайдера возврата к нему при отключении пакета не будет.</p> }
+      </div>
+      @if (vm().selectionReadAt()) { <p class="hint">Привязка и каталог прочитаны: <time class="selection-updated" [attr.datetime]="vm().selectionReadAt()">{{ vm().selectionReadLabel() }}</time>. Для сохранения нужна подтверждённая актуальная версия.</p> }
+      @if (selection.changeDisabledReason) { <p class="blocking" role="status">Привязку сейчас изменить нельзя: {{ selection.changeDisabledReason }} Откройте статус приложения соответствующей задачи; неизвестный результат требует отдельного восстановления, не удаления журнала.</p> }
+      <label class="field">Провайдер для следующих запусков
+        <select aria-label="Провайдер для следующих запусков" [ngModel]="vm().selectedId()" (ngModelChange)="vm().select($event)" [disabled]="!!vm().busy()">
+          <option value="" disabled>Выберите доступный провайдер</option>
+          @if (vm().missingDraft()) { <option [value]="vm().selectedId()" disabled>{{ vm().selectedId() }} — не загружен</option> }
+          @for (provider of vm().providers(); track provider.pluginId) { <option [value]="provider.pluginId" [disabled]="!provider.enabled">{{ provider.name }}{{ provider.enabled ? '' : ' — недоступен' }}</option> }
+        </select>
+      </label>
+      @if (!vm().providers().length) { <p class="empty">Зарегистрированных провайдеров для этого проекта пока нет. Сборка пакета не означает его установку.</p> }
+      @if (vm().unavailable().length) {
+        <div class="unavailable"><h4>Недоступные провайдеры ({{ vm().unavailable().length }})</h4>
+          @for (provider of vm().unavailable(); track provider.pluginId) { <p><strong>{{ provider.name }}</strong><br>{{ provider.reason }}</p> }
+        </div>
+      }
+      <label class="confirmation"><input type="checkbox" [ngModel]="vm().confirmed()" (ngModelChange)="vm().confirm($event)" [disabled]="!!vm().busy()"><span>Выбрать для всего проекта. Это меняет маршрут запуска, но не устанавливает пакет и не запускает приложение.</span></label>
+      <div class="actions"><button class="primary" type="button" [disabled]="!vm().canSave()" (click)="vm().save()"><app-icon name="save" size="18" /><span>Сохранить провайдера</span></button><button type="button" [disabled]="!!vm().busy() || vm().refreshing()" (click)="vm().load()"><app-icon name="refresh" size="18" /><span>Перечитать привязку</span></button></div>
+      @if (vm().busy() === 'save') { <div class="loading"><span class="spinner" role="status" aria-label="Сохранение провайдера запуска"></span><span>Подтверждаем сохранение…</span></div> }
+      @if (vm().notice()) { <p class="notice" [class.notice-saved]="vm().noticeSaved()" role="status"><app-icon [name]="vm().noticeSaved() ? 'check_circle' : 'info'" size="18" /><span>{{ vm().notice() }}</span></p> }
+      <button class="technical-toggle" type="button" [attr.aria-expanded]="vm().technicalOpen()" (click)="vm().toggleTechnical()">Технические сведения о привязке</button>
+      @if (vm().technicalOpen()) { <div class="technical"><p>Привязка: <code>{{ selection.pluginId || 'нет' }}</code> · версия {{ selection.revision }}. Профиль, скрипты и сценарии не меняются. Запуск и остановка остаются в приложении задачи.</p>
+        @for (provider of vm().providers(); track provider.pluginId) { <p><code>{{ provider.pluginId }}</code> · {{ provider.version }}</p> }
+      </div> }
+      @if (vm().helpVisible()) {
+        <aside class="help" aria-label="Подключение провайдера"><h3>Проверьте подключение провайдера</h3><p>Откройте <a href="#plugins">плагины проекта</a> или <a routerLink="/plugins">общий каталог</a>, проверьте наличие и включение пакета. Затем перечитайте привязку и сохраните выбор на этом экране.</p>
+        </aside>
+      }
+    } @else { <button type="button" (click)="vm().load()">Повторить загрузку провайдеров</button> }
+  }
+</section>

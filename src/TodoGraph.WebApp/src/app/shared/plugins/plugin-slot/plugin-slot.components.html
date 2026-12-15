@@ -1,0 +1,8 @@
+@if (vm.error(); as error) { <p role="alert">{{ error }}</p><button type="button" (click)="vm.retryRender()">Повторить загрузку интерфейса</button> }
+@if (vm.projectError(); as error) { <p role="alert">{{ error }} @if (vm.stale()) { Доступность не подтверждена. @if (vm.hasMounted()) { Показано ранее загруженное содержимое. } Новые интерфейсы не загружаются до проверки. }</p><button type="button" (click)="vm.activate(vm.context().projectId)">Повторить загрузку плагинов</button> }
+@if (vm.loading()) { <div class="loading" role="status" aria-label="Загрузка плагинов проекта"><span class="spinner"></span></div> }
+@else if (vm.importing()) { <div class="loading" role="status" aria-label="Загрузка интерфейса плагина"><span class="spinner"></span></div> }
+@if ((vm.slot() === 'worktree.changes' || vm.slot() === 'worktree.remarks' || vm.slot() === 'development.dialog' || vm.slot() === 'project.tab' || vm.slot() === 'project.content' || vm.slot() === 'worktree.panel' || vm.slot() === 'repository.content') && vm.disabledReason(); as reason) { <p class="disabled-plugin">{{ reason }} <a [routerLink]="['/projects', vm.context().projectId, 'settings']" fragment="plugins">Настроить плагины проекта</a></p> }
+@if (vm.slot() !== 'repository.content' && vm.availabilityCheckedAt(); as checkedAt) { <p class="availability-checked">Последняя проверка доступности: <time [attr.data-availability-updated-at]="vm.availabilityUpdatedAt()">{{ checkedAt }}</time></p> }
+<div #hostContent class="host-content"><ng-content select="[plugin-content]" /></div>
+<div #target class="plugin-target" [attr.aria-busy]="vm.loading() || vm.importing()"></div>

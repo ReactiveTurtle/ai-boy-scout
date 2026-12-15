@@ -1,0 +1,13 @@
+@use 'todograph:tokens' as *;
+.original-code { border:1px solid $line; border-radius:8px; overflow:hidden; background:#fafcfb; min-width:0; }
+.code-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; padding:6px 10px; border-bottom:1px solid $line; }
+.code-caption { display:flex; flex:1 1 20rem; flex-wrap:wrap; align-items:center; gap:2px 12px; min-width:0; }
+.path { margin:0; color:$ink; font-weight:600; }
+.code-scroll { margin:0; max-height:32rem; overflow:auto; }
+table { table-layout:auto; width:100%; }
+.line-number { width:1%; min-width:3rem; padding:0 6px; text-align:right; user-select:none; }
+.line-number button { display:block; width:100%; border:0; border-radius:3px; padding:1px 4px; background:transparent; text-align:right; color:$muted; font-size:$text-small; }
+.line-code { white-space:pre; padding:1px 10px; }
+.line-code code { white-space:pre; overflow-wrap:normal; }
+tr.selected { background:#e0edff; }
+.selection-hint { margin:0; padding:0; font-size:$text-small; }

@@ -1,0 +1,59 @@
+@use '../../tokens' as *;
+
+:host { display: block; min-width: 0; }
+[hidden] { display: none !important; }
+h1, h2, h3, h4, p { margin: 0; }
+button, a, input, summary { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+.inbox-heading, .refresh-controls, .connection-banner, .inbox-toolbar, .inbox-filters, .inbox-search, .inbox-error { display: flex; align-items: center; gap: 18px; }
+.inbox-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 24px; }
+.inbox-heading h1 { font-size: $text-page; letter-spacing: -.035em; }
+.inbox-heading p { margin-top: 6px; color: #43514b; }
+.refresh-controls { min-width: 0; margin-left: auto; flex-wrap: wrap; gap: 16px; }
+.refresh-controls .button { flex-shrink: 0; }
+.refresh-controls > span, .auto-refresh-note { color: #68746f; font-size: $text-small; }
+.button { text-decoration: none; min-height: 38px; }
+.button-secondary { border-color: #d4dcd6; background: #fafcfb; color: $ink; box-shadow: 0 1px 2px #182f2010; }
+.connection-banner { padding: 18px 22px; border: 1px solid #efc278; border-radius: 9px; background: linear-gradient(110deg, #fff3da, #fff9ed); }
+.connection-symbol { color: #ab650e; flex-shrink: 0; }
+.connection-copy { min-width: 0; flex: 1; padding-left: 18px; border-left: 1px solid #e3bd7d; }
+.connection-copy h2 { font-size: $text-lead; }
+.connection-copy p { margin-top: 3px; color: #4a554d; overflow-wrap: anywhere; }
+.check-connection { flex-shrink: 0; border-color: #e7c896; background: #fff9ee; color: #214a32; }
+.inbox-error { justify-content: space-between; }
+.inbox-toolbar { justify-content: space-between; flex-wrap: wrap; margin: 24px 0 20px; }
+.inbox-filters { flex-wrap: wrap; gap: 8px; }
+.inbox-filters button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 15px; border: 0; border-radius: 7px; background: transparent; color: #5b6761; font-size: $text-small; font-weight: 700; }
+.inbox-filters button.selected { background: #c8ead4; color: #173e27; }
+.filter-count, .group-heading > span { display: inline-grid; min-width: 24px; padding: 1px 7px; place-items: center; border-radius: 20px; background: #e0e8e2; font-size: $text-small; font-weight: 700; }
+.selected .filter-count { background: #9fe2b7; }
+.inbox-search { flex: 0 1 390px; min-width: 180px; gap: 9px; padding: 7px 11px; border: 1px solid #d3dcd5; border-radius: 8px; background: #ffffffb8; color: #7c8880; }
+.inbox-search input { min-width: 0; width: 100%; padding: 0; border: 0; background: transparent; color: $ink; font-size: $text-body; }
+.inbox-search:focus-within { border-color: $accent-strong; }
+.inbox-list, .inbox-group { display: grid; gap: 15px; }
+.inbox-list { gap: 26px; overflow: clip; padding: 2px; margin: -2px; }
+.group-heading { display: flex; align-items: center; gap: 10px; font-size: $text-section; }
+.inbox-empty { display: grid; justify-items: center; align-content: center; min-height: 200px; gap: 10px; padding: 24px; border: 1px dashed #ccd9cf; border-radius: 12px; color: #6c7d71; text-align: center; }
+.inbox-empty h2 { color: $ink; font-size: $text-section; }
+.auto-refresh-note { display: flex; align-items: center; gap: 9px; }
+.auto-refresh-note app-icon { flex-shrink: 0; }
+.auto-refresh-note > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 1050px) {
+  .connection-banner { flex-wrap: wrap; }
+  .check-connection { margin-left: 46px; }
+  .inbox-search { flex-grow: 1; }
+}
+@media (max-width: 600px) {
+  .refresh-controls { width: 100%; margin-left: 0; justify-content: space-between; gap: 8px; }
+  .refresh-controls > span:first-child { flex-basis: 100%; }
+  .auto-refresh-note { flex: 1; min-width: 0; }
+  .connection-banner { gap: 12px; padding: 15px; }
+  .connection-copy { padding-left: 0; border: 0; }
+  .connection-symbol { display: none; }
+  .check-connection { margin-left: 0; width: 100%; }
+  .inbox-toolbar { gap: 14px; }
+  .inbox-filters { gap: 4px; }
+  .inbox-filters button { padding: 8px 10px; }
+  .inbox-search { flex-basis: 100%; min-width: 0; }
+  .inbox-error { flex-direction: column; align-items: stretch; }
+}

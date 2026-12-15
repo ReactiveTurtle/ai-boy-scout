@@ -1,0 +1,44 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; margin-bottom: 24px; }
+.provider-card { padding: 24px; border: 1px solid $line; border-radius: 16px; background: $surface; min-width: 0; scroll-margin-top: 24px; }
+header { display: flex; align-items: start; gap: 14px; margin-bottom: 16px; }
+header > div { min-width: 0; }
+.section-icon { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 12px; background: $accent-soft; color: $accent-strong; }
+h2 { margin: 0; font-size: $text-section; line-height: $leading-heading; }
+h3 { margin: 0; font-size: $text-lead; line-height: $leading-heading; }
+h4 { margin: 0; font-size: $text-body; line-height: $leading-heading; }
+p { margin: 10px 0; font-size: $text-body; line-height: $leading-body; overflow-wrap: anywhere; }
+header p, .eyebrow, .hint { color: color-mix(in srgb, $muted 80%, $ink); font-size: $text-small; }
+header p { margin: 6px 0 0; }
+.current-provider { padding: 12px; background: $canvas; border: 1px solid $line; border-radius: 10px; }
+.current-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.current-heading h3 { overflow-wrap: anywhere; }
+.state { padding: 4px 10px; border-radius: 8px; color: $accent-strong; background: $accent-soft; font-size: $text-small; }
+.state.warning, .blocking { color: $warning; background: $warning-soft; }
+.blocking { padding: 12px; border-radius: 9px; }
+.field { display: grid; gap: 8px; margin-top: 16px; font-size: $text-small; }
+select { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; border: 1px solid $line; border-radius: 8px; font-size: $text-body; font-family: inherit; color: $ink; background: $surface; }
+.confirmation { display: flex; gap: 10px; align-items: start; margin: 12px 0; font-size: $text-body; line-height: $leading-body; }
+.confirmation input { flex-shrink: 0; width: 18px; height: 18px; margin-top: 3px; accent-color: $accent-strong; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+button { min-height: 42px; padding: 10px 14px; border: 1px solid $line; border-radius: 8px; font-size: $text-small; font-family: inherit; background: $surface; color: $ink; cursor: pointer; }
+button.primary { background: $accent-strong; color: $surface; border-color: $accent-strong; }
+.actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+app-icon { flex-shrink: 0; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+a { color: $accent-strong; }
+.unavailable, .technical, .technical-toggle { margin: 10px 0; }
+.technical-toggle { color: $accent-strong; }
+code { font-size: $text-small; overflow-wrap: anywhere; }
+.help { border-top: 1px solid $line; padding-top: 16px; margin-top: 16px; }
+.error { color: $danger; }
+.notice { display: flex; align-items: start; gap: 8px; margin: 8px 0; padding: 6px 10px; border-radius: 8px; color: $ink; background: $canvas; }
+.notice app-icon { margin-top: 3px; color: $muted; }
+.notice-saved { color: $accent-strong; background: $accent-soft; }
+.notice-saved app-icon { color: $accent-strong; }
+.loading { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
+.spinner { flex: 0 0 20px; height: 20px; border: 2px solid $line; border-top-color: $accent-strong; border-radius: 50%; animation: provider-spin .8s linear infinite; }
+@keyframes provider-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+@media (max-width: 760px) { .provider-card { padding: 16px; } .actions > button { flex: 1 1 180px; } }

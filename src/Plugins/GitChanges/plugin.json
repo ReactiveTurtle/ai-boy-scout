@@ -1,0 +1,76 @@
+{
+  "id": "git-changes",
+  "name": "Изменения и комментарии к коду",
+  "version": "1.2.4",
+  "runtimeMode": "isolated-v1",
+  "exports": ["assignment-guard"],
+  "apiVersion": 1,
+  "assembly": "GitChanges.Plugin.dll",
+  "contributions": [
+    {"slot":"worktree.changes","entry":"ui/main.js","element":"tg-git-changes","order":10},
+    {"slot":"worktree.remarks","entry":"ui/main.js","element":"tg-local-remarks-source","title":"Локальные Diff","order":10}
+  ],
+  "api": {
+    "contractVersion": "1.0",
+    "description": "Diff owns local comments, immutable original quotes/patches, human decisions, AI replies and the durable review queue. Read APIs never start AI, resolve comments or grant execution rights. Disabled/unavailable Diff is an unavailable source, never an empty list or permission to read the archive. Preserve exact RequestIds for explicit writes; unknown native submissions are not replayed.",
+    "operations": [
+      {
+        "id":"snapshots.read","description":"Read owner-local last-good local or parent Diff snapshot, observedAt/updating/explicit errors. Registers a bounded persisted read context; background continues after page close and restart while enabled. No Git mutations/fetch. A snapshot never authorizes stage/comment changes.",
+        "method":"GET","path":"/projects/{projectId}/snapshots","context":"project","readOnly":true,
+        "parameters":[{"name":"projectId","location":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"directory","location":"query","required":true,"schema":{"type":"string"}},{"name":"part","location":"query","required":true,"schema":{"type":"string","enum":["local","parent"]}}],
+        "responseSchema":{"type":"object","properties":{
+          "loaded":{"type":"boolean"},"updating":{"type":"boolean"},
+          "observedAt":{"type":"string","format":"date-time","description":"Last successful read/persistence; unchanged on failure, null before first success."},
+          "nextRefreshAt":{"type":"string","format":"date-time","description":"Earliest next automatic read, server time; null while queued/reading. Reset to completion + interval after forced refresh, including failed attempts. Not a successful observation or guaranteed start time."},
+          "contextLimitReached":{"type":"boolean","description":"Owner's 64-context limit is full. Existing contexts remain readable; free an unused context explicitly in the owner's recovery UI. No automatic eviction."},
+          "error":{"type":"string","description":"Error or null."},"storageError":{"type":"string","description":"Storage error or null."},"intervalSeconds":{"type":"number"},
+          "snapshot":{"type":"object","description":"Last-good data, or null before first success. local: token/head/branch/staged/unstaged. parent: GitDiffSnapshot (state/message/warning/baseRef/baseCommit/originFetchedAt/capturedAt/files/version/comparison/headCommit/parentTip/parentDetection/parentCandidates). Each file has id/path/oldPath/status/source/kind/message/patch/version. Snapshot/version never authorize mutation; max 64 persisted contexts and 32 MiB per snapshot, no eager scan."}
+        },"required":["loaded","updating","observedAt","error","storageError","intervalSeconds","snapshot"]},"permissions":[]
+      },
+      {
+        "id": "comments.list", "description": "Read a directory's local comments, latest addressed AI replies and review job summary. Newest first, up to 50; pass nextBefore as before for older items. Original target/quote is historical evidence, not current code. A failure/unavailable owner is not an empty result.",
+        "method": "GET", "path": "/projects/{projectId}/review/comments", "context": "project", "readOnly": true,
+        "parameters": [
+          {"name":"directory","location":"query","required":true,"schema":{"type":"string","description":"Exact absolute worktree address."}},
+          {"name":"before","location":"query","required":false,"schema":{"type":"integer","description":"Positive nextBefore from the previous page."}}
+        ],
+        "responseSchema": {"type":"object","properties":{
+          "items":{"type":"array","items":{"type":"object","description":"Comment: id, exact text, createdAt, resolved, revision, immutable target (including original line/range quote) and nullable latestReply; read-only, never execution/closure authorization."}},
+          "nextBefore":{"type":"integer","description":"Positive sequence cursor, or null at end."},
+          "openCount":{"type":"integer"},"totalCount":{"type":"integer"},
+          "activeJob":{"type":"object","description":"Current job summary, or null."},"latestJob":{"type":"object","description":"Latest job summary, or null."}
+        },"required":["items","nextBefore","openCount","totalCount","activeJob","latestJob"]}, "permissions": []
+      },
+      {
+        "id":"comments.detail","description":"Read the full original saved comment, target and immutable patch. Missing current files do not rewrite historical evidence.",
+        "method":"GET","path":"/projects/{projectId}/review/comments/{id}","context":"project","readOnly":true,
+        "parameters":[{"name":"id","location":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responseSchema":{"type":"object","properties":{"comment":{"type":"object"},"patch":{"type":"string","description":"Original complete saved bounded patch, or null if unavailable."}},"required":["comment","patch"]},"permissions":[]
+      },
+      {
+        "id":"comments.replies","description":"Read addressed historical AI replies/explicit failures, newest first, up to 50. ChatIds are existing registered addresses, never authority to submit input. nextBefore is null at end.",
+        "method":"GET","path":"/projects/{projectId}/review/comments/{id}/replies","context":"project","readOnly":true,
+        "parameters":[{"name":"id","location":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"before","location":"query","required":false,"schema":{"type":"integer"}}],
+        "responseSchema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object"}},"nextBefore":{"type":"integer","description":"Cursor, or null at end."}},"required":["items","nextBefore"]},"permissions":[]
+      },
+      {
+        "id":"comments.files","description":"Read per-path total/open local comment counts without transferring every historical quote.",
+        "method":"GET","path":"/projects/{projectId}/review/comments/files","context":"project","readOnly":true,
+        "parameters":[{"name":"directory","location":"query","required":true,"schema":{"type":"string"}}],
+        "responseSchema":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"totalCount":{"type":"integer"},"openCount":{"type":"integer"}},"required":["path","totalCount","openCount"]}},"permissions":[]
+      },
+      {
+        "id":"comments.file","description":"Read local comments for one exact saved path in a worktree; newest first, up to 50. Use nextBefore to page; no implicit current-file retargeting.",
+        "method":"GET","path":"/projects/{projectId}/review/comments/file","context":"project","readOnly":true,
+        "parameters":[{"name":"directory","location":"query","required":true,"schema":{"type":"string"}},{"name":"path","location":"query","required":true,"schema":{"type":"string"}},{"name":"before","location":"query","required":false,"schema":{"type":"integer"}}],
+        "responseSchema":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object"}},"nextBefore":{"type":"integer","description":"Cursor, or null at end."},"totalCount":{"type":"integer"}},"required":["items","nextBefore","totalCount"]},"permissions":[]
+      },
+      {
+        "id":"reviews.receipt","description":"Read the original durable review request receipt; never retry with a new RequestId after an uncertain response. 404 means no receipt for this project/request.",
+        "method":"GET","path":"/projects/{projectId}/review/jobs/receipts/{requestId}","context":"project","readOnly":true,
+        "parameters":[{"name":"requestId","location":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responseSchema":{"type":"object","properties":{"jobId":{"type":"string","format":"uuid"},"requestId":{"type":"string","format":"uuid"},"commentIds":{"type":"array","items":{"type":"string","format":"uuid"}},"createdAt":{"type":"string","format":"date-time"}},"required":["jobId","requestId","commentIds","createdAt"]},"permissions":[]
+      }
+    ]
+  }
+}

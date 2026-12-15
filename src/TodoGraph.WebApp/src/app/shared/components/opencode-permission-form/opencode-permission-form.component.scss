@@ -1,0 +1,17 @@
+@use '../../../tokens' as *;
+
+.permission-content { padding: 22px 24px 24px; font-size: $text-body; line-height: $leading-body; }
+.permission-content h2 { margin: 0 0 10px; color: #202838; font-size: $text-section; }
+.permission-action { display: inline-flex; margin-bottom: 18px; padding: 6px 10px; border-radius: 7px; background: #f3f5f8; color: #475164; font: 600 #{$text-small} ui-monospace, monospace; overflow-wrap: anywhere; }
+.path-list { display: grid; justify-items: start; gap: 7px; }
+.path-list code { max-width: 100%; overflow-wrap: anywhere; color: #374255; font-size: $text-small; }
+.detail-label { color: #626d7e; font-size: $text-small; font-weight: 650; }
+.permission-note { margin: 17px 0 8px; color: #667085; font-size: $text-small; }
+.permission-reason { margin: 0 0 16px; font-size: $text-body; line-height: $leading-body; white-space: pre-wrap; overflow-wrap: anywhere; }
+.request-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
+.request-actions .button { min-height: 42px; font-size: $text-small; }
+
+@media (max-width: 700px) {
+  .permission-content { padding: 17px; }
+  .request-actions > button { flex: 1 1 auto; }
+}

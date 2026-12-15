@@ -1,0 +1,111 @@
+<section class="diff-shell" aria-label="Изменения Git" [attr.aria-busy]="vm().busy()">
+  <div class="diff-toolbar">
+    <header class="toolbar-heading">
+      <div class="overview-title"><div class="title"><app-icon name="difference" [size]="22" /><h2>Изменения</h2>@if (vm().loaded()) { <span class="total-count">{{ vm().files().length }} файлов</span> }</div>@if (vm().base(); as base) { <span class="base" [title]="vm().localChanges() ? 'Локальные изменения без fetch' : 'Сравнение напрямую с локальной копией origin базовой ветки'"><app-icon name="account_tree" [size]="16" /><code>{{ base.reference }}</code></span> }</div>
+      <div class="actions">
+        <button appButton class="button button-quiet" type="button" aria-label="Перечитать рабочие изменения" title="Перечитать файлы без обращения к origin" [disabled]="vm().busy()" (click)="vm().refresh()"><app-icon name="refresh" [size]="18" />Перечитать</button>
+        @if (!vm().localChanges()) { <button appButton class="button button-primary" type="button" aria-label="Обновить Diff из origin" [disabled]="vm().busy()" (click)="vm().refresh(true)"><app-icon name="cloud_download" [size]="18" />{{ vm().fetching() ? 'Получаем базу…' : 'Обновить из origin' }}</button> }
+      </div>
+    </header>
+    @if (vm().base(); as base) {
+      <div class="comparison-context">
+        <div class="overview-stats" title="Количество строк в доступных текстовых Diff; не включает недоступное содержимое"><span class="stat-added">+{{ vm().totals().added }}</span><span class="stat-deleted">−{{ vm().totals().deleted }}</span>@if (vm().totals().limited) { <span class="stats-limited">Доступный текст</span> }<ng-container [ngTemplateOutlet]="toolbarExtra()" /></div>
+        @if (!vm().localChanges()) { <span class="freshness-pill" [class.unverified]="!vm().originVerified()" [title]="vm().freshness()"><app-icon [name]="vm().originVerified() ? 'check_circle' : 'schedule'" [size]="16" />{{ vm().freshnessBrief() }}</span> }
+        <details class="snapshot-details"><summary>Сведения</summary><div><p>Снимок: {{ base.capturedAt }}</p>@if (vm().localChanges()) { <p>Локальные изменения Git. Fetch не выполняется. Содержимое индекса и рабочей папки не изменяется.</p> } @else { <p>{{ vm().freshness() }}</p><p>База <code>{{ base.commit }}</code></p><p>Коммиты и рабочие изменения сравниваются напрямую с origin базы, не с merge-base или HEAD. Новые неигнорируемые файлы включены. Снимок кода не обновляется в фоне.</p> }</div></details>
+      </div>
+    }
+    @if (vm().busy()) { <p class="activity" role="status">{{ vm().fetching() ? 'Получаем базовую ветку и Diff. HEAD и файлы не меняются.' : 'Читаем изменения…' }}</p> }
+    @if (vm().error(); as error) { <p class="error" role="alert">{{ error }}</p> }
+    @if (vm().syntaxUnavailable()) { <p class="activity" role="status">Подсветка синтаксиса не загрузилась. Diff доступен обычным текстом.</p> }
+    @if (vm().stale()) { <p class="warning" role="status">Показан предыдущий снимок. Он не считается актуальным.</p> }
+    @if (vm().warning(); as warning) { <p class="warning" role="status"><app-icon name="warning" [size]="16" />{{ warning }}</p> }
+  </div>
+
+  <ng-container [ngTemplateOutlet]="viewNavigation()" />
+
+  @if (vm().loaded()) {
+    @if (vm().files().length) {
+      <div class="workspace" [hidden]="!changesVisible()" [class.pane-layout]="vm().layout.wide()" [style.height.px]="vm().layout.height()" (wheel)="scrollPanes($event)" (keydown)="pagePanes($event)">
+        @if (vm().layout.wide()) {
+          <as-split direction="horizontal" unit="percent" [gutterSize]="12" [restrictMove]="true" gutterAriaLabel="Ширина дерева файлов" (dragEnd)="vm().layout.resize($event.sizes)">
+            <as-split-area class="tree-pane" [size]="vm().layout.treeRatio()" [minSize]="vm().layout.minTree()" [maxSize]="vm().layout.maxTree()"><ng-container [ngTemplateOutlet]="filesPane" /></as-split-area>
+            <as-split-area class="code-pane" [size]="vm().layout.codeRatio()"><ng-container [ngTemplateOutlet]="codePane" /></as-split-area>
+          </as-split>
+        } @else { <ng-container [ngTemplateOutlet]="filesPane" /><ng-container [ngTemplateOutlet]="codePane" /> }
+        <ng-template #filesPane>
+        <details class="file-list" [open]="vm().filesOpen()" (toggle)="vm().filesOpen.set($any($event.target).open)">
+          <summary class="files-heading"><app-icon name="folder_copy" [size]="18" /><span>Файлы</span><span class="tree-count">{{ vm().filteredFiles().length }}@if (vm().filter()) { / {{ vm().files().length }} }</span></summary>
+          <div class="file-filter"><app-icon name="search" [size]="18" /><input id="task-diff-file-filter" aria-label="Фильтр файлов" type="search" placeholder="Найти файл…" [value]="vm().filter()" (input)="vm().setFilter($any($event.target).value)" /></div>
+          <div class="file-views" role="group" aria-label="Вид файлов"><button appButton type="button" [attr.aria-pressed]="vm().fileView() === 'tree'" (click)="vm().fileView.set('tree')"><app-icon name="account_tree" [size]="16" />Дерево</button><button appButton type="button" [attr.aria-pressed]="vm().fileView() === 'list'" (click)="vm().fileView.set('list')"><app-icon name="format_list_bulleted" [size]="16" />Список</button></div>
+          @if (vm().filter()) { <p class="filter-result" role="status">Найдено {{ vm().filteredFiles().length }} из {{ vm().files().length }} · <button appButton class="text-button" type="button" (click)="vm().setFilter('')">Сбросить</button></p> }
+          <nav aria-label="Файлы Diff"><ul class="file-tree"><ng-container [ngTemplateOutlet]="treeNodes" [ngTemplateOutletContext]="{ $implicit: vm().fileNodes() }" /></ul></nav>
+          @if (!vm().filteredFiles().length) { <p class="no-results">Совпадений нет</p> }
+        </details>
+        </ng-template>
+        <ng-template #codePane>
+        <div class="diff-feed" role="region" aria-label="Лента изменений" tabindex="0">
+          @if (vm().filteredFiles().length) {
+            <div class="feed-position"><span>Файлы {{ vm().feedRange().start }}–{{ vm().feedRange().end }} из {{ vm().feedRange().total }}</span>@if (vm().limitedCount()) { <span class="limited-count"><app-icon name="warning" [size]="16" />Без просмотра: {{ vm().limitedCount() }}</span> }</div>
+            @if (vm().hasEarlierFiles()) { <button appButton class="button button-quiet feed-pagination" type="button" (click)="vm().showEarlierFiles()"><app-icon name="expand_less" [size]="18" />Предыдущие файлы</button> }
+            @for (card of vm().cards(); track card.file.id) {
+              @if (card.directoryHeading) { <div class="feed-directory"><app-icon name="folder_open" [size]="16" /><code>{{ card.directoryHeading }}</code></div> }
+              <article class="file-diff" [id]="card.file.anchor" [attr.data-file-id]="card.file.id" [attr.data-file-path]="card.file.path" [attr.aria-label]="'Diff файла ' + card.file.path" [class.selected]="vm().selected()?.id === card.file.id">
+                <header class="file-heading">
+                  <div class="file-title"><app-icon class="file-kind-icon" [class]="'file-kind-icon type-' + card.file.typeClass" [name]="card.file.typeIcon" [size]="20" /><h3 [title]="card.file.path">{{ card.file.name }}</h3><button appButton class="collapse-file" type="button" [attr.aria-label]="(card.collapsed ? 'Развернуть Diff файла ' : 'Свернуть Diff файла ') + card.file.path" [attr.aria-expanded]="!card.collapsed" [attr.aria-controls]="card.file.anchor + '-body'" (click)="vm().toggleFile(card.file.id)"><app-icon [name]="card.collapsed ? 'expand_more' : 'expand_less'" [size]="20" /></button></div>
+                  @if (card.file.directory) { <p class="file-path">{{ card.file.directory }}</p> }
+                  <div class="file-meta">@if (card.syntaxLanguage) { <span class="syntax-language" title="Подсветка доступного фрагмента Diff; пропущенный контекст может влиять на точность">{{ card.syntaxLanguage }}</span> }<span [class]="'change-label change-' + card.file.statusClass"><app-icon class="change-icon" [name]="card.file.statusIcon" [size]="16" />{{ card.file.statusLabel }}</span>@if (card.file.sourceLabel) { <span class="untracked-label">{{ card.file.sourceLabel }}</span> }@if (card.document.rows.length) { <span class="line-counts"><span class="added-count">+{{ card.document.added }}</span><span class="deleted-count">−{{ card.document.deleted }}</span></span> }</div>
+                  @if (card.syntaxNote) { <p class="syntax-note">{{ card.syntaxNote }}</p> }
+                </header>
+                <div class="file-body" [id]="card.file.anchor + '-body'" [hidden]="card.collapsed">
+                  @if (!card.collapsed) {
+                    @if (card.file.oldPath) { <p class="file-note">Раньше: <code>{{ card.file.oldPath }}</code></p> }
+                    @if (card.document.mode) { <p class="file-note">Режим: <code>{{ card.document.mode }}</code></p> }
+                    @if (card.file.message) { <p class="file-message">{{ card.file.message }}</p> }
+                    @if (card.document.error; as error) { <p class="error" role="alert">{{ error }}</p><details class="raw-diff"><summary>Исходный Diff</summary><pre>{{ card.file.patch }}</pre></details> }
+                    @else if (card.document.rows.length) {
+                      <div class="diff-table"><table aria-label="Строки изменений"><colgroup><col class="number-column"><col class="number-column"><col class="marker-column"><col></colgroup>
+                        <thead><tr><th scope="col">Было</th><th scope="col">Стало</th><th scope="col" aria-label="Тип изменения"></th><th scope="col">Код</th></tr></thead>
+                        <tbody>@for (row of card.rows; track row.id) { <tr [class]="'diff-' + row.kind">
+                          @if (row.kind === 'hunk' || row.kind === 'note') { <td colspan="4"><code>{{ row.text }}</code></td> }
+                          @else {
+                            <td class="line-number" [attr.data-old-line]="row.oldLine">@if (row.oldLine; as number) {
+                              @if (lineNumber(); as line) { <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ file: card.file, side: 'Old', number: number, text: row.text }" /> } @else { {{ number }} }
+                            }</td>
+                            <td class="line-number" [attr.data-new-line]="row.newLine">@if (row.newLine; as number) {
+                              @if (lineNumber(); as line) { <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ file: card.file, side: 'New', number: number, text: row.text }" /> } @else { {{ number }} }
+                            }</td>
+                            <td class="marker" [attr.aria-label]="row.kind === 'added' ? 'Добавлено' : row.kind === 'deleted' ? 'Удалено' : 'Контекст'">{{ row.marker }}</td>
+                            <td class="code"><code>@if (row.tokens) {@for (token of row.tokens; track $index) {<span [class]="token.classes">{{ token.text }}</span>}} @else {<ng-container>{{ row.text }}</ng-container>}</code></td>
+                          }
+                        </tr> }</tbody>
+                      </table></div>
+                      @if (card.hasMoreRows) { <div class="pagination"><span>{{ card.rows.length }} из {{ card.document.rows.length }} строк Diff</span><button appButton class="button button-quiet" type="button" (click)="vm().showMoreRows(card.file.id)">Показать ещё 400 строк</button></div> }
+                    } @else if (card.file.kind === 'Text' && !card.document.error) { <p class="file-message">Текстовых строк изменений нет: изменены только путь, режим или пустой файл.</p> }
+                  }
+                </div>
+                <ng-container [ngTemplateOutlet]="fileDiscussion()" [ngTemplateOutletContext]="{ $implicit: card.file }" />
+              </article>
+            }
+            @if (vm().hasLaterFiles()) { <button appButton class="button button-quiet feed-pagination" type="button" (click)="vm().showLaterFiles()"><app-icon name="expand_more" [size]="18" />Следующие файлы</button> }
+          } @else { <div class="empty-filter"><app-icon name="search_off" [size]="28" /><p>По этому фильтру файлы не найдены.</p><button appButton class="button button-quiet" type="button" (click)="vm().setFilter('')">Показать все файлы</button></div> }
+        </div>
+        </ng-template>
+      </div>
+    } @else { <p class="empty" role="status">{{ vm().emptyLabel() }}</p> }
+  }
+</section>
+
+<ng-template #treeNodes let-nodes>
+  @for (node of nodes; track node.key) {
+    <li>
+      @if (node.file; as file) {
+        <button appButton class="tree-file" type="button" [attr.data-file-path]="file.path" [attr.aria-label]="file.accessibleLabel" [title]="file.accessibleLabel" [class.selected]="vm().selected()?.id === file.id" [attr.aria-pressed]="vm().selected()?.id === file.id" (click)="vm().select(file.id)"><app-icon [class]="'file-kind-icon type-' + file.typeClass" [name]="file.typeIcon" [size]="18" /><span class="file-name">{{ vm().fileView() === 'list' ? file.path : file.name }}</span><span class="tree-file-stats">@if (vm().fileStats().get(file.id); as stats) { @if (stats.added) { <span class="added-count">+{{ stats.added }}</span> }@if (stats.deleted) { <span class="deleted-count">−{{ stats.deleted }}</span> } }</span><span [class]="'tree-change change-' + file.statusClass" [title]="file.statusLabel"><app-icon class="change-icon" [name]="file.statusIcon" [size]="16" /></span></button>
+      } @else {
+        <details class="tree-folder" [attr.data-folder-path]="node.path" [open]="vm().isFolderOpen(node.path)" (toggle)="vm().setFolderOpen(node.path, $any($event.target).open)">
+          <summary [title]="node.path"><app-icon class="folder-chevron" name="chevron_right" [size]="16" /><app-icon class="folder-icon" [name]="vm().isFolderOpen(node.path) ? 'folder_open' : 'folder'" [size]="18" /><span class="folder-name">{{ node.label }}</span><span class="folder-count">{{ node.count }}</span></summary>
+          <ul class="tree-children"><ng-container [ngTemplateOutlet]="treeNodes" [ngTemplateOutletContext]="{ $implicit: node.children }" /></ul>
+        </details>
+      }
+    </li>
+  }
+</ng-template>

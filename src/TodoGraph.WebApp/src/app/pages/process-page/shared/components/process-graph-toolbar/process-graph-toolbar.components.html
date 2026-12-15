@@ -1,0 +1,22 @@
+<header class="process-heading">
+  <div class="heading-copy">
+    <div class="heading-main"><div class="title-picker"><h1>{{ processName() }}</h1><app-icon name="expand_more" [size]="20" /><select class="process-picker" aria-label="Текущий процесс" [title]="processName()" [disabled]="busy()" [ngModel]="processId()" (ngModelChange)="processSelected.emit($event)">@for (process of processes(); track process.id) { <option [value]="process.id">{{ process.name }}</option> }</select></div><button appButton class="process-settings" type="button" aria-label="Параметры процесса" title="Параметры процесса" (click)="processEditor.emit()"><app-icon name="settings" [size]="20" /></button></div>
+    <p>Процесс · {{ countLabel() }}</p>
+  </div>
+  <div class="save-state" [class.unsaved]="dirty() || layoutError()" role="status"><app-icon [name]="busy() ? 'sync' : dirty() || layoutError() ? 'edit' : 'check_circle'" [size]="21" /><span>{{ busy() ? 'Применяем изменения…' : layoutError() ? 'Раскладка не сохранена' : dirty() ? 'Есть несохранённые изменения' : 'Все изменения сохранены' }}</span></div>
+</header>
+<div class="graph-toolbar" aria-label="Инструменты графа">
+  <div class="toolbar-group">
+    <button appButton class="button button-quiet" type="button" [disabled]="busy()" (click)="validateGraph.emit()">Проверить</button>
+    <button appButton class="button button-primary" type="button" [disabled]="busy() || !dirty()" (click)="saveGraph.emit()">Сохранить граф</button>
+    <button appButton class="button button-quiet" type="button" [disabled]="busy() || !dirty()" (click)="reloadGraph.emit()" title="Отбросить черновик с подтверждением и загрузить актуальную версию">Сбросить</button>
+    <button appButton class="button button-quiet" type="button" [disabled]="busy() || !stageCount()" (click)="editStage.emit()"><app-icon name="edit" [size]="19" />Редактировать этап</button>
+    <button appButton class="button button-quiet" type="button" [disabled]="busy()" (click)="addStage.emit()"><app-icon name="add" [size]="20" />Добавить этап</button>
+    <button appButton class="button button-quiet" type="button" [disabled]="busy()" (click)="addConnection.emit()"><app-icon name="link" [size]="19" />Добавить связь</button>
+    <details #viewMenu class="graph-view-menu"><summary class="button button-quiet"><app-icon name="grid_view" [size]="18" />Вид<app-icon name="expand_more" [size]="18" /></summary><div class="view-options"><button appButton type="button" (click)="layout('compact')">По ходу процесса</button><button appButton type="button" (click)="layout('horizontal')">Слева направо</button></div></details>
+  </div>
+  <div class="toolbar-group camera-tools">
+    <div class="zoom-controls"><button appButton type="button" aria-label="Уменьшить граф" (click)="zoomOut.emit()">−</button><div class="zoom-selector"><span class="zoom-value">{{ zoomLabel() }}</span><app-icon name="expand_more" [size]="17" /><select aria-label="Масштаб графа" [ngModel]="scale()" (ngModelChange)="zoomTo.emit(+$event)">@if (!presets.includes(scale())) { <option [ngValue]="scale()">{{ zoomLabel() }}</option> }@for (value of presets; track value) { <option [ngValue]="value">{{ value * 100 }}%</option> }</select></div><button appButton type="button" aria-label="Увеличить граф" (click)="zoomIn.emit()">+</button></div>
+    <button appButton class="button button-quiet" type="button" (click)="fit.emit()"><app-icon name="fit_screen" [size]="19" />Вместить</button>
+  </div>
+</div>

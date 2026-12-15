@@ -1,0 +1,19 @@
+@use '../../../tokens' as *;
+
+dialog { width: min(1100px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid $line; border-radius: 14px; color: $ink; background: $surface; box-shadow: $shadow; }
+dialog::backdrop { background: rgba(16, 28, 22, .72); }
+.viewer { display: flex; flex-direction: column; height: min(85dvh, 900px); max-height: calc(100dvh - 34px); }
+header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px; }
+h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: $text-lead; line-height: $leading-heading; }
+.image-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; background: $canvas; }
+.image-stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.image-stage img[hidden] { display: none; }
+.image-stage p { margin: 16px; font-size: $text-body; line-height: $leading-body; }
+footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 16px; }
+.position { margin: 0; font-size: $text-small; line-height: $leading-body; }
+.control { padding: 9px 12px; flex-shrink: 0; border: 1px solid $line; border-radius: 8px; color: $ink; background: $surface; font-size: $text-small; }
+.control:hover:not(:disabled) { background: $accent-soft; }
+.control:disabled { color: $muted; }
+.control:focus-visible { outline: 2px solid $accent-strong; outline-offset: 2px; }
+
+@media (max-width: 480px) { header, footer { padding: 12px; gap: 8px; } .control { padding: 8px; } }

@@ -1,0 +1,19 @@
+<section class="application-card" id="application-launch" aria-label="Действия проекта">
+  <div class="heading"><div><h2>Действия проекта</h2><p>Сохранённые сценарии, доступные через API.</p></div></div>
+  @if (vm().loading()) { <p role="status">Читаем действия проекта…</p> }
+  @if (vm().error()) { <div class="error" role="alert">{{ vm().error() }}</div> }
+  <div class="project-actions">
+    @for (action of vm().actions(); track action.name) {
+      <article class="project-action"><div class="action-heading"><h3>{{ action.title }}</h3><span class="registered">Зарегистрировано</span></div><p>Сервисов: {{ action.serviceCount }}</p>
+        <details><summary>Технические сведения</summary>
+          <p>Вызов API: <code>POST {{ action.invokeUrl }}</code></p>
+          @if (action.summary) { <details><summary>Описание, сохранённое при подготовке</summary><p>{{ action.summary }}</p></details> }
+          @for (service of action.services; track service.name) {
+            <details><summary>{{ service.name }}</summary><p>{{ service.portsLabel }}</p><p>Папка внутри worktree задачи: <code>{{ service.directory }}</code></p><p>Файл сценария: <code>{{ service.scriptPath || 'Будет сохранён при следующем вызове' }}</code></p><pre>{{ service.command }}</pre></details>
+          }
+        </details>
+      </article>
+    } @empty { @if (!vm().loading() && !vm().error()) { <p>Зарегистрированных действий пока нет.</p> } }
+  </div>
+  <button appButton class="text-button" type="button" [disabled]="vm().loading()" (click)="vm().load()">Обновить</button>
+</section>

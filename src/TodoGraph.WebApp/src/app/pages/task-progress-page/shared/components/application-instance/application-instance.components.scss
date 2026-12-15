@@ -1,0 +1,48 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; min-width: 0; margin-bottom: 24px; }
+.application-card { background: $surface; border: 1px solid $line; border-radius: 16px; padding: 24px; min-width: 0; }
+.heading, .service-heading, .footer, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.heading, .service-heading { justify-content: space-between; }
+h2 { font-size: $text-section; line-height: $leading-heading; margin: 0; }
+h3 { font-size: $text-lead; line-height: $leading-heading; margin: 0; overflow-wrap: anywhere; }
+p { margin: 8px 0; overflow-wrap: anywhere; }
+.heading p, .hint, .processes { color: $muted; font-size: $text-small; }
+.worktree { display: block; margin: 16px 0; }
+.worktree span, .worktree code, .task-ownership span { display: block; }
+.worktree span, .task-ownership span { color: $muted; font-size: $text-small; }
+.task-ownership { margin: 16px 0; padding: 12px; background: $accent-soft; border-radius: 8px; overflow-wrap: anywhere; }
+.task-ownership strong { font-size: $text-body; }
+code, pre { font-size: $text-small; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.services { display: grid; gap: 12px; margin: 16px 0; }
+.component-selection { min-width: 0; margin: 16px 0; padding: 16px; border: 1px solid $line; border-radius: 10px; }
+.component-selection legend { font-size: $text-body; font-weight: 600; }
+.component-options { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.component-option { display: flex; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; cursor: pointer; font-size: $text-body; overflow-wrap: anywhere; }
+.component-option input { flex: 0 0 auto; margin-top: 6px; font-size: $text-body; }
+.component-option span { min-width: 0; }
+.component-option small { display: block; }
+.selection-reason { font-size: $text-body; }
+.preset-actions, .manual-launch { margin: 16px 0; }
+.preset-actions .button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; }
+.preset-actions small { color: inherit; }
+.http-readiness { margin: 16px 0; padding: 16px; border: 1px solid $line; border-radius: 10px; }
+.http-readiness small { display: block; margin-top: 8px; }
+.http-result { padding: 12px 0; border-bottom: 1px solid $line; }
+.service { padding: 16px; border: 1px solid $line; border-radius: 10px; min-width: 0; }
+.state { font-size: $text-small; color: $accent-strong; overflow-wrap: anywhere; }
+.failed, .error { color: $danger; }
+.error { padding: 8px 0; overflow-wrap: anywhere; }
+.port-stop-confirmation { margin: 16px 0; padding: 16px; border: 1px solid $warning; border-radius: 10px; background: $warning-soft; overflow-wrap: anywhere; }
+.port-stop-target { margin: 12px 0; padding: 12px; background: $surface; border-radius: 8px; }
+.confirm-stop { background: $danger; color: $surface; border-color: $danger; }
+.ports { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.ports li { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: $text-small; overflow-wrap: anywhere; }
+.conflict { color: $warning; }
+details { font-size: $text-small; min-width: 0; }
+summary { cursor: pointer; }
+.output { background: $canvas; padding: 12px; max-height: 240px; overflow: auto; }
+.footer { margin-top: 16px; }
+small { color: $muted; font-size: $text-small; }
+.button { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .application-card { padding: 16px; } .actions { width: 100%; } .actions .button { flex: 1 1 180px; } }

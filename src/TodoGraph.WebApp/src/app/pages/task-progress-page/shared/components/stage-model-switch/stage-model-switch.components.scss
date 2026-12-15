@@ -1,0 +1,12 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; grid-column: 2; min-width: 0; }
+form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+p, small, form > div { grid-column: 1 / -1; margin: 0; line-height: 1.5; }
+label { display: grid; gap: 6px; min-width: 0; font-size: $text-small; }
+select { width: 100%; min-width: 0; padding: 8px; border: 1px solid #d9dfe8; border-radius: 6px; background: white; font: inherit; font-size: $text-body; }
+form > div { display: flex; gap: 8px; flex-wrap: wrap; }
+button { padding: 8px 10px; border: 1px solid #d9dfe8; border-radius: 6px; background: white; }
+.primary { background: #246b45; color: white; }
+small { color: #786b68; font-size: $text-small; }
+@media (max-width: 650px) { form { grid-template-columns: 1fr; } }

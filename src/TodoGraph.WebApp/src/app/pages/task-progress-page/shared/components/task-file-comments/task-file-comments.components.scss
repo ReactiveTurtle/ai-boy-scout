@@ -1,0 +1,21 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; min-width: 0; margin-top: 12px; }
+.file-comments, .comment-history, .history-body { min-width: 0; }
+.comment-history { padding: 14px 16px; border: 1px solid $line; border-radius: 9px; background: #fff; }
+.history-toolbar, .history-filter, summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+p { margin: 9px 0; font-size: $text-body; line-height: $leading-body; overflow-wrap: anywhere; }
+.muted { color: $muted; font-size: $text-small; }
+.error { color: $danger; }
+code, pre { min-width: 0; font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+button { max-width: 100%; white-space: normal; font-size: $text-small; }
+summary { cursor: pointer; color: $accent-strong; font-size: $text-small; }
+summary::marker { color: $accent-strong; }
+.history-count { margin-left: auto; color: $muted; font-size: $text-caption; }
+.history-body { margin-top: 12px; }
+.history-toolbar { align-items: flex-start; justify-content: space-between; }
+.history-toolbar p { flex: 1 1 20rem; margin-top: 0; }
+.history-filter { margin: 12px 0; font-size: $text-small; }
+.history-filter code { flex: 1; }
+.history-more { width: 100%; margin-top: 8px; justify-content: center; }
+@media (max-width: 620px) { .comment-history { padding: 12px; } .history-toolbar button { flex: 1 1 100%; } }

@@ -35,6 +35,12 @@
 - Keep a component's TypeScript, template, and stylesheet together with the same basename. For component files use the requested form, for example `undo.components.ts`, `undo.components.html`, and `undo.components.scss`.
 - Keep components focused on presentation. Prefer Angular's official feature-oriented organization and one concept per file while following this repository's explicit page/shared/core folder rules.
 
+## Typography
+
+- Follow the repository-wide typography table in the root `AGENTS.md`. Import semantic Sass tokens through `src/app/tokens.scss`; the shared source of truth is `src/ui/_typography.scss` at repository root.
+- Use `$text-body` for content and form values, `$text-small` for controls/labels, and `$text-caption` only for short metadata. Never shrink text to fit a layout or override the user's root font size.
+- Check responsive wrapping and computed text sizes after typography/layout changes, including task progress, Markdown documents and the process graph at its default zoom.
+
 ## When to generalize a component
 
 Use these criteria before moving a page component into `shared` or `core/components`:
@@ -48,6 +54,10 @@ Use these criteria before moving a page component into `shared` or `core/compone
 7. If consumers evolve differently, prefer separate page components over a misleading shared abstraction.
 
 There is no fixed occurrence-count rule. Prefer the smallest clear design and defer speculative abstractions until actual use cases reveal a stable common contract.
+
+## Final component/generalization pass
+
+Before finishing each WebApp feature or refactor, review the changed templates and components and explicitly check whether repeated UI or behavior should be extracted into a shared or page-level component, or whether an existing component should be generalized. Apply the criteria above: reuse must serve concrete consumers with shared semantics and a stable contract. Do not add a component or abstraction solely to satisfy this check; record that no extraction is warranted when the code is genuinely one-off.
 
 ## References
 

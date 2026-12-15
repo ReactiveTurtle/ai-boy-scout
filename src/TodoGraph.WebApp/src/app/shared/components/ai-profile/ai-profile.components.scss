@@ -1,0 +1,15 @@
+@use '../../../tokens' as *;
+:host { display: block; min-width: 0; width: 100%; }
+.fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+label { display: grid; min-width: 0; gap: 6px; font-size: $text-small; }
+select { width: 100%; min-width: 0; font: inherit; font-size: $text-body; padding: 8px 10px; border: 1px solid $line; border-radius: 8px; color: $ink; background: $surface; }
+.status, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
+.status, .actions span, p { font-size: $text-small; color: $muted; }
+a { color: $accent-strong; }
+.error { color: $danger; }
+.progress { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: $text-small; }
+.spinner { width: 16px; height: 16px; border: 2px solid $line; border-top-color: $accent-strong; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+select:focus-visible { outline: 2px solid $accent-strong; outline-offset: 2px; }
+@media (max-width: 650px) { .fields { grid-template-columns: minmax(0, 1fr); } }

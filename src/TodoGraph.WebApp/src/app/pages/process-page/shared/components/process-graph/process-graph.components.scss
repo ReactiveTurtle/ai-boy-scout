@@ -1,0 +1,62 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; min-width: 0; margin: 18px 0; }
+.graph-panel { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid $line; border-radius: 10px; background: #fff; }
+:host(.expanded) { display: flex; flex: 1; min-height: 0; margin: 0; }
+:host(.expanded) .graph-panel { display: flex; flex-direction: column; width: 100%; min-width: 0; border: 0; border-radius: 0; }
+:host(.expanded) .graph-body { flex: 1 0 160px; height: auto; }
+.graph-body { position: relative; display: flex; height: 440px; min-height: 0; }
+.graph-viewport { position: relative; flex: 1; min-width: 0; overflow: hidden; contain: layout paint; touch-action: none; cursor: grab; background-color: #f2f9f6; background-image: radial-gradient(#bbd9cc .8px, transparent .8px); background-size: 18px 18px; }
+.graph-viewport.panning { cursor: grabbing; }
+.graph-canvas, .graph-world, .graph-connections { position: absolute; }
+.graph-canvas, .graph-connections { inset: 0; }
+.graph-world { transform-origin: 0 0; }
+.graph-connections { overflow: visible; }
+.graph-edge { cursor: pointer; outline: none; }
+.graph-edge path { vector-effect: non-scaling-stroke; }
+.edge-hit-area { stroke: transparent; stroke-width: 16; pointer-events: stroke; }
+.edge-line { stroke-width: 2.3; }
+.edge-next { --edge-color: #27864c; }
+.edge-route { --edge-color: #3077aa; }
+.edge-revision { --edge-color: #c27d21; }
+.edge-line { stroke: var(--edge-color); }
+.edge-revision .edge-line { stroke-dasharray: 7 5; }
+.edge-active .edge-line, .graph-edge:focus-visible .edge-line, .graph-edge:hover .edge-line { stroke-width: 3.2; }
+.graph-edge text { fill: #344c3e; font-size: $text-small; line-height: $leading-body; white-space: pre; }
+.edge-active text { font-weight: 700; }
+.label-leader { stroke: var(--edge-color); stroke-width: 1; stroke-dasharray: 3 2; opacity: .7; pointer-events: none; vector-effect: non-scaling-stroke; }
+.label-anchor { fill: var(--edge-color); pointer-events: none; }
+.label-box { fill: #fff; stroke: var(--edge-color); stroke-width: .8; vector-effect: non-scaling-stroke; }
+.edge-active .label-box, .graph-edge:hover .label-box, .graph-edge:focus-visible .label-box { stroke-width: 2; fill: #f0faf5; }
+.edge-active .label-leader, .graph-edge:hover .label-leader { opacity: 1; stroke-width: 1.5; }
+.routing-status { position: absolute; z-index: 2; top: 8px; left: 8px; padding: 4px 8px; border-radius: 4px; background: #fff; color: #486a56; font-size: $text-small; pointer-events: none; }
+.graph-node { position: absolute; display: flex; flex-direction: column; contain: layout style; gap: 6px; width: 238px; height: 144px; padding: 14px 16px; border: 1px solid #c7d8d0; border-radius: 10px; background: #fff; box-shadow: 0 3px 8px #2546370b; color: $ink; text-align: left; cursor: pointer; touch-action: none; user-select: none; }
+.graph-node:active { cursor: grabbing; }
+.graph-node:hover { border-color: #67ac83; }
+.graph-node.node-start { border-color: #27864c; box-shadow: inset 4px 0 #27864c, 0 3px 8px #2546370b; }
+.graph-node.node-selected { border: 2px solid #2d9958; padding: 13px 15px; background: linear-gradient(135deg, #f5fff8, #fff); box-shadow: 0 0 0 3px #8bd9a529; }
+.graph-node.node-invalid { outline: 3px solid $danger; outline-offset: 3px; }
+.editor-dock { display: flex; flex: 0 1 auto; height: clamp(360px, 52dvh, 660px); min-height: 260px; min-width: 0; border-top: 2px solid #bdd7c9; background: #fff; }
+.editor-dock[hidden] { display: none; }
+.graph-feedback { position: absolute; top: 8px; left: 12px; z-index: 2; max-width: min(600px, calc(100% - 24px)); max-height: 180px; overflow: auto; padding: 10px 14px; border: 1px solid $line; border-radius: 8px; background: #effaf3; color: #285b3c; font-size: $text-small; }
+.graph-feedback.feedback-error { color: $danger; background: #fff4f2; }
+.graph-feedback summary { cursor: pointer; }
+.feedback-details { margin-top: 8px; overflow-wrap: anywhere; }
+.graph-feedback button { display: block; width: 100%; margin-top: 6px; padding: 5px 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font-size: $text-small; }
+.graph-node:focus-visible { outline: 3px solid #498cba; outline-offset: 3px; }
+.graph-node strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 0; font-size: $text-lead; line-height: $leading-heading; }
+.node-meta { display: flex; flex-shrink: 0; align-items: center; gap: 6px; color: #64766a; font-size: $text-caption; line-height: $leading-heading; }
+.node-meta > span { padding: 2px 5px; border-radius: 4px; background: #def2e8; color: #25583d; }
+.node-meta .start-marker { padding: 3px 8px; background: #246c40; color: #fff; font-weight: 700; }
+.node-meta app-icon { margin-left: auto; margin-right: 16px; color: #39714c; }
+.node-profile { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; margin-top: auto; color: #486a56; font-size: $text-caption; line-height: $leading-heading; }
+.node-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-variant { max-width: 48%; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; background: #e7f4ec; color: #315b40; }
+.node-terminal { background: #e7f4ed; border-style: dashed; }
+.graph-port { position: absolute; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px solid #6ea987; border-radius: 50%; background: #fff; color: #39714c; cursor: crosshair; font-size: 14px; }
+.port-active, .graph-port:hover { background: #d9f1e2; }
+.connection-hint, .layout-error { margin: 0; padding: 9px 20px; background: #e4f5eb; color: #39714c; font-size: $text-small; }
+.layout-error { color: #9a642c; background: #fff8eb; }
+.graph-help { flex-shrink: 0; margin: 0; padding: 10px 20px; border-top: 1px solid $line; color: #486752; font-size: $text-small; line-height: $leading-body; }
+.graph-help span { color: $muted; }
+@media (max-width: 580px) { .graph-body { height: 250px; } .editor-dock { height: 52dvh; min-height: 320px; } }

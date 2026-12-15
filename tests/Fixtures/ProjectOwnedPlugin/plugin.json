@@ -1,0 +1,12 @@
+{
+  "id": "owned-proof",
+  "name": "Возможность только выбранного проекта с длинным русским названием",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "runtimeMode": "isolated-v1",
+  "assembly": "ProjectOwnedPlugin.dll",
+  "contributions": [
+    { "slot": "worktree.commit", "entry": "ui/main.js", "element": "tg-project-proof", "order": 100 },
+    { "slot": "page", "entry": "ui/main.js", "element": "tg-project-proof", "order": 100 }
+  ]
+}

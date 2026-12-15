@@ -1,0 +1,13 @@
+{
+  "id": "development-chat",
+  "name": "Чат разработки",
+  "version": "1.3.4",
+  "runtimeMode": "isolated-v1",
+  "exports": ["development-chat-feature"],
+  "apiVersion": 1,
+  "assembly": "DevelopmentChat.Plugin.dll",
+  "dependencies": [],
+  "contributions": [
+    { "slot": "development.dialog", "entry": "ui/main.js", "element": "tg-development-chat", "order": 10 }
+  ]
+}

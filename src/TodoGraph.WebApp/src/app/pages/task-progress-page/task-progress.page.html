@@ -1,0 +1,323 @@
+@if (vm.loading()) {
+  <div class="loading-card"><span class="spinner"></span><span>Загружаем задачу…</span></div>
+} @else if (!vm.task()) {
+  <section class="empty-card"><h2>Задача не найдена</h2><p>Возможно, задача была удалена из проекта.</p><button appButton class="button button-quiet" type="button" (click)="vm.backToProject()">Вернуться к проекту</button></section>
+} @else {
+  <div class="page-heading">
+    <div>
+      <button appButton class="back-link" type="button" (click)="vm.backToProject()"><app-icon name="arrow_back" [size]="16" /> {{ vm.project()?.name || 'Проект' }}</button>
+      <div class="eyebrow">ХОД ВЫПОЛНЕНИЯ</div>
+      <h1>{{ vm.task()!.title || 'Задача без названия' }}</h1>
+    </div>
+    @if (vm.task()!.isArchived) { <span class="status-pill">В архиве</span> }
+    <details class="workspace-tools"><summary><app-icon name="tune" [size]="18" /> Ветка и инструменты
+      @if (vm.git.needsAttention()) { <strong>Git требует внимания</strong> }
+      @if (vm.scripts.failed() || vm.scripts.error()) { <strong>Ошибка скриптов</strong> }
+    </summary><div class="workspace-tools-content"><app-task-git [vm]="vm.git" /><app-stage-scripts [vm]="vm.scripts" /></div></details>
+  </div>
+
+  @if (vm.error()) { <div class="notice notice-error" role="alert">{{ vm.error() }}</div> }
+  @if (vm.run()) { <app-task-situation [view]="vm.situation()" (decision)="vm.openChatDecision()" (artifacts)="vm.setActivePanel('artifacts')" /> }
+  <app-task-panels [active]="vm.activePanel()" [needsResponse]="vm.needsResponse()" [diffNeedsAttention]="vm.diff.comments.needsAttention()" (panelChange)="vm.setActivePanel($event)" />
+
+  <section id="task-task-panel" role="tabpanel" aria-labelledby="task-task-tab" [hidden]="vm.activePanel() !== 'task'">
+    <section class="detail-card task-context-card">
+      <div class="section-heading"><h2>Описание задачи</h2></div>
+      @if (vm.editingDescription()) {
+        <app-agent-context-form class="task-description-editor" textLabel="Описание задачи" [textRequired]="true"
+          [text]="vm.descriptionDraft()" (textChange)="vm.setDescriptionDraft($event)" [files]="vm.descriptionImages()" (filesChange)="vm.descriptionImages.set($event)"
+          [disabled]="vm.savingDescription()" [submitLabel]="vm.savingDescription() ? 'Сохраняем…' : 'Сохранить описание'" (submitContext)="vm.saveDescription()">
+          @if (vm.task()!.images.length) { <app-task-image-list context-fields [images]="vm.task()!.images" /> }
+          <button context-actions appButton class="button button-secondary" type="button" [disabled]="vm.savingDescription()" (click)="vm.cancelDescriptionEdit()">Отмена</button>
+        </app-agent-context-form>
+      } @else {
+        <p class="task-description">{{ vm.task()!.description }}</p>
+        @if (vm.canEditTask()) { <button appButton class="text-button task-description-edit" type="button" (click)="vm.startEditingDescription()">Изменить описание</button> }
+      }
+      <div class="task-links">
+        <a [routerLink]="vm.ruleReviewLink">Ревью по правилам: проверки, блокировки и решения</a>
+        @if (vm.task()!.gitLabMergeRequestUrl) { <a class="chat-link" [href]="vm.task()!.gitLabMergeRequestUrl!" target="_blank" rel="noopener noreferrer">Открыть GitLab merge request <app-icon name="open_in_new" [size]="14" /></a> }
+      </div>
+    </section>
+    @if (vm.run()) {
+      <section class="detail-card task-context-card">
+        <div class="section-heading"><div><h2>Процесс и параметры этапа</h2><p>{{ vm.run()!.processName }}</p></div></div>
+        @if (vm.hasProcessChanges() && !vm.processRefreshActive() && !vm.processRefreshFailed()) {
+          <app-process-update [busy]="vm.processActionBusy()" [versionTransition]="vm.processVersionTransition()" (refresh)="vm.refreshProcess($event)" />
+        }
+        @if (vm.run()!.workingDirectory) { <div class="stage-setting"><span>Рабочая директория</span><code>{{ vm.run()!.workingDirectory }}</code></div> }
+        <app-process-switch [options]="vm.switchProcessOptions()" [selectedProcessId]="vm.selectedSwitchProcessId()" [busy]="vm.processActionBusy() || vm.artifactReviewBusy()" [switching]="vm.switchingProcess()"
+          (selectionChange)="vm.selectSwitchProcess($event)" (switchProcess)="vm.switchProcess()" />
+      </section>
+    }
+  </section>
+
+  <div id="task-analysis-panel" role="tabpanel" aria-labelledby="task-analysis-tab" [hidden]="vm.activePanel() !== 'analysis'"><app-task-analysis [vm]="vm.analyses" /></div>
+  <section id="task-diff-panel" role="tabpanel" aria-labelledby="task-diff-tab" [hidden]="vm.activePanel() !== 'diff'"><app-task-diff [vm]="vm.diff" /></section>
+  <div id="task-application-panel" role="tabpanel" aria-labelledby="task-application-tab" [hidden]="vm.activePanel() !== 'application'"><app-application-instance [vm]="vm.application" /></div>
+
+  <section class="current-artifacts" id="task-artifacts-panel" role="tabpanel" aria-labelledby="task-artifacts-tab" [hidden]="vm.activePanel() !== 'artifacts'">
+    @if (vm.run()?.workArtifacts?.length || vm.artifactImages().length) {
+      <app-artifact-workspace [artifacts]="vm.run()?.workArtifacts ?? []" [images]="vm.artifactImages()" [preferredDocumentId]="vm.run()?.preferredDocumentId ?? null" [drafts]="vm.artifactCommentDrafts()" [busy]="vm.artifactReviewBusy() || vm.processActionBusy()" [canSubmit]="vm.canSubmitArtifactReview()" [canAdopt]="vm.canAdoptDocument()"
+        (draftChange)="vm.setArtifactCommentDraft($event.artifactId, $event.text)" (addComment)="vm.addArtifactComment($event)" (adopt)="vm.adoptDocument($event)" (roleChange)="vm.changeDocumentRole($event)" (imageRoleChange)="vm.changeImageRole($event)" (selectComment)="vm.selectArtifactComment($event.id, $event.selected)" (submitReview)="vm.submitArtifactReview()" />
+    } @else { <section class="empty-card"><h2>Артефакты пока не опубликованы</h2><p>Здесь появятся изображения, документы, результаты и комментарии после публикации агентом.</p></section> }
+  </section>
+  @if (!vm.run()) {
+    <section class="empty-card no-run-card" id="task-progress-panel" role="tabpanel" aria-labelledby="task-progress-tab" [hidden]="vm.activePanel() !== 'progress'">
+      <div class="empty-illustration"><app-icon name="autorenew" [size]="32" /></div>
+      <h2>Процесс не запущен</h2>
+      <p>Вернитесь в проект, чтобы выбрать процесс для этой задачи.</p>
+      <button appButton class="button button-primary" type="button" (click)="vm.backToProject()">Выбрать процесс</button>
+    </section>
+  } @else {
+    <div id="task-progress-panel" class="dialog-layout" role="tabpanel" aria-labelledby="task-progress-tab" [hidden]="vm.activePanel() !== 'progress'">
+    <app-task-supplements [vm]="vm.supplements" [canSubmit]="vm.canSupplementTask()" [attentionKey]="vm.chatAttentionKey()" [hasQuestion]="vm.needsResponse()" [questionRequest]="vm.chatQuestionRequest()">
+    <div chat-context>
+    <details class="run-card" id="task-executor-state" aria-label="Текущее состояние исполнителя">
+      <summary class="run-card-heading">
+        <div class="run-icon"><app-icon name="autorenew" [size]="20" /></div>
+        <div class="run-heading-copy">
+          <span class="current-stage-label">Текущий этап</span>
+          @if (vm.processProgress(); as progress) { <span class="eyebrow">{{ progress.positionLabel }}</span><h2>{{ progress.currentTitle }}</h2> }
+          @else { <h2>{{ vm.run()!.processName }}</h2> }
+        </div>
+        <span role="status" [class]="'status-pill status-' + vm.runStatusClass()">{{ vm.runStatusLabel() }}</span>
+      </summary>
+
+      @if (!vm.processRefreshActive() && !vm.processRefreshFailed()) {
+      <div class="stage-toolbar">
+        @if (vm.currentExecution()?.chatUrl; as chatUrl) { <a class="chat-link" [href]="chatUrl" target="_blank" rel="noopener noreferrer">Чат исполнителя <app-icon name="open_in_new" [size]="14" /></a> }
+        @if (vm.canStop()) {
+          <button appButton class="button button-quiet stop-process" type="button" [disabled]="vm.stopBusy()" (click)="vm.stopProcess()">{{ vm.stopping() ? 'Останавливаем…' : vm.run()!.status === 'Stopping' ? 'Повторить остановку' : 'Остановить процесс' }}</button>
+        }
+      </div>
+      }
+
+      <details class="execution-details"><summary>Работа исполнителя, условия и время этапов</summary>
+        @if (!vm.processRefreshActive() && !vm.processRefreshFailed()) {
+          @if (vm.agentActivity(); as activity) { <app-agent-activity [activity]="activity" /> }
+        }
+        @if (vm.completionCriterion()) {
+          <details class="run-disclosure"><summary>Условие прохождения этапа</summary><div class="stage-setting"><p>{{ vm.completionCriterion() }}</p></div></details>
+        }
+        <app-stage-times class="task-timing" [process]="vm.processTiming()" [history]="vm.historyTiming()" [progress]="null" [current]="vm.currentExecution()" [executions]="vm.run()!.stageExecutions" />
+      </details>
+    </details>
+    </div>
+    <div chat-question class="chat-question" [class.has-question]="vm.needsResponse()" [attr.data-tone]="vm.chatNotice()?.tone" aria-label="Текущий запрос по задаче">
+      @if (vm.chatNotice(); as notice) {
+        <div class="chat-notice-heading"><app-icon [name]="notice.icon" [size]="22" /><strong>{{ notice.label }}</strong><span>{{ vm.task()!.isArchived ? 'Сохранённое состояние' : 'Сейчас' }}</span></div>
+      }
+      @if (vm.task()!.isArchived) {
+        <section class="run-state archived-request" aria-label="Сохранённый запрос исполнителя"><div>
+          @if (vm.run()!.currentUserPrompt) { <app-markdown [source]="vm.run()!.currentUserPrompt!" /> }
+          @else if (vm.run()!.error) { <p>{{ vm.run()!.error }}</p> }
+          @else { <p>Задача в архиве. Переписка и результаты доступны только для чтения.</p> }
+          <app-task-image-list [images]="vm.promptImages()" />
+        </div></section>
+      } @else {
+      @if (vm.blockingSupplement(); as supplement) {
+        <div class="notice" role="status">Прежнее задание приостановлено: {{ supplement.statusLabel }}. Переписка и новые сообщения — в чате координатора.</div>
+      }
+
+      @if (vm.processRefreshActive() || vm.processRefreshFailed()) {
+        @if (vm.processRefreshProgress(); as progress) {
+          <section class="refresh-progress" aria-label="Прогресс обновления процесса" aria-live="polite">
+            <b>{{ progress.phaseLabel }}</b>
+            <p>Субагенты: готово {{ progress.completedSubagents }} из {{ progress.plannedSubagents }} запланированных.</p>
+            <p>Сессии: создано {{ progress.createdSessions }} из {{ progress.plannedSessions }} запланированных (1 основная + {{ progress.plannedSubagents }} дочерних).</p>
+            @if (progress.phaseCountLabel) {
+              <p>{{ progress.phaseCountLabel }}</p>
+              <progress [max]="progress.phaseTotal" [value]="progress.phaseCompleted" [attr.aria-label]="progress.phaseLabel"></progress>
+            }
+            @if (progress.activeLabel && progress.plannedSubagents > 0 && !progress.totalsFinal) { <p>{{ progress.activeLabel }}</p> }
+            <p>{{ progress.totalsLabel }}</p>
+          </section>
+        }
+      }
+
+      @if (vm.processRefreshActive()) {
+        <div class="run-state state-running" role="status" aria-label="Обновление процесса">
+          <span class="spinner" aria-hidden="true"></span>
+          <div><p>{{ vm.processRefresh()?.mode === 'MatchingStage' ? 'Ищем совпадение описания или названия текущего этапа. Если его нет, проверяем предыдущие этапы от ближайшего назад. ИИ не используется.' : vm.processRefresh()?.sessionId ? vm.processRefresh()?.status === 'Queued' ? 'Продолжение поставлено в очередь. Проверим ответ в сохранённом чате оценки.' : 'Ожидаем итог оценки в чате OpenCode, чтобы определить этап продолжения. Уже выполненная работа сохранена.' : 'Подготовим историю и документы задачи для выбора этапа с ИИ.' }}</p>
+            <p>Начато: {{ vm.processRefresh()?.startedAtLabel }}. Обновление продолжится, даже если закрыть эту страницу.</p>
+            @if (vm.processRefresh()?.chatUrl; as chatUrl) { <p><a class="chat-link" [href]="chatUrl" target="_blank" rel="noopener noreferrer">Открыть чат обновления процесса <app-icon name="open_in_new" [size]="14" /></a></p> }
+            @else if (vm.processRefresh()?.mode !== 'MatchingStage') { <p>Ссылка на чат появится после его создания.</p> }
+          </div>
+        </div>
+      } @else if (vm.processRefreshFailed()) {
+        <div class="run-state state-blocked" role="alert" aria-label="Ошибка обновления процесса">
+          <span class="blocked-mark"><app-icon name="warning" [size]="18" /></span>
+          <div><p>{{ vm.processRefresh()?.error }}</p>
+            @if (vm.processRefresh()?.chatUrl; as chatUrl) { <p><a class="chat-link" [href]="chatUrl" target="_blank" rel="noopener noreferrer">Открыть чат обновления процесса <app-icon name="open_in_new" [size]="14" /></a></p> }
+            @if (vm.processRefresh()?.mode !== 'MatchingStage') { <p>Новая оценка пересчитает части в новом чате. Прежняя попытка и история задачи сохранятся.</p> }
+          </div>
+          <div class="response-actions process-refresh-actions">
+            @if (vm.processRefresh()?.canContinue) { <button appButton class="button button-primary" type="button" [disabled]="vm.processActionBusy()" (click)="vm.continueProcessRefresh()">{{ vm.refreshingProcess() ? 'Ставим в очередь…' : 'Продолжить обновление' }}</button> }
+            @if (vm.processRefresh()?.mode === 'MatchingStage') {
+              <button appButton class="button button-primary" type="button" [disabled]="vm.processActionBusy()" (click)="vm.refreshProcess('Ai')">Обновить с ИИ</button>
+            } @else {
+              <button appButton class="button" [class.button-primary]="!vm.processRefresh()?.canContinue" [class.button-quiet]="vm.processRefresh()?.canContinue" type="button" [disabled]="vm.processActionBusy() || !vm.canRestartProcessRefresh()" (click)="vm.restartProcessRefresh()">Начать оценку заново</button>
+            }
+            @if (vm.run()!.status === 'Stopped') { <button appButton class="button button-quiet" type="button" [disabled]="vm.processActionBusy()" (click)="vm.resumeProcess()">Продолжить прежний процесс</button> }
+          </div>
+        </div>
+      } @else if (vm.stopping() || vm.run()!.status === 'Stopping') {
+        <div class="run-state state-running" role="status"><span class="spinner"></span><div><p>{{ vm.run()!.error || 'Прерываем текущую работу OpenCode. Следующие этапы уже отключены.' }}</p></div></div>
+      } @else if (vm.run()!.status === 'Stopped') {
+        <div class="run-state state-completed" role="status"><span class="blocked-mark"><app-icon name="stop" [size]="18" /></span><div><p>История, чаты и уже внесённые изменения сохранены. Можно продолжить с текущего этапа.</p><button appButton class="button button-primary" type="button" [disabled]="vm.processActionBusy()" (click)="vm.resumeProcess()">{{ vm.resuming() ? 'Возобновляем…' : 'Возобновить процесс' }}</button></div></div>
+      } @else if (vm.openCodeWaitLabel()) {
+        <section aria-label="Ожидающие запросы OpenCode">
+          @for (item of vm.pendingOpenCodeRequests(); track item.id) {
+            @if (item.permission; as permission) {
+              <app-opencode-permission-form [permission]="permission" [disabled]="!vm.openCodeInboxAvailable()" [busy]="vm.isOpenCodeRequestBusy(item.id)" (reply)="vm.replyToOpenCodePermission(item, $event)" />
+            }
+            @if (item.question) {
+              <app-opencode-question-form [item]="item" [disabled]="!vm.openCodeInboxAvailable()" [busy]="vm.isOpenCodeRequestBusy(item.id)" (answer)="vm.answerOpenCodeQuestion(item, $event)" (reject)="vm.rejectOpenCodeQuestion(item)" />
+            }
+          }
+        </section>
+      } @else if (vm.run()!.status === 'Running') {
+        @if (vm.currentToolProgress() || vm.reformulatingRequest() || vm.awaitingStageResult()) {
+        <div class="running-detail">
+          @if (vm.currentToolProgress(); as progress) { <p>{{ progress }}</p> }
+          @if (vm.reformulatingRequest()) { <p>Агент сформулирует конкретный вопрос или завершит этап, если все его условия уже выполнены. Переформулировка не считается вашим согласием.</p> }
+          @if (vm.awaitingStageResult()) { <p>Запрашиваем только итоговый JSON по уже выполненной работе. Агент не выполняет этап и проверки повторно. Чат и номер выполнения сохранены; это не принятие результата.</p> }
+        </div>
+        }
+      } @else if (vm.run()!.status === 'WaitingForUser') {
+        @if (vm.manualRoute(); as choice) {
+          <app-manual-route [view]="choice" [busy]="!vm.waitRequestId() || vm.processActionBusy() || vm.artifactReviewBusy()" (valueChange)="vm.setStageInput($event)" (choose)="vm.chooseManualRoute($event)" (documents)="vm.setActivePanel('artifacts')" />
+        } @else if (vm.configuredInteraction(); as interaction) {
+          <app-stage-interaction [interaction]="interaction" [busy]="!vm.waitRequestId() || vm.processActionBusy() || vm.artifactReviewBusy()"
+            [promptImages]="vm.promptImages()" [files]="vm.responseImages()" (filesChange)="vm.responseImages.set($event)" (valueChange)="vm.setStageInput($event)" (action)="vm.submitStageAction($event)" />
+        } @else {
+        <section class="run-state state-waiting">
+          <div class="waiting-mark"><app-icon name="help" [size]="18" /></div>
+          <div class="waiting-copy"><app-markdown [source]="vm.run()!.currentUserPrompt ?? ''" /></div>
+          <div class="stage-response">
+            <app-agent-context-form [compact]="true" textLabel="Ваш ответ" placeholder="Ответьте на запрос агента…" [textRequired]="true"
+              [text]="vm.response()" (textChange)="vm.setResponse($event)" [promptImages]="vm.promptImages()" [files]="vm.responseImages()" (filesChange)="vm.responseImages.set($event)"
+              [disabled]="!vm.waitRequestId() || vm.responseBusy()" [submitLabel]="vm.replying() ? 'Отправляем…' : 'Продолжить этап'" (submitContext)="vm.submitResponse()">
+              <button context-actions appButton class="button button-secondary" type="button" [disabled]="!vm.waitRequestId() || vm.responseBusy()" (click)="vm.requestUserPromptReformulation()">{{ vm.reformulating() ? 'Запрашиваем…' : 'Запрос непонятен' }}</button>
+            </app-agent-context-form>
+            <details class="answer-help"><summary>Об ответе</summary><small>Ответ добавится в журнал задачи. «Запрос непонятен» просит уточнить вопрос и не считается ответом или согласием. Изображения: PNG, JPEG, WebP, до 10 МБ каждый и 25 МБ всего; можно вставить из буфера.</small></details>
+          </div>
+        </section>
+        }
+      } @else if (vm.run()!.status === 'WaitingForGitLabReview') {
+        <div class="run-state state-waiting"><span class="waiting-mark"><app-icon name="autorenew" [size]="18" /></span><div><strong>Сохранённое ожидание GitLab из прежнего сценария</strong><p>Чтобы продолжить через инструкции и скиллы проекта, обновите процесс задачи.</p><button appButton class="text-button" type="button" (click)="vm.setActivePanel('task')">Открыть параметры процесса</button></div></div>
+      } @else if (vm.run()!.status === 'Completed') {
+        <div class="run-state state-completed"><span class="completed-mark"><app-icon name="check_circle" [size]="20" /></span><div><p>Выполнены все этапы этого процесса.</p></div></div>
+      } @else {
+          <div class="run-state state-blocked"><span class="blocked-mark"><app-icon name="warning" [size]="18" /></span>
+            <div><strong>{{ vm.canChangeStageModel() ? 'Выберите другую модель для этого этапа' : vm.canRequestStageResult() ? 'Этап можно продолжить в исходном чате' : 'Процесс приостановлен' }}</strong><p>{{ vm.run()!.error || 'OpenCode не удалось завершить этот этап.' }}</p><small>{{ vm.canRequestStageResult() ? 'Сначала проверим исходный чат и попробуем принять готовый итог. Если итог нужно получить или исправить, запросим только JSON по уже выполненной работе. Этап и проверки повторно не выполняются.' : 'Этап приостановлен по указанной причине.' }}</small></div>
+            @if (vm.canChangeStageModel()) {
+              <app-stage-model-switch [view]="vm.stageModelSwitch()" (modelChange)="vm.setReplacementModel($event)" (variantChange)="vm.setReplacementVariant($event)" (reload)="vm.loadStageModels()" (apply)="vm.changeStageModel()" />
+            }
+            <div class="response-actions">
+              @if (vm.canRequestStageResult()) {
+                <button appButton class="button button-primary" type="button" [disabled]="vm.processActionBusy()" (click)="vm.requestStageResult()">{{ vm.requestingResult() ? 'Продолжаем…' : 'Продолжить' }}</button>
+              }
+              <details><summary>Полный перезапуск этапа</summary><p>Заново выполнит инструкции этапа в новом чате. Это отдельное действие, не продолжение текущей работы.</p><button appButton class="button button-quiet" type="button" [disabled]="vm.processActionBusy()" (click)="vm.retryBlockedStage()">{{ vm.retrying() ? 'Перезапускаем…' : 'Повторить этап заново' }} <app-icon name="refresh" [size]="16" /></button></details>
+            </div>
+          </div>
+      }
+
+      }
+    </div>
+    </app-task-supplements>
+    </div>
+  }
+
+  <div id="task-timeline-panel" role="tabpanel" aria-labelledby="task-timeline-tab" [hidden]="vm.activePanel() !== 'timeline'">
+    @if (vm.processRefreshSucceeded()) {
+      <div class="notice" role="status"><strong>Процесс обновлён</strong><p>Этап продолжения выбран. Выполненная работа и история задачи сохранены.</p></div>
+    }
+    <app-stage-timeline [stages]="vm.timeline()" [progress]="vm.processProgress()" [loading]="vm.timelineLoading()" [error]="vm.timelineError()" [hasMore]="vm.timelineHasMore()" [totals]="vm.timelineTotals()"
+      (loadMore)="vm.loadMoreTimeline()" (retry)="vm.retryTimeline()" />
+    @if (vm.run()) {
+    <div class="history-details">
+    @if (vm.task()!.gitLabMergeRequestUrl) {
+      @if (vm.review(); as review) {
+        <section class="detail-card gitlab-review-card">
+          <div class="section-heading">
+            <div><h2>GitLab review</h2><p>Обновлено {{ review.lastSynchronizedAt }}</p></div>
+            <span class="status-pill" [class.status-completed]="review.isComplete">{{ review.isComplete ? 'Review завершён' : 'MR ' + vm.mergeRequestStateLabel(review.mergeRequestState) }}</span>
+          </div>
+          <div class="approval-summary">
+            <strong [class.approvals-satisfied]="review.requiredApprovalsSatisfied">{{ review.approvedBy.length }} / {{ review.approvalsRequired }} approvals</strong>
+            <span>{{ review.requiredApprovalsSatisfied ? 'Необходимые approvals получены' : 'Ожидаются approvals' }}</span>
+          </div>
+          @if (review.approvedBy.length > 0) {
+            <ul class="approved-users">@for (approver of review.approvedBy; track approver.userId) { <li>{{ approver.name }} <small>{{ approver.username }}</small></li> }</ul>
+          }
+          <div class="review-discussions">
+            @if (review.discussions.length === 0) {
+              <div class="log-empty">Обсуждений пока нет.</div>
+            } @else {
+              @for (discussion of review.discussions; track discussion.discussionId) {
+                <article class="review-discussion">
+                  <div class="review-discussion-heading">
+                    <strong>Ветка {{ discussion.discussionId }}</strong>
+                    <span class="status-pill">{{ vm.discussionStatusLabel(discussion.status) }}</span>
+                  </div>
+                  <small>{{ discussion.isResolvedInGitLab ? 'Разрешена в GitLab' : 'Открыта в GitLab' }}</small>
+                  <ol class="review-thread-log">
+                    @for (entry of discussion.log; track entry.sequence) {
+                      <li>
+                        <div><strong>{{ vm.reviewEntryLabel(entry.kind) }}</strong><small>{{ entry.authorUserId ? 'GitLab user ' + entry.authorUserId : 'TodoGraph' }} · {{ entry.occurredAt }}</small></div>
+                        <p>{{ entry.text }}</p>
+                        @if (entry.kind === 'ReviewerComment' && entry.gitLabNoteId) {
+                          <span class="review-comment-status" [class.review-comment-current]="vm.isCurrentReviewComment(entry.gitLabNoteId)">{{ vm.reviewCommentStatus(entry.gitLabNoteId) }}</span>
+                          @if (vm.reviewCommentDecision(entry.gitLabNoteId); as decision) { <div class="review-comment-decision"><strong>Решение по этому комментарию</strong><p>{{ decision }}</p></div> }
+                        }
+                      </li>
+                    }
+                  </ol>
+                </article>
+              }
+            }
+          </div>
+        </section>
+      }
+    }
+
+    <div class="details-grid">
+      <section class="detail-card task-log-card">
+        <div class="section-heading"><div><h2>Журнал задачи</h2><p>Выводы, причины повторов и ваши ответы по порядку.</p></div><span class="count-pill">{{ vm.log().length }} записей</span></div>
+        @if (vm.log().length === 0) {
+          <div class="log-empty">Здесь появится вывод первого этапа.</div>
+        } @else {
+          <ol class="log-list">
+            @for (entry of vm.log(); track entry.sequence) {
+              <li class="log-entry" [class]="'log-entry log-' + entry.kind.toLowerCase()">
+                <span class="log-sequence">{{ entry.sequence }}</span>
+                <div class="log-copy"><div class="log-entry-heading"><strong>{{ entry.kindLabel }} <span>· {{ entry.stageLabel }} · запуск {{ entry.executionNumber }}</span></strong></div><p>{{ entry.text }}</p></div>
+              </li>
+            }
+          </ol>
+        }
+      </section>
+
+      <aside class="detail-card execution-card">
+        <div class="section-heading"><div><h2>Чаты этапов</h2><p>Отдельный чат OpenCode для каждого запуска. После завершения задачи чаты очищаются автоматически.</p></div><span class="count-pill">{{ vm.run()!.stageExecutions.length }}</span></div>
+        @if (vm.run()!.stageExecutions.length === 0) {
+          <div class="log-empty">Ссылка на чат появится после запуска первого этапа.</div>
+        } @else {
+          <div class="execution-list">
+            @for (execution of vm.run()!.stageExecutions; track execution.executionId) {
+              <div class="execution-row">
+                <span class="execution-number">{{ execution.stagePosition }}</span>
+                 <div class="execution-copy"><strong>{{ execution.stageTitle || ('Этап ' + (execution.stagePosition || 'текущий')) }} · запуск {{ execution.executionNumber }}</strong><small>{{ execution.chatUrl ? 'Чат доступен' : vm.run()!.status === 'Completed' ? 'Чат недоступен после завершения' : !execution.timing ? 'Ожидает запуска' : 'Создаём чат…' }}</small></div>
+                 @if (execution.chatUrl) { <a class="open-chat-icon" [href]="execution.chatUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Открыть чат запуска этапа ' + execution.executionNumber"><app-icon name="open_in_new" [size]="14" /></a> }
+              </div>
+            }
+          </div>
+        }
+      </aside>
+    </div>
+    </div>
+    }
+  </div>
+}

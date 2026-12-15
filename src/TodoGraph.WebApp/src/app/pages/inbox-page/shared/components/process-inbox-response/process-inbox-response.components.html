@@ -1,0 +1,34 @@
+@if (vm.error()) {
+  <div class="notice notice-error" role="alert">{{ vm.error() }}</div>
+  <button appButton class="button button-secondary" type="button" (click)="vm.reload()" [disabled]="vm.busy() || vm.loading()">Обновить запрос</button>
+}
+@if (vm.loading()) {
+  <p role="status">Загружаем действия этапа…</p>
+} @else if (vm.submitted()) {
+  <p role="status">Действие передано. Состояние процесса обновится автоматически.</p>
+} @else if (vm.blocked()) {
+  <p class="process-request-prompt">{{ vm.processError() }}</p>
+  @if (vm.canContinue()) {
+    <p>Проверим готовый итог. Если его нужно получить или исправить, запросим только JSON в исходном чате по уже выполненной работе. Этап и проверки повторно не выполняются.</p>
+    <div class="response-actions">
+      <button appButton class="button button-primary" type="button" (click)="vm.continueStage()" [disabled]="vm.busy()">{{ vm.continuing() ? 'Продолжаем…' : 'Продолжить' }}</button>
+    </div>
+  }
+} @else if (vm.manualRoute()) {
+  <p>Работа этапа завершена и сохранена. По ссылке «Открыть задачу» изучите результат и выберите следующую связь. Агент не будет вызван повторно для выбора.</p>
+} @else if (vm.interaction(); as interaction) {
+  @if (vm.documents().length) {
+    <p class="document-note">Действие относится к этим версиям документов. Их можно прочитать по ссылке «Открыть задачу».</p>
+    <ul class="document-list">@for (document of vm.documents(); track document.id) { <li>{{ document.name }} <small>{{ document.id }}</small></li> }</ul>
+  }
+  <app-stage-interaction [interaction]="interaction" [busy]="vm.busy()" [promptImages]="vm.promptImages()" [files]="vm.images()" (filesChange)="vm.images.set($event)"
+    (valueChange)="vm.setInput($event)" (action)="vm.act($event)" />
+} @else if (vm.plain()) {
+  <app-markdown [source]="vm.prompt()" />
+  <app-agent-context-form textLabel="Ваш ответ" placeholder="Ответьте на запрос агента…" [textRequired]="true"
+    [text]="vm.response()" (textChange)="vm.setResponse($event)" [promptImages]="vm.promptImages()" [files]="vm.images()" (filesChange)="vm.images.set($event)"
+    [disabled]="vm.busy()" [submitLabel]="vm.submitting() ? 'Отправляем…' : 'Продолжить этап'" (submitContext)="vm.reply()">
+    <button context-actions appButton class="button button-secondary" type="button" (click)="vm.reformulate()" [disabled]="vm.busy()">{{ vm.reformulating() ? 'Запрашиваем…' : 'Запрос непонятен' }}</button>
+  </app-agent-context-form>
+  <small>Ответ добавится в журнал задачи. «Запрос непонятен» просит уточнить вопрос и не считается ответом или согласием.</small>
+}

@@ -1,0 +1,11 @@
+@use '../../../tokens' as *;
+
+:host { display: block; min-width: 0; }
+form { display: grid; gap: 8px; min-width: 0; }
+label { display: grid; gap: 6px; font-size: $text-small; font-weight: 600; }
+section > strong { font-size: $text-small; }
+textarea { box-sizing: border-box; width: 100%; min-height: 96px; padding: 10px 12px; border: 1px solid $line; border-radius: 8px; background: #fff; color: $ink; font: inherit; font-size: $text-body; font-weight: 400; line-height: $leading-body; resize: vertical; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.actions button { max-width: 100%; white-space: normal; }
+.compact textarea { min-height: 64px; max-height: 160px; resize: vertical; }
+.compact .attach { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; }

@@ -1,0 +1,38 @@
+{
+  "shared": [
+    "src/Modules/Contracts/ModuleContracts.csproj",
+    "src/Plugins/Shared/PluginSupport.csproj",
+    "src/Plugins/Shared/ApplicationLaunchRuntime/ApplicationLaunch.Runtime.csproj",
+    "src/Common.Domain/Common.Domain.csproj",
+    "src/Common.Processes/Common.Processes.csproj"
+  ],
+  "hosts": ["src/AppHost/AppHost.csproj", "src/Plugins/Host/TodoGraph.Plugins.Host.csproj"],
+  "modules": {
+    "TodoGraph": [
+      "src/TodoGraph.Domain/TodoGraph.Domain.csproj",
+      "src/TodoGraph.Application/TodoGraph.Application.csproj",
+      "src/TodoGraph.Infrastructure/TodoGraph.Infrastructure.csproj",
+      "src/TodoGraph.Api/TodoGraph.Api.csproj"
+    ],
+    "SessionManagement": ["src/Modules/SessionManagement/SessionManagement.csproj"],
+    "GitWorkspaces": ["src/Modules/GitWorkspaces/GitWorkspaces.csproj"],
+    "GitWorktreesPlugin": ["src/Plugins/GitWorktrees/GitWorktrees.Plugin.csproj"],
+    "GitChangesPlugin": ["src/Plugins/GitChanges/GitChanges.Plugin.csproj"],
+    "GitCommitPlugin": ["src/Plugins/GitCommit/GitCommit.Plugin.csproj"],
+    "DevelopmentChatPlugin": ["src/Plugins/DevelopmentChat/DevelopmentChat.Plugin.csproj"],
+    "ApplicationLaunchPlugin": ["src/Plugins/Optional/ApplicationLaunch/ApplicationLaunch.Plugin.csproj"],
+    "SessionManagerPlugin": ["src/Plugins/Optional/SessionManager/SessionManager.Plugin.csproj"],
+    "SafeRebasePlugin": ["src/Plugins/Optional/safe-rebase/SafeRebase.Plugin.csproj"],
+    "GitLabCommentsPlugin": ["src/Plugins/GitLabComments/GitLabComments.Plugin.csproj"],
+    "Inbox": ["src/Modules/Inbox/Inbox.csproj"],
+    "BoyScout": [
+      "src/Common/BoyScout.Common.csproj",
+      "src/BoyScout.Core/BoyScout.Core.csproj",
+      "src/BoyScout.Domain/BoyScout.Domain.csproj",
+      "src/BoyScout.Application/BoyScout.Application.csproj",
+      "src/BoyScout.Infrastructure/BoyScout.Infrastructure.csproj",
+      "src/BoyScout.Api/BoyScout.Api.csproj",
+      "src/BoyScout.Mcp/BoyScout.Mcp.csproj"
+    ]
+  }
+}

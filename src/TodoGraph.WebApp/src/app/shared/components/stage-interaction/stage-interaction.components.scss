@@ -1,0 +1,18 @@
+@use '../../../tokens' as *;
+
+:host { display: block; margin: 20px; }
+section { padding: 20px; background: #fff7eb; border: 1px solid #eed4ae; border-radius: 10px; }
+h3 { margin: 0 0 12px; }
+p { white-space: pre-wrap; overflow-wrap: anywhere; }
+details, label { margin: 14px 0; }
+label { display: grid; gap: 7px; font-size: $text-small; }
+input, textarea { box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #d8c6ab; border-radius: 7px; font: inherit; font-size: $text-body; }
+.check { display: flex; align-items: center; gap: 8px; }
+.check input { width: auto; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 10px; }
+button { padding: 10px 14px; border: 1px solid #b8c8b8; border-radius: 7px; background: white; color: #284432; cursor: pointer; }
+button.approval { background: #246b45; color: white; }
+button:disabled { opacity: .65; cursor: default; }
+small { color: #74664f; }
+.review-results { background: #fff; padding: 14px; margin-bottom: 14px; border-color: #dbe6de; }
+.review-results article { padding: 12px 0; border-bottom: 1px solid #e3e9e3; }

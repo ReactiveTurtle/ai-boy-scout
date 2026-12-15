@@ -1,0 +1,12 @@
+{
+  "id": "session-manager",
+  "name": "Сессии",
+  "version": "0.2.2",
+  "runtimeMode": "isolated-v1",
+  "apiVersion": 1,
+  "assembly": "SessionManager.Plugin.dll",
+  "dependencies": [],
+  "contributions": [
+    { "slot": "page", "entry": "ui/main.js", "element": "tg-session-manager", "order": 20 }
+  ]
+}

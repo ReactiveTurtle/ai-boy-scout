@@ -1,0 +1,30 @@
+<section aria-label="Продолжение этапа">
+  <h3>Нужно ваше решение</h3>
+  @if (interaction.reviewResults.length) {
+    <section class="review-results" aria-label="Как обработаны замечания по коду">
+      <h3>Как обработаны замечания по коду</h3>
+      @for (result of interaction.reviewResults; track result.id) {
+        <article><strong>{{ result.outcome }}</strong><details><summary>Исходное замечание</summary><p>{{ result.remark }}</p></details><app-markdown [source]="result.explanation" /><small>Проверка и доказательства</small><app-markdown [source]="result.evidence" /></article>
+      }
+      <p><strong>Принимаете результат обработки замечаний?</strong></p>
+    </section>
+  }
+  <app-markdown class="prompt" [source]="interaction.prompt" />
+  <details><summary>Условие прохождения этапа</summary><p>{{ interaction.criterion }}</p></details>
+  <app-agent-context-form [promptImages]="promptImages()" [files]="files()" (filesChange)="filesChange.emit($event)" [disabled]="busy">
+  <ng-container context-fields>
+  @for (field of interaction.fields; track field.id) {
+    @if (field.kind === 'Checkbox') {
+      <label class="check"><input type="checkbox" [ngModel]="field.value === 'true'" (ngModelChange)="valueChange.emit({ id: field.id, value: $event ? 'true' : 'false' })" [disabled]="busy" [required]="field.required" />{{ field.label }}{{ field.required ? ' *' : '' }}</label>
+    } @else {
+      <label>{{ field.label }}{{ field.required ? ' *' : '' }}
+        @if (field.kind === 'Multiline') { <textarea rows="4" [ngModel]="field.value" (ngModelChange)="valueChange.emit({ id: field.id, value: $event })" [disabled]="busy" [required]="field.required" maxlength="8000"></textarea> }
+        @else { <input [ngModel]="field.value" (ngModelChange)="valueChange.emit({ id: field.id, value: $event })" [disabled]="busy" [required]="field.required" maxlength="8000" /> }
+      </label>
+    }
+  }
+  </ng-container>
+  <div context-actions class="actions">@for (button of interaction.actions; track button.id) { <button appButton type="button" [disabled]="busy" [class.approval]="button.isApproval" (click)="action.emit(button.id)">{{ busy ? 'Передаём решение…' : button.label }}</button> }</div>
+  </app-agent-context-form>
+  <small>Действие и значения полей будут переданы агенту. Он проверит условие и выберет допустимый переход.</small>
+</section>

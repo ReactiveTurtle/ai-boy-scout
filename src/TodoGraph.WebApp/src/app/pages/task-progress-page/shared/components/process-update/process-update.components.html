@@ -1,0 +1,17 @@
+<section class="update-banner" aria-labelledby="process-update-heading">
+  <span class="update-icon"><app-icon name="layers" [size]="28" /></span>
+  <div class="update-copy">
+    <div class="update-heading"><h3 id="process-update-heading">Доступно обновление процесса</h3>@if (versionTransition) { <span class="version-transition" title="Версия шаблона при запуске задачи → актуальная версия шаблона">{{ versionTransition }}</span> }</div>
+    <p>Сопоставим текущий этап с новым шаблоном и запустим подходящий этап заново. История, документы и артефакты сохранятся.</p>
+  </div>
+  <div class="update-actions">
+    <button appButton class="update-primary" type="button" [disabled]="busy" (click)="refresh.emit('MatchingStage')">Обновить процесс</button>
+    <button appButton class="update-options" type="button" aria-label="Варианты обновления процесса" popovertarget="process-update-options" [disabled]="busy"><app-icon name="more_horiz" [size]="22" /></button>
+  </div>
+</section>
+<div class="update-menu" id="process-update-options" popover="auto" aria-label="Варианты обновления процесса">
+  <h4>Как работает обновление</h4>
+  <p>Сначала ищем совпадение описания или названия текущего этапа, затем предыдущих — от ближайшего назад. Найденный этап запустится заново. Без совпадений прежний процесс не изменится.</p>
+  <button appButton class="update-ai" type="button" popovertarget="process-update-options" popovertargetaction="hide" [disabled]="busy" (click)="refresh.emit('Ai')"><app-icon name="auto_awesome" [size]="20" />Обновить с ИИ</button>
+  <p class="ai-note">ИИ выберет этап продолжения по истории задачи и новому шаблону.</p>
+</div>

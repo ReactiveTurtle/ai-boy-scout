@@ -4,12 +4,24 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Library</OutputType>
+    <AssemblyName>TodoGraph.Module</AssemblyName>
+    <RootNamespace>TodoGraph.Api</RootNamespace>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\TodoGraph.Application\TodoGraph.Application.csproj" />
     <ProjectReference Include="..\TodoGraph.Infrastructure\TodoGraph.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Contracts\ModuleContracts.csproj" />
+    <ProjectReference Include="..\Common.Processes\Common.Processes.csproj" />
+    <ProjectReference Include="..\Plugins\Shared\PluginSupport.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="WorkshopBuildIntegrationSpike" />
+    <InternalsVisibleTo Include="PluginWorkshopSmoke" />
+    <InternalsVisibleTo Include="WorkshopBuildIntegrationRunner" />
+    <PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

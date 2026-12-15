@@ -1,0 +1,30 @@
+@use '../../../../../tokens' as *;
+:host { display: block; margin-bottom: 24px; }
+* { box-sizing: border-box; }
+.integration { padding: 14px 16px; border-left: 3px solid $line; background: $canvas; border-radius: 8px; overflow-wrap: anywhere; }
+p { margin: 8px 0; line-height: $leading-body; }
+.integration-heading { display: flex; align-items: start; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid $line; }
+.integration-heading > div { flex: 1 1 14rem; min-width: 0; }
+.integration-heading > app-icon { color: $accent-strong; }
+h3 { margin: 0 0 4px; font-size: $text-lead; line-height: $leading-heading; }
+.status-line { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid currentColor; border-radius: 8px; font-size: $text-small; }
+[data-tone="attention"] { color: $warning; background: $warning-soft; }
+[data-tone="success"] { color: $accent-strong; background: $accent-soft; }
+[data-tone="failure"] { color: $danger; background: $danger-soft; }
+.integration-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
+.updated-at { color: $muted; font-size: $text-caption; }
+.hint { color: $muted; font-size: $text-small; }
+.integration-intent { white-space: pre-wrap; }
+ul { white-space: normal; margin: 8px 0; padding-left: 20px; }
+li + li { margin-top: 6px; }
+code { font-size: $text-small; background: $surface; border: 1px solid $line; border-radius: 4px; padding: 1px 4px; box-decoration-break: clone; }
+.access-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid $line; border-radius: 8px; background: $surface; color: $ink; padding: 9px 12px; cursor: pointer; line-height: $leading-body; font-size: $text-small; }
+button:disabled { opacity: .55; cursor: default; }
+button.primary { background: $accent-strong; border-color: $accent-strong; color: white; }
+button:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+.error { background: $danger-soft; color: $danger; padding: 12px; border-radius: 8px; margin: 0; }
+.preloader { display: inline-flex; align-items: center; gap: 8px; font-size: $text-small; color: $muted; }
+.preloader::before { content: ''; width: 16px; height: 16px; flex: none; border: 2px solid $line; border-top-color: $accent-strong; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media(prefers-reduced-motion: reduce) { .preloader::before { animation: none; border-right-color: $accent-strong; } }

@@ -1,0 +1,32 @@
+@let card = vm();
+<section class="integration" aria-label="Включение source-проекта в сборку" [attr.aria-busy]="card.busy || card.initialLoading">
+  <header class="integration-heading">
+    <app-icon name="account_tree" [size]="22" />
+    <div><h3>Включение проекта в сборку</h3><strong>{{ card.plan.plugin }}</strong></div>
+    <span class="status-line" role="status" [attr.aria-label]="card.label" [attr.data-tone]="card.tone"><app-icon [name]="card.icon" [size]="18" /><span>{{ card.label }}</span></span>
+  </header>
+  <p>{{ card.plan.message }}</p>
+  <div class="updated-at integration-meta">
+    @if (card.plan.inboxRequestId) { <span>Исходное обращение AInbox №{{ card.plan.inboxRequestId }}</span> }
+    @if (card.plan.repairRequestId) { <span>Восстановление №{{ card.plan.repairRequestId }}</span> }
+    @if (card.updatedAt) { <span>Статус плана получен <time [attr.datetime]="card.updatedIso">{{ card.updatedTime }}</time></span> }
+  </div>
+  @if (card.initialLoading) { <span class="preloader" role="status" aria-label="Чтение адресного запроса интеграции">Получаем состояние обращения…</span> }
+  @if (card.busy) { <span class="preloader" role="status" aria-label="Действие по исходному плану">Передаём решение или выполняем адресное действие…</span> }
+  @if (card.error) { <p class="error" role="alert">{{ card.error }}</p> }
+  @if (card.notice) { <p role="status">{{ card.notice }}</p> }
+  @if (card.requestNotice) { <p class="hint">{{ card.requestNotice }}</p> }
+  @if (card.reply) { <p class="hint">Ответ AInbox: <span>{{ card.reply }}</span></p> }
+  <div class="access-actions">
+    <button type="button" (click)="action.emit('refresh')" [disabled]="card.refreshDisabled"><app-icon name="refresh" [size]="18" />Сверить состояние обращения</button>
+    @for (command of card.actions; track command.id) {
+      <button type="button" [class.primary]="command.primary" (click)="action.emit(command.id)" [disabled]="command.disabled">{{ command.label }}</button>
+    }
+  </div>
+  <div class="integration-intent">
+    @if (card.intent.before) { <p>{{ card.intent.before }}</p> }
+    @if (card.intent.files.length) { <ul aria-label="Файлы согласованного плана">@for (file of card.intent.files; track $index) { <li><code>{{ file }}</code></li> }</ul> }
+    @if (card.intent.after) { <p>{{ card.intent.after }}</p> }
+  </div>
+  <p class="hint">Без установки и включения плагина, rebase или запуска приложения. Старый агент при восстановлении не возобновляется.</p>
+</section>

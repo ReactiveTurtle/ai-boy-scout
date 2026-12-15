@@ -1,0 +1,6 @@
+{
+  "name": "owned-workshop-development-spike",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test development.test.mjs" }
+}

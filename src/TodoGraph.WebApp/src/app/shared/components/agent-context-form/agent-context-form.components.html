@@ -1,0 +1,23 @@
+<form aria-label="Контекст для агента" [class.compact]="compact()" (ngSubmit)="submit()" (paste)="attachments.paste($event)"
+  (dragover)="attachments.dragOver($event)" (drop)="attachments.drop($event)">
+  @if (promptImages().length) {
+    <section aria-label="Изображения от агента">
+      <strong>Изображения от агента</strong>
+      <app-task-image-list [images]="promptImages()" size="full" />
+    </section>
+  }
+  <ng-content select="[context-fields]" />
+  @if (textLabel(); as label) {
+    <label><span>{{ label }}</span><textarea #textField name="contextText" [rows]="compact() ? 2 : 3" [placeholder]="placeholder()" [attr.maxlength]="maxLength() ?? null"
+      [ngModel]="text()" (ngModelChange)="textChange.emit($event)" [required]="textRequired()" [disabled]="disabled()"></textarea></label>
+  }
+  <app-reply-image-attachments #attachments [compact]="compact()" [hidden]="!attachmentsAvailable()" [files]="files()" (filesChange)="filesChange.emit($event)"
+    [disabled]="disabled() || !attachmentsAvailable()" />
+  <div class="actions">
+    @if (compact() && attachmentsAvailable()) { <button appButton class="button button-secondary attach" type="button" [disabled]="disabled()" (click)="attachments.openPicker()"><app-icon name="attach_file" [size]="18" />Прикрепить изображения</button> }
+    <ng-content select="[context-actions]" />
+    @if (submitLabel(); as label) {
+      <button appButton class="button button-primary" type="submit" [disabled]="disabled() || (textRequired() && !text().trim())">{{ label }}</button>
+    }
+  </div>
+</form>

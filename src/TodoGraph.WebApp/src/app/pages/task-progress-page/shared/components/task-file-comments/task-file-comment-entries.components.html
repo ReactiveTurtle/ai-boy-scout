@@ -1,0 +1,21 @@
+@for (item of items(); track item.id) {
+  <section class="comment-entry" [attr.data-comment-id]="item.id" [attr.aria-label]="'Комментарий к файлу ' + item.path">
+    <header><code class="comment-path">{{ item.path }}</code><time>{{ item.createdAt }}</time></header>
+    <div class="comment-state"><span>{{ item.versionLabel }}</span>@if (item.otherRun) { <span>Другой запуск</span> }<span class="passive-note">Сохранённая заметка</span></div>
+    @if (item.lineLabel) { <p class="comment-line">{{ item.lineLabel }} · исходная версия</p><pre class="original-line"><code>{{ item.lineText }}</code></pre> }
+    <p class="comment-text">{{ item.text }}</p>
+    <button appButton class="detail-toggle" type="button" [attr.aria-expanded]="item.expanded" (click)="vm().toggleDetail(item.id)">{{ item.expanded ? 'Скрыть исходный контекст' : 'Исходная версия и Diff' }}</button>
+    @if (item.expanded) {
+      <div class="original-context">
+        <p>Наблюдение: {{ item.observedAt }} · база <code>{{ item.baseRef }}</code></p>
+        @if (item.oldPath) { <p>Раньше: <code>{{ item.oldPath }}</code></p> }
+        <p>Версия файла: <code>{{ item.version }}</code></p><p>Базовый SHA: <code>{{ item.baseCommit }}</code></p><p>Исходный запуск: <code>{{ item.runLabel }}</code></p>
+        @if (item.metadataOnly) { <p class="warning">Это наблюдение метаданных, не доказательство неизменности содержимого.</p> }
+        @if (item.detail?.loading) { <p role="status">Загружаем исходный Diff…</p> }
+        @if (item.detail?.error; as error) { <p class="error" role="alert">{{ error }}</p><button appButton class="button button-quiet" type="button" (click)="vm().loadDetail(item.id)">Повторить загрузку Diff</button> }
+        @if (item.detail?.loaded) { @if (item.detail?.patch; as patch) { <pre class="original-patch"><code>{{ patch }}</code></pre> } @else { <p class="muted">{{ item.limitation ?? 'Сохранённый текстовый Diff отсутствует.' }}</p> } }
+        <p class="muted">Исторический контекст не переносит комментарий на новую редакцию и не означает принятие результата.</p>
+      </div>
+    }
+  </section>
+}

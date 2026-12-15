@@ -2,8 +2,8 @@ using Common.Domain;
 
 namespace TodoGraph.Domain.Processes;
 
-/// <summary>A global process definition with an explicitly ordered set of blocks.</summary>
-public sealed class Process : AggregateRoot
+/// <summary>A global, editable process definition with explicitly ordered blocks.</summary>
+public sealed partial class Process : AggregateRoot
 {
     private readonly List<ProcessBlock> blocks = [];
 
@@ -20,11 +20,35 @@ public sealed class Process : AggregateRoot
     }
 
     public string Name { get; private set; } = string.Empty;
+    public Guid? StartStageId { get; private set; }
+    public bool IsBuiltInDefault { get; private set; }
+    public bool IsDeleted { get; private set; }
+    public string? OpenCodeModel { get; private set; }
+    public string? OpenCodeVariant { get; private set; }
+    public string? OpenCodePrompt { get; private set; }
     public IReadOnlyList<ProcessBlock> Blocks => blocks.AsReadOnly();
 
     public static Process Create(string name, string initialStageInstructions) => new(name, initialStageInstructions);
 
+    public void MarkAsDefault() => IsBuiltInDefault = true;
+
+    public void ClearLegacyStageRoles()
+    {
+        foreach (var stage in blocks.SelectMany(block => block.Stages)) stage.SetRole(ProcessStageRole.Standard);
+    }
+
     public void Rename(string name) => Name = Required(name, nameof(name));
+    public void SetInitialPrompt(string prompt) => OpenCodePrompt = Required(prompt, nameof(prompt));
+
+    public void SetOpenCodeProfile(string model, string prompt, string? variant)
+    {
+        var normalizedModel = RequiredModel(model, nameof(model));
+        var normalizedPrompt = Required(prompt, nameof(prompt));
+        var normalizedVariant = OptionalVariant(variant, nameof(variant));
+        OpenCodeModel = normalizedModel;
+        OpenCodeVariant = normalizedVariant;
+        OpenCodePrompt = normalizedPrompt;
+    }
 
     public ProcessBlock AddBlock(string initialStageInstructions)
     {
@@ -37,6 +61,8 @@ public sealed class Process : AggregateRoot
     public void RemoveBlock(Guid blockId)
     {
         var block = GetBlock(blockId);
+        if (StartStageId is { } start && block.Stages.Any(stage => stage.Id == start))
+            throw new InvalidOperationException("Сначала выберите другой стартовый этап, затем удалите блок.");
         if (blocks.Count == 1)
             throw new InvalidOperationException("A Process must contain at least one block.");
 
@@ -67,15 +93,20 @@ public sealed class Process : AggregateRoot
 
     public ProcessSnapshot CaptureSnapshot()
     {
+        if (OpenCodeModel is null || OpenCodePrompt is null)
+            throw new InvalidOperationException("A Process must have an OpenCode model and prompt before it can start.");
+
+        var model = OpenCodeModel;
+        var prompt = OpenCodePrompt;
         var stageSnapshotsByHash = new Dictionary<string, ProcessStageSnapshot>(StringComparer.Ordinal);
         var blockSnapshots = blocks
-            .Select(block => block.CaptureSnapshot(stageSnapshotsByHash))
+            .Select(block => block.CaptureSnapshot(model, OpenCodeVariant, prompt, stageSnapshotsByHash))
             .ToArray();
         var stageSnapshots = stageSnapshotsByHash.Values
             .OrderBy(snapshot => snapshot.Hash, StringComparer.Ordinal)
             .ToArray();
 
-        return new ProcessSnapshot(Id, Name, blockSnapshots, stageSnapshots);
+        return new ProcessSnapshot(Id, Name, blockSnapshots, stageSnapshots, DefinitionRevision, StartStageId);
     }
 
     private ProcessBlock GetBlock(Guid blockId) =>
@@ -93,6 +124,24 @@ public sealed class Process : AggregateRoot
         var normalized = value?.Trim();
         if (string.IsNullOrWhiteSpace(normalized))
             throw new ArgumentException("Process text is required.", parameterName);
+        return normalized;
+    }
+
+    private static string RequiredModel(string? model, string parameterName)
+    {
+        var normalized = model?.Trim();
+        var separator = normalized?.IndexOf('/') ?? -1;
+        if (string.IsNullOrWhiteSpace(normalized) || separator <= 0 || separator == normalized.Length - 1 || normalized.Any(char.IsWhiteSpace))
+            throw new ArgumentException("An OpenCode model must use the provider/model format.", parameterName);
+        return normalized;
+    }
+
+    private static string? OptionalVariant(string? variant, string parameterName)
+    {
+        var normalized = variant?.Trim();
+        if (normalized is null) return null;
+        if (normalized.Length == 0 || normalized.Any(char.IsWhiteSpace))
+            throw new ArgumentException("An OpenCode model variant must be a non-empty identifier without whitespace.", parameterName);
         return normalized;
     }
 }

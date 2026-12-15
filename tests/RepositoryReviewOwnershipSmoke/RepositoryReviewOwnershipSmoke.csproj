@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Plugins/GitChanges/GitChanges.Plugin.csproj" />
+    <ProjectReference Include="../../src/TodoGraph.Infrastructure/TodoGraph.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Modules/GitWorkspaces/GitWorkspaces.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../../src/TodoGraph.Api/Endpoints/RepositoryReviewEndpoints.cs" Link="Host/RepositoryReviewEndpoints.cs" />
+    <Compile Include="../../src/TodoGraph.Api/Endpoints/GitEndpointAccess.cs" Link="Host/GitEndpointAccess.cs" />
+  </ItemGroup>
+</Project>

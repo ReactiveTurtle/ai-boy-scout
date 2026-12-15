@@ -1,0 +1,6 @@
+@use 'todograph:tokens' as *;
+
+:host { display: inline-flex; flex-wrap: wrap; gap: .25rem .5rem; min-width: 0; max-width: 100%; }
+:host([hidden]) { display: none; }
+a { color: $accent-strong; font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+a:focus-visible { outline: 2px solid $accent-strong; outline-offset: 2px; }

@@ -1,0 +1,16 @@
+<section class="process-switch">
+  <button appButton class="switch-toggle" type="button" [disabled]="busy()" [attr.aria-expanded]="expanded()" aria-controls="process-switch-picker" (click)="expanded.set(!expanded())">{{ expanded() ? 'Скрыть выбор процесса' : 'Сменить процесс' }}</button>
+  @if (expanded()) {
+  <div id="process-switch-picker" class="switch-panel">
+  <p>Новый процесс начнётся с первого этапа. Предыдущий запуск, чаты, артефакты и комментарии сохранятся в истории.</p>
+  <div class="switch-controls">
+    <label><span>Другой процесс</span><select [ngModel]="selectedProcessId()" (ngModelChange)="selectionChange.emit($event)" [disabled]="busy()" name="switchProcessId">
+      <option value="">Выберите другой процесс…</option>
+      @for (option of options(); track option.id) { <option [value]="option.id" [disabled]="!option.ready">{{ option.name }}{{ option.ready ? '' : ' · требуется настройка' }}</option> }
+    </select></label>
+    <button appButton class="switch-apply" type="button" [disabled]="busy() || !selectedReady()" (click)="applySelection()">{{ switching() ? 'Меняем процесс…' : 'Сменить процесс' }}</button>
+  </div>
+  @if (options().length === 0) { <small>Создайте другой процесс в каталоге, чтобы выбрать его для этой задачи.</small> }
+  </div>
+  }
+</section>

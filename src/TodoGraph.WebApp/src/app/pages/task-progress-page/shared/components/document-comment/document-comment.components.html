@@ -1,0 +1,9 @@
+<article class="document-comment" [attr.data-comment-id]="comment().id">
+  @if (!readOnly()) { <label><input type="checkbox" [checked]="comment().selected" [disabled]="busy()" (change)="selectComment.emit({ id: comment().id, selected: $any($event.target).checked })" /> Передать в этап</label> }
+  @if (!comment().currentEdition) { <small>Цитата исходной редакции</small> }
+  @if (comment().anchor; as anchor) { <small>Строки {{ anchor.startLine }}–{{ anchor.endLine }}</small>@if (!comment().currentEdition) { <pre>{{ anchor.quotedText || '(пустая строка)' }}</pre> } }
+  <p>{{ comment().text }}</p><small>{{ comment().createdAt }}</small>
+  <app-task-image-list [images]="comment().images" size="full" />
+  @if (comment().response; as response) { <app-comment-response [response]="response" (openReport)="openReport.emit($event)" /> }
+  @else if (comment().submittedForReview) { <p class="pending">Замечание передано; решение агента ещё не опубликовано.</p> }
+</article>

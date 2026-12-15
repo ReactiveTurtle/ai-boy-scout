@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "architecture": "win-x64",
+  "packages": [
+    {
+      "id": "dotnet",
+      "version": "10.0.404",
+      "fileName": "dotnet-sdk-10.0.404-win-x64.zip",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip",
+      "hashAlgorithm": "SHA512",
+      "hash": "330ddd2665b43cd2e428216a0d8ea1ac7bb19b5434fdc530e62010dc3b52823a620bf95489d628e1ed6f5122401793ee4887cca4a019122361a1231497f632ee",
+      "license": "MIT and bundled third-party notices"
+    },
+    {
+      "id": "node",
+      "version": "24.18.0",
+      "fileName": "node-v24.18.0-win-x64.zip",
+      "url": "https://nodejs.org/dist/v24.18.0/node-v24.18.0-win-x64.zip",
+      "hashAlgorithm": "SHA256",
+      "hash": "0ae68406b42d7725661da979b1403ec9926da205c6770827f33aac9d8f26e821",
+      "license": "MIT and bundled third-party notices"
+    },
+    {
+      "id": "git",
+      "version": "2.56.1.windows.2",
+      "fileName": "PortableGit-2.56.1.2-64-bit.7z.exe",
+      "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/PortableGit-2.56.1.2-64-bit.7z.exe",
+      "hashAlgorithm": "SHA256",
+      "hash": "61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391",
+      "license": "GPL-2.0 and bundled third-party notices"
+    }
+  ]
+}

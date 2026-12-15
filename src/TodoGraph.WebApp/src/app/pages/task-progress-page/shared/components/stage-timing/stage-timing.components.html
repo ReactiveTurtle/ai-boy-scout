@@ -1,0 +1,10 @@
+@if (timing; as value) {
+  <dl aria-label="Время этапа">
+    <div><dt>Начало</dt><dd><time [attr.datetime]="value.startedAt">{{ value.startedAtLabel }}</time></dd></div>
+    <div><dt>Обработка</dt><dd data-timing="processing">{{ value.processingLabel }}</dd></div>
+    <div><dt>Ожидание ответа</dt><dd data-timing="waiting">{{ value.waitingLabel }}</dd></div>
+  </dl>
+  <small>{{ value.stateLabel }}</small>
+} @else {
+  <small>Время не записано или этап ещё не начат.</small>
+}

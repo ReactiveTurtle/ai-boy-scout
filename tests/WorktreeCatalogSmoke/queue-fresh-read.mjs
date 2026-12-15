@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url), { build } = require('../../src/TodoGraph.WebApp/node_modules/esbuild');
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1.');
+const built = await build({ entryPoints: ['src/Plugins/GitWorktrees/Web/removal-queue.mjs'], bundle: true, write: false, format: 'cjs', platform: 'node', plugins: [{ name: 'queue-read-fixture', setup(b) {
+  b.onResolve({ filter: /(?:sdk\.mjs|directory-users\.mjs|\.scss$|^lit$)/ }, a => ({ path: a.path, namespace: 'fixture' }));
+  b.onLoad({ filter: /.*/, namespace: 'fixture' }, a => ({ contents: a.path.endsWith('sdk.mjs') ? `export class PluginWidget {static styles='';static properties={};} export const html=()=>'',nothing='',icon=()=>'',uiButton=()=>'';` : a.path === 'lit' ? `export const css=()=>'',unsafeCSS=x=>x;` : a.path.endsWith('.scss') ? `export default '';` : '' }));
+} }] });
+const module = { exports: {} }; new Function('module', 'exports', 'customElements', built.outputFiles[0].text)(module, module.exports, { define() {} });
+let reads = 0, active = 0, max = 0; const responses = [], snapshots = [];
+globalThis.fetch = () => { reads++; max = Math.max(max, ++active); return new Promise(resolve => responses.push(items => { active--; resolve({ ok: true, json: async () => ({ items }) }); })); };
+const unsubscribe = module.exports.observeQueue('fixture', view => { if (view.items) snapshots.push(view.items); });
+await Promise.resolve(); assert.equal(reads, 1);
+const afterMutation = module.exports.refreshQueue('fixture', true);
+responses.shift()([{ state: 'AwaitingDecision' }]);
+for (let i = 0; i < 10 && reads < 2; i++) await Promise.resolve();
+assert.equal(reads, 2, 'Accepted command reused a read started before the mutation');
+responses.shift()([{ state: 'Running' }]); await afterMutation;
+assert.equal(max, 1); assert.equal(snapshots.at(-1)[0].state, 'Running'); unsubscribe();
+console.log('PASS actual queue fresh-after-mutation read, stale in-flight response does not delay replacement by polling; one active read.');

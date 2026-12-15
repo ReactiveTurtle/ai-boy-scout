@@ -1,0 +1,91 @@
+const assert = require('node:assert/strict');
+const { chromium } = require(process.argv[2]);
+
+(async () => {
+  const [baseUrl, projectId, taskId, processId, phase] = process.argv.slice(3);
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  let releaseOldPoll = () => {};
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('response', response => { if (response.status() >= 500) errors.push(`HTTP ${response.status()} ${response.url()}`); });
+    if (phase === 'configure') {
+      await page.goto(`${baseUrl}/processes`);
+      await page.locator('.process-list-item').filter({ hasText: 'Workflow fixture' }).click();
+      const stage = page.locator('article.stage-card').filter({ has: page.locator('.stage-title strong', { hasText: /^Review fixture$/ }) });
+      const editor = stage.locator('app-stage-behavior');
+      await editor.getByLabel('Условие прохождения', { exact: true }).fill('The current Markdown is explicitly approved; browser-edited criterion');
+      await editor.getByLabel('Текст кнопки', { exact: true }).first().fill('Approve browser label');
+      await editor.getByRole('button', { name: 'Добавить поле', exact: true }).click();
+      await editor.getByLabel('Подпись поля', { exact: true }).nth(3).fill('Additional browser field');
+      await editor.getByLabel('Тип поля', { exact: false }).nth(3).selectOption('Multiline');
+      await editor.getByRole('button', { name: 'Добавить кнопку', exact: true }).click();
+      await editor.getByLabel('Текст кнопки', { exact: true }).nth(2).fill('Browser ask revision');
+      await editor.getByLabel('Название перехода', { exact: true }).first().fill('Browser success route');
+      const saved = page.waitForResponse(response => response.url().endsWith('/behavior') && response.request().method() === 'PUT');
+      await stage.getByRole('button', { name: 'Сохранить этап', exact: true }).click();
+      assert.equal((await saved).status(), 200);
+      await page.reload();
+      await editor.getByLabel('Условие прохождения', { exact: true }).waitFor();
+      assert.match(await editor.getByLabel('Условие прохождения', { exact: true }).inputValue(), /browser-edited/);
+      assert.equal(await editor.getByLabel('Текст кнопки', { exact: true }).first().inputValue(), 'Approve browser label');
+      assert.equal(await editor.getByLabel('Подпись поля', { exact: true }).last().inputValue(), 'Additional browser field');
+      assert.equal(await editor.getByLabel('Тип поля', { exact: false }).last().inputValue(), 'Multiline');
+      assert.equal(await editor.getByLabel('Название перехода', { exact: true }).first().inputValue(), 'Browser success route');
+      const created = page.waitForResponse(response => response.url().endsWith('/processes/from-template') && response.request().method() === 'POST');
+      await page.getByRole('button', { name: 'Из стандартного шаблона', exact: true }).click();
+      const templateResponse = await created;
+      assert.equal(templateResponse.status(), 200);
+      const template = await templateResponse.json();
+      await page.locator('.editor-header h2', { hasText: template.name }).waitFor();
+      const titles = await page.locator('.stage-title strong').allInnerTexts();
+      assert.ok(titles.indexOf('Обсуждение требований и решения на базовой ветке') < titles.indexOf('Создание worktree после согласования'));
+      assert.ok(titles.indexOf('Согласование изменений по слоям') < titles.indexOf('Создание worktree после согласования'));
+      await page.setViewportSize({ width: 390, height: 844 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      console.log('PASS: browser edits criteria, transition labels, input fields and buttons; settings survive reload; latest template is installable and orders discussion/layer approval before worktree.');
+    } else {
+      await page.goto(`${baseUrl}/projects/${projectId}/tasks/${taskId}`);
+      const interaction = page.getByRole('region', { name: 'Продолжение этапа' });
+      const form = page.locator('app-stage-interaction');
+      await form.getByRole('button', { name: 'Approve fixture', exact: true }).waitFor();
+      assert.equal(await form.getByText('Additional browser field', { exact: true }).count(), 0);
+      const rejected = page.waitForResponse(response => response.url().endsWith('/continue') && response.request().method() === 'POST');
+      await form.getByRole('button', { name: 'Approve fixture', exact: true }).click();
+      assert.equal((await rejected).status(), 400);
+      await page.locator('.notice-error').filter({ hasText: 'Reviewer name' }).waitFor();
+      await form.getByLabel('Reviewer name', { exact: false }).fill('Browser reviewer');
+      await form.getByLabel('Review comment', { exact: false }).fill('Understanding and scope are correct');
+      await form.getByLabel('I read the current document', { exact: false }).check();
+      let held = false;
+      let notifyHeld;
+      const ready = new Promise(resolve => { notifyHeld = resolve; });
+      const released = new Promise(resolve => { releaseOldPoll = resolve; });
+      await page.route(`**/api/projects/${projectId}/tasks/${taskId}/process-run`, async route => {
+        if (held || route.request().method() !== 'GET') return route.continue();
+        held = true;
+        const old = await route.fetch();
+        notifyHeld();
+        await released;
+        await route.fulfill({ response: old });
+      });
+      await Promise.race([ready, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error('No poll to hold')), 10000); timer.unref(); })]);
+      const continued = page.waitForResponse(response => response.url().endsWith('/continue') && response.request().method() === 'POST');
+      await form.getByRole('button', { name: 'Approve fixture', exact: true }).click();
+      assert.equal((await continued).status(), 200);
+      await page.getByText('Процесс завершён', { exact: true }).waitFor();
+      releaseOldPoll();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await form.count(), 0);
+      await page.reload();
+      await page.getByText('Процесс завершён', { exact: true }).waitFor();
+      await page.getByText('Оценка условия и переход', { exact: true }).first().waitFor();
+      assert.equal(await form.count(), 0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      console.log('PASS: browser renders snapshotted form/buttons, rejects missing required input, submits explicit approval, ignores a deliberately stale waiting poll and preserves completion/evidence after reload.');
+    }
+    assert.deepEqual(errors, []);
+  } finally { releaseOldPoll(); await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

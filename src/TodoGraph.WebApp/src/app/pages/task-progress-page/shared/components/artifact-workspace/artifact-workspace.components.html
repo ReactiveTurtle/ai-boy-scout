@@ -1,0 +1,42 @@
+<section class="artifact-workspace" [class.detail-open]="detailOpen()" aria-label="Артефакты задачи">
+  <nav class="artifact-browser" aria-label="Выбор артефакта">
+    <header><h2>Артефакты</h2><span>{{ artifacts().length + images().length }}</span></header>
+    @for (group of documentGroups(); track group.label) {
+      <section class="artifact-group"><h3>{{ group.label }}</h3>
+        @for (document of group.documents; track document.rootId) {
+          <button appButton type="button" class="artifact-entry" [attr.aria-label]="documentLabel(document)" [class.active]="!currentImage() && currentDocument()?.rootId === document.rootId" [attr.aria-current]="!currentImage() && currentDocument()?.rootId === document.rootId ? 'true' : null" (click)="chooseDocument(document.rootId)">
+            <app-icon name="description" [size]="18" /><span><strong>{{ documentLabel(document) }}</strong>@if (document.name !== documentLabel(document)) { <small>{{ document.name }}</small> }</span>
+          </button>
+        }
+      </section>
+    }
+    @if (images().length) {
+      <section class="artifact-group"><h3>Изображения <span>{{ images().length }}</span></h3>
+        @for (group of imageGroups(); track group.value) {
+          <h4>{{ group.label }}</h4>
+          @for (image of group.images; track image.id) {
+            <button appButton type="button" class="artifact-entry image-entry" [class.active]="currentImage()?.id === image.id" [attr.aria-current]="currentImage()?.id === image.id ? 'true' : null" (click)="chooseImage(image.id)">
+              <img [src]="image.url" alt="" loading="lazy" /><span>{{ image.fileName }}</span>
+            </button>
+          }
+        }
+      </section>
+    }
+  </nav>
+  <div class="artifact-content">
+    <button appButton type="button" class="back-to-list" (click)="backToList()"><app-icon name="arrow_back" [size]="16" />К списку артефактов</button>
+    <!-- Keep the review mounted while viewing images: exact edition, quote and attachments belong to the draft. -->
+    <app-artifact-review [hidden]="!!currentImage()" [artifacts]="artifacts()" [preferredDocumentId]="preferredDocumentId()" [documentRoot]="selectedRoot()" [showNavigation]="false"
+      [drafts]="drafts()" [busy]="busy()" [canSubmit]="canSubmit()" [canAdopt]="canAdopt()"
+      (documentChange)="chooseDocument($event)" (draftChange)="draftChange.emit($event)" (addComment)="addComment.emit($event)" (adopt)="adopt.emit($event)"
+      (roleChange)="roleChange.emit($event)" (selectComment)="selectComment.emit($event)" (submitReview)="submitReview.emit()" />
+    @if (currentImage(); as image) {
+      <article class="image-preview" aria-label="Выбранное изображение">
+        <header><div><h2>{{ image.fileName }}</h2><p>Нажмите на изображение, чтобы открыть оригинал.</p></div></header>
+        <button appButton type="button" class="image-open" [attr.aria-label]="'Открыть изображение «' + image.fileName + '»'" (click)="openedImageId.set(image.id)"><img [src]="image.url" [alt]="image.fileName" /></button>
+        <app-artifact-role [role]="image.role ?? null" [readOnly]="false" [busy]="busy()" (changed)="imageRoleChange.emit({ imageId: image.id, role: $event })" />
+      </article>
+    }
+  </div>
+</section>
+@if (openedImageId(); as id) { <app-image-viewer [images]="images()" [initialImageId]="id" (closed)="openedImageId.set(null)" /> }

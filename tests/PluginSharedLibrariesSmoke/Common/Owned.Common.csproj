@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><Version>10.0.10</Version><AssemblyVersion>10.0.0.0</AssemblyVersion><InformationalVersion>10.0.10+owned-fixture</InformationalVersion></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Unlisted/Owned.Unlisted.csproj" /><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+</Project>

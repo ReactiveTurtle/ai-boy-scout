@@ -1,0 +1,10 @@
+@use '../../../tokens' as *;
+:host { display: block; min-width: 0; margin-bottom: 24px; }
+.project-tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; border-bottom: 1px solid $line; }
+a { display: block; min-width: 0; padding: 12px 4px; color: $muted; border-bottom: 3px solid transparent; text-decoration: none; font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+a:hover { color: $ink; }
+a.active { color: $accent-strong; border-bottom-color: $accent-strong; font-weight: 650; }
+a:focus-visible { outline: 2px solid $accent-strong; outline-offset: 2px; }
+.extension-error { font-size: $text-body; color: $danger; }
+.extension-error button { font-size: $text-small; }
+.extension-checked { font-size: $text-small; color: $muted; margin: .5rem 0 0; }

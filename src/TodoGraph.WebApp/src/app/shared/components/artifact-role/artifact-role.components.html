@@ -1,0 +1,7 @@
+@if (readOnly()) { <span class="role-label">{{ label() }}</span> }
+@else {
+  <label><span>Назначение артефакта</span><select [ngModel]="role() ?? ''" [disabled]="busy()" (ngModelChange)="choose($event)">
+    @for (option of options; track option.value) { <option [value]="option.value ?? ''">{{ option.label }}</option> }
+  </select></label>
+  <small>{{ description() }}</small>
+}

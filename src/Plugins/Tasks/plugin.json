@@ -1,0 +1,29 @@
+{
+  "id": "tasks",
+  "name": "Доска Jira",
+  "icon": "view_kanban",
+  "version": "0.1.23",
+  "apiVersion": 1,
+  "runtimeMode": "isolated-v1",
+  "assembly": "Tasks.Plugin.dll",
+  "dependencies": [],
+  "contributions": [
+    { "slot": "page", "entry": "ui/main.js", "element": "tg-tasks", "order": 30 },
+    { "slot": "repository.row-tags", "entry": "ui/main.js", "element": "tg-jira-worktree-tags", "order": 30, "optionalInformation": true }
+  ],
+  "api": {
+    "contractVersion": "1.0",
+    "description": "Project-owned local tasks and optional worktree references. The owner UI also offers explicit read-only Jira assignment monitoring; tasks.list remains local-only. No automatic research or permission to execute a task.",
+    "operations": [{
+      "id": "worktree-creation.track", "description": "worktree-create-ui-v1: owner UI must record its original native RequestId before AI/Git execution. Caller-bound to the owner selected by an explicit Jira action; a binding is not execution permission. Replay returns the original tracking receipt; changed links/account/owner/pending state reject without starting Git. No auto research/coding.",
+      "method": "POST", "path": "/projects/{projectId}/worktree-creation/track", "context": "project", "readOnly": false, "parameters": [],
+      "requestSchema": {"type":"object","properties":{"requestId":{"type":"string","format":"uuid"},"bindingId":{"type":"string","format":"uuid"},"kind":{"type":"string"},"previousRequestId":{"type":"string","format":"uuid"},"model":{"type":"string"},"variant":{"type":"string"}},"required":["requestId","bindingId","kind","model"]},
+      "responseSchema":{"type":"object","properties":{"requestId":{"type":"string"},"state":{"type":"string"}}}, "permissions": []
+    },{
+      "id": "tasks.list", "description": "Read local tasks of one project; an optional worktree link is a reference, never execution authority.",
+      "method": "GET", "path": "/projects/{projectId}/tasks", "context": "project", "readOnly": true, "parameters": [],
+      "responseSchema": { "type": "object", "properties": { "projectId": { "type": "string" }, "observedAt": { "type": "string", "format": "date-time" }, "items": { "type": "array", "items": { "type": "object" } } }, "required": ["projectId", "observedAt", "items"] },
+      "permissions": []
+    }]
+  }
+}

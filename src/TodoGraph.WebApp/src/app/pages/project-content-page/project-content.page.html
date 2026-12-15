@@ -1,0 +1,11 @@
+<app-plugin-slot slot="project.content" [context]="vm.context()" (managed)="vm.setManaged($event)" />
+@if (!vm.managed()) {
+  <section class="unavailable" role="status" aria-label="Представление проекта недоступно">
+    <h1><app-icon name="extension" />Представление проекта не подключено</h1>
+    <p>Включите установленный плагин представления в настройках проекта или общем каталоге. Если подходящего пакета нет, потребуется его явное подключение. Открытие проекта код не устанавливает, а встроенный экран не подменяет отсутствующего владельца.</p>
+    <nav aria-label="Восстановление представления проекта">
+      <a [routerLink]="['/projects', vm.projectId(), 'settings']" fragment="plugins">Плагины проекта</a>
+      <a routerLink="/plugins">Общий каталог плагинов</a>
+    </nav>
+  </section>
+}

@@ -1,0 +1,22 @@
+@if (vm.loading()) {
+  <div class="loading-card" aria-busy="true"><span class="spinner" role="status" aria-label="Загрузка настроек проекта"></span><span>Загружаем настройки проекта…</span></div>
+} @else if (!vm.project()) {
+  <section class="empty-card"><h2>Проект не найден</h2>@if (vm.error()) { <p role="alert">{{ vm.error() }}</p> }<a routerLink="/">К списку проектов</a></section>
+} @else {
+  <header class="settings-heading"><span class="heading-icon"><app-icon name="settings" [size]="28" /></span><div><h1>Настройки проекта</h1><p>{{ vm.project()!.name }} · ИИ, плагины и автоматизация</p></div></header>
+  <app-project-navigation [projectId]="vm.project()!.id" />
+  @if (vm.error()) { <div class="notice notice-error" role="alert">{{ vm.error() }}</div> }
+  <div class="settings-grid">
+    <div class="settings-main">
+      <section class="project-info" aria-label="Локальный проект"><header><div class="section-title"><app-icon name="folder_open" /><h2>Локальный проект</h2></div></header><dl><div><dt>Название</dt><dd>{{ vm.project()!.name }}</dd></div><div><dt>Папка проекта</dt><dd>{{ vm.project()!.fullPath }}</dd></div></dl><p>Настройки и учётная запись OpenCode — из локального рабочего пространства.</p></section>
+      <app-project-ai-defaults [vm]="vm.ai" />
+      <app-project-plugins [vm]="vm.plugins" />
+    </div>
+    <div class="settings-automation" aria-label="Автоматизация проекта">
+      <app-project-launch-provider [vm]="vm.launchProvider" />
+      <app-project-application [vm]="vm.application" />
+      <app-project-application-panel [vm]="vm.panel" />
+      <app-project-stage-scripts [vm]="vm.scripts" />
+    </div>
+  </div>
+}

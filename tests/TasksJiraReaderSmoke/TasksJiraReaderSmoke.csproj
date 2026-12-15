@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../../src/Plugins/Tasks/TaskModels.cs" Link="Production/TaskModels.cs" />
+    <Compile Include="../../src/Plugins/Tasks/TaskStore.cs" Link="Production/TaskStore.cs" />
+    <Compile Include="../../src/Plugins/Tasks/JiraSettings.cs" Link="Production/JiraSettings.cs" />
+    <Compile Include="../../src/Plugins/Tasks/JiraSource.cs" Link="Production/JiraSource.cs" />
+    <Compile Include="../../src/Plugins/Tasks/JiraReadGate.cs" Link="Production/JiraReadGate.cs" />
+    <Compile Include="../../src/Plugins/Tasks/JiraAssignments.cs" Link="Production/JiraAssignments.cs" />
+    <Compile Include="../../src/Plugins/Tasks/JiraStatuses.cs" Link="Production/JiraStatuses.cs" />
+    <Compile Include="../../src/Plugins/Tasks/JiraTaskSprints.cs" Link="Production/JiraTaskSprints.cs" />
+  </ItemGroup>
+</Project>

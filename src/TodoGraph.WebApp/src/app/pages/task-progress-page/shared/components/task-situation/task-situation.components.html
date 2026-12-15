@@ -1,0 +1,6 @@
+<section class="situation" aria-label="Сводка задачи">
+  <div class="summary-item current"><app-icon name="play_arrow" [size]="22" /><div><span>Сейчас</span><strong>{{ view().status }}</strong></div></div>
+  <button appButton class="summary-item result" type="button" (click)="artifacts.emit()" aria-label="Открыть результаты задачи"><app-icon name="task_alt" [size]="22" /><div><span>Результат</span><strong>{{ view().result }}</strong></div></button>
+  <div class="summary-item" [class.blocked]="view().blocker"><app-icon [name]="view().blocker ? 'warning' : 'verified_user'" [size]="22" /><div><span>Блокировки</span><strong>{{ view().blocker || 'Не зафиксированы' }}</strong></div></div>
+  <button appButton class="summary-item attention" [class.needs-action]="view().needsAction" type="button" (click)="decision.emit()"><app-icon [name]="view().needsAction ? 'person_outline' : 'chat_bubble_outline'" [size]="22" /><div><span>Требуется от вас</span><strong>{{ view().attention }}</strong></div><app-icon name="arrow_forward" [size]="18" /></button>
+</section>

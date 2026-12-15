@@ -1,0 +1,16 @@
+<dialog #dialog aria-label="Просмотр изображений" (cancel)="cancel($event)" (click)="backdrop($event)" (keydown)="key($event)">
+  @if (current(); as image) {
+    <div class="viewer">
+      <header><h2>{{ image.fileName }}</h2><button appButton class="control" type="button" autofocus (click)="close()">Закрыть</button></header>
+      <div class="image-stage">
+        @if (failedId() === image.id) { <p role="alert">Не удалось загрузить изображение.</p> }
+        <img [src]="image.url" [alt]="image.fileName" [hidden]="failedId() === image.id" (error)="failedId.set(image.id)" (load)="failedId.set(null)" />
+      </div>
+      <footer>
+        <button appButton class="control previous" type="button" [disabled]="index() === 0" (click)="move(-1)">Предыдущее</button>
+        <p class="position" role="status" aria-live="polite">{{ index() + 1 }} из {{ images().length }}</p>
+        <button appButton class="control next" type="button" [disabled]="index() === images().length - 1" (click)="move(1)">Следующее</button>
+      </footer>
+    </div>
+  }
+</dialog>

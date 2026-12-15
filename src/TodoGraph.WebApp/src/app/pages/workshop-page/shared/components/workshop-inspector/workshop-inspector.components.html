@@ -1,0 +1,28 @@
+@let panel = vm();
+<header><div><span class="eyebrow">Детали работы</span><h2>{{ panel.title }}</h2></div><button type="button" (click)="requestClose()" aria-label="Закрыть детали"><app-icon name="close" [size]="18" />Закрыть</button></header>
+<div class="inspection-content">
+  @switch (panel.kind) {
+    @case ('check') {
+      <p class="hint">Снимок {{ panel.report.revision.slice(0, 12) }} · ID {{ panel.report.requestId }}</p>
+      <h3>Результаты</h3>
+      @for (item of panel.report.checks; track $index) { <p class="check" [class.failed]="!item.passed"><app-icon [name]="item.passed ? 'check_circle' : 'error'" [size]="18" />{{ item.name }}</p> }
+      @empty { <p>Выполненные проверки ещё не подтверждены.</p> }
+      <h3>Границы проверки</h3><p>Проверен только этот снимок. Изменения исходников требуют новой проверки. Это не установка и не полная E2E-проверка.</p>
+      @for (limit of panel.report.limits; track $index) { <p>{{ limit }}</p> }
+      <h3>Лог проверки</h3><pre>{{ panel.report.diagnostics || 'Диагностический вывод пока отсутствует.' }}</pre>
+    }
+    @case ('text') { @if (panel.markdown) { <app-markdown [source]="panel.text" /> } @else { <p class="original-text">{{ panel.text }}</p> } }
+    @case ('changes') {
+      <p class="hint">{{ panel.attribution || 'Изменения основной копии, включая ранее существовавшие. Это не доказательство авторства ИИ.' }}</p>
+      @if (panel.loading && !panel.loaded) { <span class="preloader" role="status" aria-label="Загрузка изменений">Получаем изменения…</span> }
+      @if (panel.error) { <p role="alert" class="error">{{ panel.error }}</p> }
+      <button type="button" (click)="retry.emit()" [disabled]="panel.loading">Обновить изменения</button>
+      @for (warning of panel.warnings; track $index) { <p role="alert" class="error">{{ warning }}</p> }
+      <nav aria-label="Файлы изменений">
+        @for (file of panel.files; track file.key) { <button type="button" class="file" [attr.aria-pressed]="panel.selected?.key === file.key" (click)="selectFile.emit(file.key)"><span>{{ file.path }}</span><small>{{ file.group }}</small></button> }
+      </nav>
+      @if (panel.selected; as file) { <h3>{{ file.path }}</h3><pre>{{ file.patch }}</pre> }
+      @else if (panel.loaded && !panel.error && !panel.warnings.length) { <p>Изменений нет или исходники ещё не выбраны.</p> }
+    }
+  }
+</div>

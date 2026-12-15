@@ -1,0 +1,39 @@
+@use '../../../../../tokens' as *;
+:host { display:block; min-width:0; }
+.remark { min-width:0; border:1px solid $line; border-radius:8px; margin-top:12px; background:#fff; color:$ink; container-type:inline-size; }
+.remark-heading { display:flex; align-items:flex-start; gap:12px; padding:14px 16px; }
+.remark-summary { display:grid; gap:6px; min-width:0; flex:1; }
+.comment-text { margin:0; max-width:85ch; font-size:$text-body; line-height:$leading-body; font-weight:400; white-space:pre-wrap; overflow-wrap:anywhere; }
+.markdown-comment { white-space:normal; }
+.comment-block { padding:0; }
+.comment-note { margin-top:12px; padding:14px 16px; border:1px solid #d1deed; border-left:3px solid #6d90b9; border-radius:4px 12px 12px; background:#f4f7fc; }
+.comment-note-heading { display:flex; align-items:center; gap:8px; margin-bottom:10px; color:#365f75; font-size:$text-small; }
+.remark-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:20px; padding:0 16px 16px; }
+.remark-source-column,.remark-body { min-width:0; }
+.remark-answer-column { min-width:0; padding:14px 16px; background:#f3f8f5; border-left:3px solid $accent-strong; border-radius:6px; }
+.remark-answer-column.answer-error { background:#fff6e5; border-left-color:#946620; }
+.remark-answer-column.thread-presentation { padding:0; border:0; border-radius:0; background:transparent; }
+.remark-actionbar { padding:14px 16px; border-top:1px solid $line; }
+.remark-location { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; color:#526259; font-size:$text-small; line-height:$leading-body; }
+.source-label { display:inline-flex; align-items:center; gap:5px; border-radius:5px; padding:3px 7px; font-size:$text-small; line-height:$leading-body; }
+.source-local { background:#eaf2ff; color:#245585; }
+.source-external { background:#fff1e6; color:#8a4313; }
+.remark-file { overflow-wrap:anywhere; }
+.remark-number { font-size:$text-caption; }
+.remark-location time { font-size:$text-caption; }
+.line-badge { font-size:$text-small; white-space:nowrap; }
+.remark-badges { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:flex-end; gap:6px; }
+.remark-status,.local-status { display:inline-flex; align-items:center; gap:5px; flex:none; border-radius:5px; padding:4px 8px; font-size:$text-small; line-height:$leading-body; }
+.local-status { color:#526259; background:#f0f3f1; }
+.local-status.closed { color:$accent-strong; background:$accent-soft; }
+.remark-status.pending { color:#76530a; background:#fff5d7; }
+.remark-status.success { color:$accent-strong; background:$accent-soft; }
+.remark-status.error { color:$danger; background:#fff0ee; }
+.remark-status.neutral { color:#526259; background:#f0f3f1; }
+.external-status { color:#526259; font-size:$text-small; line-height:$leading-body; }
+.code-message { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:$text-small; line-height:$leading-body; overflow-wrap:anywhere; }
+.spinner { display:inline-block; flex:none; width:16px; height:16px; border:2px solid $line; border-top-color:$accent-strong; border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .spinner { animation:none; border-right-color:$accent-strong; } }
+@container(max-width:52rem) { .remark-columns { grid-template-columns:minmax(0,1fr); gap:16px; } }
+@media(max-width:700px) { .remark-heading { flex-wrap:wrap; gap:8px; padding:12px; } .remark-summary { flex-basis:100%; } .remark-badges { justify-content:flex-start; } .remark-status { max-width:100%; } .remark-columns { padding:0 12px 12px; } .remark-actionbar,.remark-answer-column { padding:12px; } }

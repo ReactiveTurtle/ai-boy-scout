@@ -1,0 +1,33 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; min-width: 0; }
+.progress-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: $text-body; line-height: $leading-body; }
+.progress-icon { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 50%; color: $accent-strong; background: $accent-soft; }
+.progress-state { max-width: 100%; padding: 3px 12px; border-radius: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.progress-state:not(.status-waitingforfeedback) { background: $accent-soft; color: $accent-strong; }
+.stage-name { margin: 10px 0 8px; font-size: $text-small; line-height: $leading-body; color: #5d7063; overflow-wrap: anywhere; }
+.step-count { margin: 0 0 14px; color: #536559; font-size: $text-body; }
+.step-indicators { display: flex; align-items: center; gap: 0; list-style: none; margin: 0; padding: 0; }
+.step-indicators li { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; color: #7f8e84; font-size: $text-body; }
+.step-indicators li:not(:last-child)::after { content: ''; height: 1px; flex: 1; margin: 0 4px; background: #dfe8e1; }
+.step-indicators li:last-child { flex: 0; }
+.step-dot { display: block; flex: 0 0 16px; height: 16px; border: 2px solid #dfe8e1; border-radius: 50%; background: #edf1ee; }
+.visited .step-dot { background: #78b988; border-color: #78b988; }
+.current .step-dot { border: 4px solid #fff; background: #3c9b59; box-shadow: 0 0 0 2px #6db880, 0 0 0 5px #edf7ef; }
+.stage-strip { display: flex; align-items: stretch; justify-content: center; gap: 32px; list-style: none; margin: 0 0 20px; padding: 18px 0 22px; border-bottom: 1px solid $line; }
+.stage-strip li { position: relative; display: flex; align-items: center; flex: 1; gap: 14px; min-width: 0; max-width: 26rem; padding: 14px 18px; border: 1px solid transparent; border-radius: 12px; background: #f1f4f2; }
+.stage-strip li:not(:last-child)::after { position: absolute; content: ''; left: calc(100% + 1px); top: 50%; width: 32px; height: 1px; background: #aac9b3; }
+.stage-strip .visited { background: #f0f8f1; }
+.stage-strip .selected { border-color: #64a779; background: #edf8ef; box-shadow: 0 0 0 3px #f5faf6; }
+.strip-dot { display: block; flex: 0 0 20px; height: 20px; border: 2px solid #abb8af; border-radius: 50%; }
+.visited .strip-dot { border-color: #6eb681; background: #d9efdf; }
+.current .strip-dot { border-color: #70b884; background: #fff; box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 10px #4ca165; }
+.stage-strip li > div { min-width: 0; }
+.stage-strip strong { display: block; color: $ink; font-size: $text-body; line-height: $leading-heading; overflow-wrap: anywhere; }
+.stage-position { color: #64776a; font-size: $text-small; font-weight: 400; }
+.strip-state { display: block; margin-top: 5px; color: #5d7063; font-size: $text-small; line-height: $leading-body; }
+@media (max-width: 850px) {
+  .stage-strip { flex-direction: column; align-items: stretch; gap: 20px; }
+  .stage-strip li { max-width: none; }
+  .stage-strip li:not(:last-child)::after { top: 100%; left: 28px; height: 20px; width: 1px; }
+}

@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { formatSize, sizeFor } from '../../src/Plugins/GitWorktrees/Web/size-model.mjs';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1.');
+assert.equal(formatSize(null), null); assert.equal(formatSize(-1), null); assert.equal(formatSize(NaN), null);
+assert.equal(formatSize(0), '0 Б'); assert.equal(formatSize(1024), '1 КиБ'); assert.equal(formatSize(2.5 * 1024 ** 3), '2,5 ГиБ');
+assert.equal(formatSize(5 * 1024 ** 4), '5 ТиБ');
+const row = { path: 'D:\\worktrees\\one', bytes: 42, observedAt: '2026-12-07T10:00:00Z' };
+assert.equal(sizeFor({ worktrees: [row] }, 'd:/worktrees/one/'), row);
+assert.equal(sizeFor({ worktrees: [row] }, 'D:/worktrees/two'), undefined);
+console.log('PASS worktree size formatting/address model');

@@ -1,0 +1,8 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; margin-top: 8px; color: var(--color-text-secondary, #64748b); font-size: $text-small; }
+dl { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 4px; }
+dl > div { display: grid; gap: 3px; }
+dt { font-size: $text-caption; }
+dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--color-text-primary, #334155); }
+small { font-size: $text-small; }

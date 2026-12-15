@@ -1,0 +1,22 @@
+@use '../../../../../tokens' as *;
+:host { display:block; min-width:0; }
+.comment-code { margin:0 0 12px; padding:10px 12px; background:#f3f6f4; border-left:2px solid #c7d7cc; color:$ink; }
+.code-controls, .code-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; min-width:0; }
+.code-controls { margin-bottom:8px; }
+.code-actions { margin-left:auto; gap:6px; }
+.code-language { color:#526259; font-size:$text-caption; }
+.code-action { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:32px; padding:4px 8px; border:1px solid #d3ded6; border-radius:5px; background:#fff; color:#334f3e; font-size:$text-small; line-height:$leading-body; cursor:pointer; }
+.code-action:hover:not(:disabled) { background:$accent-soft; border-color:$accent-strong; }
+.code-action:focus-visible { outline:2px solid $accent-strong; outline-offset:3px; }
+.code-action:disabled { opacity:.6; cursor:not-allowed; }
+.code-action app-icon { flex:none; }
+.quoted-line { margin:0; padding:0; white-space:normal; font-size:$text-small; line-height:$leading-body; tab-size:4; }
+.code-row { display:grid; grid-template-columns:max(2.5rem, calc(var(--line-digits) * 1ch + 12px)) minmax(0, 1fr); gap:12px; }
+.code-row::before { content:attr(data-line); color:#526259; text-align:right; font-size:$text-caption; line-height:1.75; user-select:none; border-right:1px solid #d3ded6; padding-right:8px; }
+.code-source { min-width:0; min-height:1.5em; white-space:pre-wrap; overflow-wrap:anywhere; @include code-syntax; }
+.code-note { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0 0; font-size:$text-small; line-height:$leading-body; overflow-wrap:anywhere; color:#526259; }
+.error { color:$danger; }
+.spinner { display:inline-block; width:16px; height:16px; border:2px solid $line; border-top-color:$accent-strong; border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .spinner { animation:none; border-right-color:$accent-strong; } }
+@media(max-width:700px) { .comment-code { padding:10px 8px; } .code-row { grid-template-columns:max(2rem, calc(var(--line-digits) * 1ch + 12px)) minmax(0, 1fr); gap:8px; } }

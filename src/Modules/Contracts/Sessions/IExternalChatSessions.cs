@@ -1,0 +1,29 @@
+using System.Text.Json.Nodes;
+using ModuleContracts.Inbox;
+
+namespace ModuleContracts.Sessions;
+
+/// <summary>Explicit links to existing user sessions. Not managed workflow chats or a native transport.
+/// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
+public interface IExternalChatSessions
+{
+    Task<ExternalChatPreview> PreviewAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token);
+    Task<ExternalChatLink> AttachAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token);
+    Task<ExternalChatLink> ReadAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token);
+    Task<ExternalChatMessages> MessagesAsync(string consumer, Guid projectId, Guid linkId, string? cursor, CancellationToken token);
+    Task<ExternalChatSend> SendAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, string text, CancellationToken token);
+    Task<ExternalChatSend?> CheckAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, CancellationToken token);
+    Task<ExternalChatSend> DecideAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, long decisionId, string option, CancellationToken token);
+    Task<IReadOnlyList<InboxNativePermission>> PermissionsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token);
+    Task<InboxNativePermission> ReplyPermissionAsync(string consumer, Guid projectId, Guid linkId, long id, string decision, CancellationToken token);
+}
+
+public sealed record ExternalChatPreview(string SessionId, string Title, string Directory, string? Model, string State)
+{
+    /// <summary>OpenCode location.directory, not the cwd of every tool. Directory remains the selected UI worktree.
+    /// Both roots must be accessible worktrees of the requested project; neither is moved or permission-expanded.</summary>
+    public string? NativeDirectory { get; init; }
+}
+public sealed record ExternalChatLink(Guid LinkId, Guid ProjectId, ExternalChatPreview Session, DateTimeOffset ObservedAt);
+public sealed record ExternalChatMessages(Guid LinkId, JsonArray Messages, string? NextCursor, DateTimeOffset ObservedAt);
+public sealed record ExternalChatSend(Guid RequestId, Guid LinkId, string Text, string State, string? Error, long? DecisionId, bool DecisionUndelivered);

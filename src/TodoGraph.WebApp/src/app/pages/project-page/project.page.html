@@ -1,0 +1,57 @@
+@if (vm.loading()) {
+  <div class="loading-card"><span class="spinner"></span><span>Загружаем проект…</span></div>
+} @else if (!vm.project()) {
+  <section class="empty-card"><h2>Проект не найден</h2><p>Возможно, проект был удалён.</p><button appButton class="button button-quiet" type="button" (click)="vm.backToProjects()">К списку проектов</button></section>
+} @else {
+  <header class="page-heading">
+    <div class="project-title-row">
+      <span class="project-mark">{{ vm.project()!.initial }}</span>
+      <div class="project-heading-copy">
+        <h1>{{ vm.project()!.name }}</h1>
+        <div class="path-line"><app-icon name="folder" [size]="19" /><span>{{ vm.project()!.fullPath }}</span><button appButton class="icon-button copy-path" type="button" [attr.aria-label]="vm.pathCopied() ? 'Путь скопирован' : 'Скопировать путь к проекту'" [title]="vm.pathCopied() ? 'Путь скопирован' : 'Скопировать путь'" (click)="vm.copyProjectPath()"><app-icon [name]="vm.pathCopied() ? 'check' : 'content_copy'" [size]="18" /></button><span class="sr-only" role="status">{{ vm.pathCopied() ? 'Путь скопирован' : '' }}</span></div>
+      </div>
+    </div>
+  </header>
+
+  @if (vm.error()) { <div class="notice notice-error" role="alert"><span>{{ vm.error() }}</span><button appButton class="text-button" type="button" (click)="vm.load()">Обновить</button></div> }
+  @if (vm.unconfiguredProcessCount() > 0) { <div class="notice notice-warning profile-notice" role="status"><span>{{ vm.unconfiguredProcessCount() }} {{ vm.unconfiguredProcessCount() === 1 ? 'процесс требует' : 'процессов требуют' }} настройки модели и общего промпта.</span><a routerLink="/processes">Настроить профиль <app-icon name="arrow_forward" [size]="16" /></a></div> }
+
+  <app-project-navigation [projectId]="vm.project()!.id" />
+  <section class="notice" aria-label="Прежняя работа"><p>Это прежние задачи и исполнения. История и активные запуски сохранены. Новую работу открывайте в worktree — задача и процесс для этого не требуются.</p><a [routerLink]="['/projects', vm.project()!.id]">К worktree репозитория</a></section>
+  <div class="task-toolbar">
+    <div class="search-actions"><label class="task-search"><app-icon name="search" [size]="21" /><input type="search" aria-label="Поиск задач" placeholder="Поиск задач" [ngModel]="vm.searchQuery()" (ngModelChange)="vm.setSearchQuery($event)" /></label><button appButton class="button button-quiet filter-button" [class.has-filter]="vm.statusFilter()" type="button" aria-label="Фильтр по статусу" [attr.aria-expanded]="vm.showFilters()" aria-controls="task-filters" (click)="vm.toggleFilters()"><app-icon name="filter_alt" [size]="23" /></button></div>
+  </div>
+  @if (vm.showFilters()) {
+    <div id="task-filters" class="task-filters"><label for="task-status">Статус задачи</label><select id="task-status" [ngModel]="vm.statusFilter()" (ngModelChange)="vm.setStatusFilter($event)"><option value="">Все статусы</option>@for (status of vm.statusChoices; track status.value) { <option [value]="status.value">{{ status.label }}</option> }</select><button appButton class="text-button" type="button" (click)="vm.clearFilters()">Сбросить фильтры</button></div>
+  }
+
+
+  <section class="tasks-section" aria-labelledby="task-list-heading">
+    <div class="section-heading"><h2 id="task-list-heading">{{ vm.showArchived() ? 'Архив задач' : 'Активные задачи' }}</h2><span class="count-pill">{{ vm.visibleTasks().length }}</span></div>
+    @if (vm.tasks().length === 0) {
+      <div class="empty-tasks"><div class="empty-illustration"><app-icon [name]="vm.showArchived() ? 'inventory_2' : 'checklist'" [size]="32" /></div><h3>{{ vm.showArchived() ? 'Архив пуст' : 'Прежних задач нет' }}</h3><p>{{ vm.showArchived() ? 'Сохранённая архивная история появится здесь.' : 'Для новой работы откройте worktree репозитория.' }}</p></div>
+    } @else if (vm.visibleTasks().length === 0) {
+      <div class="empty-tasks"><h3>Задачи не найдены</h3><p>Попробуйте изменить поисковый запрос или статус.</p><button appButton class="text-button" type="button" (click)="vm.clearFilters()">Сбросить фильтры</button></div>
+    } @else {
+      <div class="task-list">
+        @for (row of vm.visibleTasks(); track row.id) {
+          <article class="task-card">
+            <a class="task-card-link" [routerLink]="row.taskLink" [attr.aria-label]="'Открыть задачу: ' + (row.taskNumber ? row.taskNumber + ' — ' : '') + row.title"></a>
+            <div class="task-card-heading">
+              <div class="task-main">@if (row.taskNumber) { <span class="task-number">{{ row.taskNumber }}</span> }<strong>{{ row.title }}</strong></div>
+              <div class="task-card-actions"><span [class]="'status-pill status-' + (row.run?.status?.toLowerCase() ?? 'not-started')">@if (row.run) { <app-icon [name]="row.run.statusIcon" [size]="18" /> }{{ row.run?.statusLabel ?? 'Не запущена' }}</span><div class="task-menu" (click)="$event.stopPropagation()"><button appButton class="icon-button" type="button" [attr.aria-label]="'Действия с задачей ' + row.title" [attr.aria-expanded]="vm.openTaskMenuId() === row.id" [attr.aria-controls]="'task-menu-' + row.id" (click)="vm.toggleTaskMenu(row.id)"><app-icon name="more_horiz" [size]="23" /></button>@if (vm.openTaskMenuId() === row.id) { <div class="task-menu-panel" [id]="'task-menu-' + row.id"><button appButton type="button" (click)="row.isArchived ? vm.restoreTask(row.id) : vm.archiveTask(row.id)"><app-icon [name]="row.isArchived ? 'unarchive' : 'archive'" [size]="18" />{{ row.isArchived ? 'Вернуть из архива' : 'Архивировать задачу' }}</button></div> }</div></div>
+            </div>
+            <p class="task-description">{{ row.description }}</p>
+            @if (row.run?.currentStageLabel) {
+              <div class="task-progress"><span class="stage-position">{{ row.run!.currentStageLabel }}</span><div class="stage-progress-track" role="progressbar" aria-label="Положение текущего этапа" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="row.run!.progressPercent" [attr.aria-valuetext]="row.run!.currentStageLabel"><span [style.width.%]="row.run!.progressPercent"></span></div><span class="stage-title">{{ row.run!.currentStageTitle }}</span></div>
+            }
+            <app-task-image-list [images]="row.images" size="compact" />
+            <footer class="task-card-footer">
+              <span class="process-name"><app-icon [name]="row.run ? 'layers' : 'inventory_2'" [size]="22" />{{ row.run?.processName ?? (row.isArchived ? 'Задача в архиве' : 'Процесс не выбран') }}</span><div class="task-links">@if (row.gitLabMergeRequestUrl) { <a class="merge-request-link" [href]="row.gitLabMergeRequestUrl" target="_blank" rel="noopener noreferrer">GitLab <app-icon name="open_in_new" [size]="16" /></a> }<span class="open-task" aria-hidden="true">Открыть задачу<app-icon name="arrow_forward" [size]="22" /></span></div>
+            </footer>
+          </article>
+        }
+      </div>
+    }
+  </section>
+}

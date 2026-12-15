@@ -1,0 +1,21 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; }
+header, .comment-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+p { margin: 9px 0; font-size: $text-body; line-height: $leading-body; overflow-wrap: anywhere; }
+.muted { color: $muted; font-size: $text-small; }
+.error { color: $danger; }
+.warning { padding: 9px 10px; border-radius: 6px; color: #79551e; background: #fff6e5; font-size: $text-small; }
+code, pre { min-width: 0; font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+button { max-width: 100%; white-space: normal; font-size: $text-small; }
+.comment-entry { min-width: 0; padding: 14px 0; border-top: 1px solid $line; }
+.comment-path { flex: 1 1 18rem; color: $ink; }
+time { color: $muted; font-size: $text-caption; }
+.comment-state { margin-top: 7px; color: $muted; font-size: $text-small; }
+.comment-state > span { padding: 2px 6px; border-radius: 4px; background: #f2f5f2; }
+.comment-text { white-space: pre-wrap; }
+.comment-line { color: $accent-strong; font-size: $text-small; }
+.original-line { max-height: 10rem; margin: 10px 0; padding: 10px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid $line; border-radius: 6px; background: #f5f8f6; font-size: $text-small; }
+.detail-toggle { padding: 3px 0; border: 0; background: transparent; color: $accent-strong; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.original-context { min-width: 0; margin-top: 10px; padding: 10px 12px; border: 1px solid $line; border-radius: 6px; background: #f8faf8; }
+.original-context p { font-size: $text-small; }
+.original-patch { max-height: 28rem; overflow: auto; white-space: pre-wrap; margin: 12px 0; padding: 10px; border: 1px solid $line; border-radius: 6px; background: #fff; }

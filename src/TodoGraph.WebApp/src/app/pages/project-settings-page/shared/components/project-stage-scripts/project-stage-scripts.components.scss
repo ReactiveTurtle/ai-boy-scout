@@ -1,0 +1,22 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; margin-bottom: 24px; }
+.scripts-card { padding: 24px; border: 1px solid $line; border-radius: 16px; background: $surface; min-width: 0; }
+h2 { margin: 0; font-size: $text-section; line-height: $leading-heading; }
+p { font-size: $text-body; line-height: $leading-body; overflow-wrap: anywhere; }
+.heading p { color: $muted; font-size: $text-small; }
+.heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.heading > div { min-width: 0; flex: 1 1 320px; }
+fieldset { min-width: 0; margin: 20px 0; padding: 16px; border: 1px solid $line; border-radius: 12px; }
+legend { font-size: $text-lead; padding: 0 8px; }
+details { min-width: 0; margin: 12px 0; }
+summary { cursor: pointer; overflow-wrap: anywhere; font-size: $text-body; }
+.script-fields, .binding { display: grid; gap: 12px; margin: 16px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); align-items: end; }
+.binding { padding: 12px 0; border-bottom: 1px solid $line; }
+label { display: grid; gap: 8px; min-width: 0; font-size: $text-small; overflow-wrap: anywhere; }
+input, textarea, select { min-width: 0; width: 100%; box-sizing: border-box; font-size: $text-body; padding: 10px; border: 1px solid $line; border-radius: 8px; background: $canvas; color: inherit; }
+textarea { resize: vertical; }
+.command { grid-column: 1 / -1; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+button { white-space: normal; overflow-wrap: anywhere; font-size: $text-small; }
+.error { color: $danger; }
+@media (max-width: 640px) { .scripts-card { padding: 16px; } fieldset { padding: 12px; } }

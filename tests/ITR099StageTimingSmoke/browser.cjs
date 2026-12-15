@@ -1,0 +1,58 @@
+const assert = require('node:assert/strict');
+const { chromium } = require(process.argv[2]);
+
+(async () => {
+  const [baseUrl, projectId, taskId] = process.argv.slice(3);
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('response', response => { if (response.status() >= 500) errors.push(`HTTP ${response.status()} ${response.url()}`); });
+    await page.goto(`${baseUrl}/projects/${projectId}/tasks/${taskId}`);
+    const timing = page.locator('app-stage-times .selected-timing app-stage-timing');
+    await timing.getByText('Ожидает ответа или разрешения', { exact: true }).waitFor();
+    const panel = page.locator('app-stage-times');
+    const panelBox = await panel.boundingBox();
+    const waitingBox = await page.locator('.run-state').boundingBox();
+    assert.ok(panelBox.y + panelBox.height <= waitingBox.y, 'Stage times should appear above the waiting/action area');
+    assert.equal(await page.locator('.execution-list app-stage-timing').count(), 0);
+    const allTimes = panel.locator('.all-stage-times');
+    assert.equal(await allTimes.evaluate(element => element.open), false);
+    await allTimes.locator(':scope > summary').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await allTimes.locator('li').count(), 1);
+    await allTimes.locator(':scope > summary').click();
+    const start = await timing.locator('time').getAttribute('datetime');
+    const processing = await timing.locator('[data-timing="processing"]').innerText();
+    const waiting = await timing.locator('[data-timing="waiting"]').innerText();
+    await page.waitForTimeout(2200);
+    assert.equal(await timing.locator('[data-timing="processing"]').innerText(), processing);
+    assert.notEqual(await timing.locator('[data-timing="waiting"]').innerText(), waiting);
+    await page.reload();
+    await timing.locator('time').waitFor();
+    assert.equal(await timing.locator('time').getAttribute('datetime'), start);
+    assert.equal(await timing.locator('[data-timing="processing"]').innerText(), processing);
+    await page.getByRole('textbox', { name: 'Ваш ответ', exact: true }).fill('Confirmed');
+    await page.getByRole('button', { name: 'Продолжить этап', exact: true }).click();
+    await timing.getByText('Идёт обработка', { exact: true }).waitFor();
+    const waitingAfterReply = await timing.locator('[data-timing="waiting"]').innerText();
+    const resumedProcessing = await timing.locator('[data-timing="processing"]').innerText();
+    await page.waitForTimeout(2200);
+    assert.equal(await timing.locator('[data-timing="waiting"]').innerText(), waitingAfterReply);
+    assert.notEqual(await timing.locator('[data-timing="processing"]').innerText(), resumedProcessing);
+    await page.request.post(`${baseUrl}/test/complete`);
+    const savedTiming = timing;
+    await savedTiming.getByText('Подсчёт завершён', { exact: true }).waitFor();
+    const final = await savedTiming.innerText();
+    await page.waitForTimeout(1300);
+    assert.equal(await savedTiming.innerText(), final);
+    await page.reload();
+    await savedTiming.getByText('Подсчёт завершён', { exact: true }).waitFor();
+    assert.equal(await savedTiming.innerText(), final);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    assert.deepEqual(errors, []);
+    console.log('PASS: browser shows actual start, live independent counters, wait/resume, frozen completion, reload persistence and mobile layout.');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

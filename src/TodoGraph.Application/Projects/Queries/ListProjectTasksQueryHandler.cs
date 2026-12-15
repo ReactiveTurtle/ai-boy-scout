@@ -7,6 +7,7 @@ public sealed class ListProjectTasksQueryHandler(IProjectRepository projects)
         CancellationToken cancellationToken)
     {
         var tasks = await projects.ListTasksAsync(query.ProjectId, cancellationToken);
-        return tasks?.Select(task => ProjectTaskDto.From(query.ProjectId, task)).ToArray();
+        return tasks?.Where(task => !task.IsArchived).OrderByDescending(task => task.UpdatedAt).ThenBy(task => task.Id)
+            .Select(task => ProjectTaskDto.From(query.ProjectId, task)).ToArray();
     }
 }

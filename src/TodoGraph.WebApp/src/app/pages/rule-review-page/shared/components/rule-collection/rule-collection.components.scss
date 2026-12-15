@@ -1,0 +1,24 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; font-size: $text-body; line-height: $leading-body; }
+section { padding: 1.25rem; border: 1px solid #d9dce5; border-radius: .75rem; background: #fff; margin-bottom: 1.25rem; min-width: 0; }
+h2 { font-size: $text-section; line-height: $leading-heading; }
+h3, h4 { font-size: $text-lead; line-height: $leading-heading; }
+label { display: grid; gap: .4rem; margin: 1rem 0; font-size: $text-small; }
+input, textarea, select { box-sizing: border-box; width: 100%; min-width: 0; padding: .65rem; border: 1px solid #b9bfce; border-radius: .4rem; font: inherit; font-size: $text-body; }
+button { font: inherit; font-size: $text-small; padding: .55rem .8rem; border: 1px solid #aab6cb; border-radius: .4rem; background: #f5f7fc; white-space: normal; overflow-wrap: anywhere; cursor: pointer; max-width: 100%; text-align: left; }
+button:disabled { opacity: .6; cursor: default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #3456bb; outline-offset: 2px; }
+.history { display: block; margin: .5rem 0; }
+pre { white-space: pre-wrap; font-size: $text-small; line-height: 1.6; padding: .8rem; background: #f5f7fb; }
+p, pre, summary, blockquote, h4 { overflow-wrap: anywhere; }
+summary { cursor: pointer; padding: .6rem 0; }
+blockquote { margin: .5rem 0; padding: .6rem; border-left: 3px solid #aab6cb; white-space: pre-wrap; }
+.candidate { padding: .8rem; margin: 1rem 0; }
+.metadata { font-size: $text-caption; }
+.error { color: #a12626; }
+.warning { padding: .7rem; background: #fff5df; }
+fieldset { min-width: 0; margin: 1rem 0; padding: .8rem; border: 1px solid #b9bfce; }
+legend { font-size: $text-small; overflow-wrap: anywhere; max-width: 100%; }
+.check { display: flex; align-items: flex-start; gap: .6rem; }
+.check input { width: 1.25rem; height: 1.25rem; flex: 0 0 auto; }
+@media (max-width: 600px) { section { padding: .8rem; } }

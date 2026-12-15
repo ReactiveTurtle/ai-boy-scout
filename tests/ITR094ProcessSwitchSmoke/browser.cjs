@@ -1,0 +1,66 @@
+const assert = require('node:assert/strict');
+const { chromium } = require(process.argv[2]);
+
+(async () => {
+  const [baseUrl, projectId, taskId, oldRunId, oldProcessId, targetId, unconfiguredId] = process.argv.slice(3);
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  let releaseOldPoll = () => {};
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`${baseUrl}/projects/${projectId}/tasks/${taskId}`);
+    const picker = page.getByRole('combobox', { name: 'Другой процесс', exact: true });
+    const toggle = page.locator('app-process-switch .switch-toggle');
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(await picker.count(), 0);
+    assert.ok((await page.locator('app-process-switch').boundingBox()).height <= 52);
+    await toggle.click();
+    await picker.waitFor();
+    assert.equal(await picker.locator(`option[value="${oldProcessId}"]`).count(), 0);
+    assert.equal(await picker.locator(`option[value="${unconfiguredId}"]`).evaluate(option => option.disabled), true);
+    let held = false;
+    let notifyHeld;
+    const heldReady = new Promise(resolve => { notifyHeld = resolve; });
+    const release = new Promise(resolve => { releaseOldPoll = resolve; });
+    await page.route(`**/api/projects/${projectId}/tasks/${taskId}/process-run`, async route => {
+      if (held || route.request().method() !== 'GET') return route.continue();
+      held = true;
+      const oldResponse = await route.fetch();
+      notifyHeld();
+      await release;
+      await route.fulfill({ response: oldResponse });
+    });
+    await Promise.race([heldReady, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error('No task poll to hold')), 10000); timer.unref(); })]);
+    await picker.selectOption(targetId);
+    const changed = page.waitForResponse(response => response.url().endsWith('/process-run/switch') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Сменить процесс', exact: true }).click();
+    assert.equal((await changed).status(), 200);
+    await page.locator('.run-heading-copy h2').filter({ hasText: 'Selected target process' }).waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    const previous = page.locator('.previous-run').filter({ has: page.locator('summary', { hasText: oldRunId }) });
+    await previous.locator(':scope > summary').click();
+    assert.equal(await previous.getByRole('link', { name: 'Открыть чат', exact: true }).count(), 2);
+    await previous.getByRole('heading', { name: 'Original report', exact: true }).waitFor();
+    await previous.getByText('Keep the original review note', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Сменить процесс', exact: true }).waitFor();
+    const oldPollFinished = page.waitForResponse(response => response.url().endsWith('/process-run') && response.request().method() === 'GET');
+    releaseOldPoll();
+    await oldPollFinished;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.locator('.run-heading-copy h2').innerText(), 'Selected target process');
+    await page.reload();
+    await page.locator('.run-heading-copy h2').filter({ hasText: 'Selected target process' }).waitFor();
+    await toggle.click();
+    assert.equal(await picker.locator(`option[value="${targetId}"]`).count(), 0);
+    await toggle.click();
+    await previous.locator(':scope > summary').click();
+    await previous.getByText('Keep the original review note', { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok((await page.locator('app-process-switch').boundingBox()).height <= 52);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors, []);
+    console.log('PASS: real Angular task page switches Process, ignores a deliberately late old-run poll, preserves chats/Markdown/comments, and retains the new Process/history after reload.');
+  } finally { releaseOldPoll(); await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,36 @@
+<section class="scripts-card" id="stage-scripts" aria-label="Скрипты этапов">
+  <div class="heading"><div><h2>Скрипты этапов</h2><p>Версия {{ vm().revision() }} · {{ vm().scripts().length }} скриптов · {{ vm().bindings().length }} привязок@if (vm().dirty()) { · Есть несохранённые изменения }</p></div></div>
+  <p>Сохранённые привязки выполняются автоматически с правами TodoGraph. Уже начатое исполнение этапа сохраняет свою версию; ожидание ответа не запускает скрипт повторно.</p>
+  @if (vm().loading()) { <p role="status">Читаем настройку…</p> }
+  @if (vm().error()) { <p class="error" role="alert">{{ vm().error() }}</p> }
+  @if (vm().notice()) { <p role="status">{{ vm().notice() }}</p> }
+  <fieldset [disabled]="vm().loading() || vm().saving()">
+    <legend>Проектные скрипты PowerShell</legend>
+    @for (script of vm().scripts(); track script.id) {
+      <details [open]="vm().expandedScriptId() === script.id"><summary>{{ script.title || 'Без названия' }}</summary>
+        <div class="script-fields">
+          <label>Название скрипта<input [ngModel]="script.title" (ngModelChange)="vm().editScript(script.id, {title: $event})" maxlength="200" /></label>
+          <label>Таймаут, секунд (0 — без ограничения)<input type="number" min="0" max="86400" [ngModel]="script.timeoutSeconds" (ngModelChange)="vm().editScript(script.id, {timeoutSeconds: $event})" /></label>
+          <label class="command">Команда PowerShell<textarea rows="8" [ngModel]="script.command" (ngModelChange)="vm().editScript(script.id, {command: $event})" maxlength="8000" spellcheck="false"></textarea></label>
+          <button appButton class="button button-quiet" type="button" (click)="vm().removeScript(script.id)">Удалить скрипт</button>
+        </div>
+      </details>
+    } @empty { <p>Скриптов пока нет. Без привязок поведение этапов не меняется.</p> }
+    <button appButton class="button button-quiet" type="button" [disabled]="vm().scripts().length >= 32" (click)="vm().addScript()">Добавить скрипт</button>
+  </fieldset>
+  <fieldset [disabled]="vm().loading() || vm().saving()">
+    <legend>Привязки к этапам</legend>
+    <p>Выполняются по порядку списка. «После» — после завершения этапа, перед переходом дальше, не при вопросе пользователю. Ошибка останавливает дальнейшую работу.</p>
+    @for (binding of vm().bindings(); track $index; let i = $index) {
+      <div class="binding" [attr.aria-label]="'Привязка ' + (i + 1)">
+        <label><span [id]="'script-label-' + i">Скрипт</span><select [attr.aria-labelledby]="'script-label-' + i" [ngModel]="binding.scriptId" (ngModelChange)="vm().editBinding(i, {scriptId: $event})">@for (script of vm().scripts(); track script.id) { <option [value]="script.id">{{ script.title }}</option> }</select></label>
+        <label><span [id]="'stage-label-' + i">Процесс и этап</span><select [attr.aria-labelledby]="'stage-label-' + i" [ngModel]="binding.target" (ngModelChange)="vm().selectTarget(i, $event)">@if (binding.targetMissing) { <option [value]="binding.target">Этап недоступен — выберите другой</option> }@for (target of vm().targets(); track target.value) { <option [value]="target.value">{{ target.label }}</option> }</select></label>
+        <label><span [id]="'phase-label-' + i">Когда</span><select [attr.aria-labelledby]="'phase-label-' + i" [ngModel]="binding.phase" (ngModelChange)="vm().editBinding(i, {phase: $event})"><option value="Before">До этапа</option><option value="After">После этапа</option></select></label>
+        <button appButton class="button button-quiet" type="button" (click)="vm().removeBinding(i)">Удалить привязку {{ i + 1 }}</button>
+      </div>
+    } @empty { <p>Нет автоматических привязок.</p> }
+    <button appButton class="button button-quiet" type="button" [disabled]="!vm().canBind() || vm().bindings().length >= 256" (click)="vm().addBinding()">Привязать скрипт</button>
+  </fieldset>
+  <details><summary>Контекст и ограничения выполнения</summary><p>Рабочая папка — папка текущего этапа. Доступны переменные TODOGRAPH_PROJECT_ID, TODOGRAPH_TASK_ID, TODOGRAPH_RUN_ID, TODOGRAPH_STAGE_EXECUTION_ID, TODOGRAPH_STAGE_DIRECTORY, TODOGRAPH_SCRIPT_PHASE и TODOGRAPH_SCRIPT_ATTEMPT_ID.</p><p>Скрипт должен завершаться: дочерние процессы убираются вместе с ним. Для приложения используйте управляемый запуск. Ошибочный или неизвестный исход не повторяется автоматически. Вывод сохраняется в задаче; не выводите секреты.</p></details>
+  <div class="actions"><button appButton class="button button-primary" type="button" [disabled]="!vm().canSave()" (click)="vm().save()">{{ vm().saving() ? 'Сохраняем…' : 'Сохранить скрипты и привязки' }}</button><button appButton class="button button-quiet" type="button" [disabled]="vm().loading() || vm().saving()" (click)="vm().reload()">Перечитать сохранённое</button></div>
+</section>

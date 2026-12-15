@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {rows,selection} from '../../../src/Plugins/GitWorktrees/Web/catalog-model.mjs';
+const row={path:'C:/fixture',exists:true,branch:'main',summary:{state:'Pending',accessible:null}};
+const view=tree=>rows({worktrees:[tree]},selection(null))[0];
+assert(view(row).badges.some(b=>b.label==='Git-статус недоступен'));
+assert.equal(view({...row,gitPending:true}).badges.length,0);
+assert.equal(view({...row,gitPending:false,gitError:'Точная ошибка проверки'}).badges.length,0,'A row-local Git error must not duplicate the generic unavailable badge');
+assert.equal(view({...row,gitPending:true}).dirty,null);
+assert.equal(view({...row,gitError:'Точная ошибка проверки'}).dirty,null);
+assert(view({...row,exists:false,missingConfirmed:true,gitError:'Ошибка'}).badges.some(b=>b.label==='Папка отсутствует'));
+console.log('PASS pending/row error suppress duplicate Git badge without hiding path state or inventing clean.');

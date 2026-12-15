@@ -1,0 +1,15 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; min-width: 0; }
+.agent-activity { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; padding: 8px 20px; border-top: 1px solid #edf0ed; font-size: $text-small; color: #69756e; }
+details { min-width: 0; }
+.activity-summary { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; cursor: pointer; list-style: none; }
+.activity-summary::-webkit-details-marker { display: none; }
+.activity-summary::before { content: '›'; color: #748178; font-size: 16px; }
+.activity-disclosure[open] > .activity-summary::before { transform: rotate(90deg); }
+.activity-label { color: #536559; flex: 0 0 auto; }
+.activity-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-content { margin: 8px 0; }
+.activity-hint, .activity-empty { margin: 8px 0 0; line-height: 1.5; }
+pre { max-height: 220px; margin: 8px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: #{$text-small}/#{$leading-body} ui-monospace, Consolas, monospace; color: #304438; }
+@media (max-width: 650px) { .agent-activity { padding: 8px 15px; gap: 8px; } }

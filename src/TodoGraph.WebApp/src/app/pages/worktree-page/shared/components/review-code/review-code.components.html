@@ -1,0 +1,10 @@
+<div class="comment-code" role="group" aria-label="Код на момент комментария" title="Сохранённый фрагмент на момент создания замечания" [style.--line-digits]="vm().lineDigits">
+  <div class="code-controls"><span class="code-language">{{ vm().language() }}</span><div class="code-actions">
+    <button class="code-action" type="button" aria-label="Скопировать исходный код" [disabled]="vm().copyState() === 'copying'" (click)="vm().copy()"><app-icon [name]="vm().copyState() === 'copied' ? 'check' : 'content_copy'" [size]="16" />{{ vm().copyState() === 'copying' ? 'Копируем…' : vm().copyState() === 'copied' ? 'Скопировано' : 'Скопировать' }}</button>
+  </div></div>
+  <pre class="quoted-line">@for (row of vm().rows(); track row.id) {<span class="code-row" [attr.data-line]="row.newLine"><span class="code-source">@for (token of row.tokens; track $index) {<span [class]="token.classes">{{ token.text }}</span>}</span></span>}</pre>
+  @if (vm().syntaxNote()) { <p class="code-note">{{ vm().syntaxNote() }}@if (vm().syntaxUnavailable()) { <button class="code-action" type="button" [disabled]="vm().highlighting()" (click)="vm().prepare()">Повторить подсветку</button> }</p> }
+  @if (vm().copyState() === 'copying') { <span class="code-note" role="status"><span class="spinner" aria-hidden="true"></span>Копируем исходный фрагмент…</span> }
+  @if (vm().copyState() === 'copied') { <span class="code-note" role="status">Исходный код скопирован.</span> }
+  @if (vm().copyState() === 'failed') { <p class="code-note error" role="alert">Браузер не разрешил копирование. Выделите код и скопируйте вручную или повторите нажатие «Скопировать».</p> }
+</div>

@@ -1,0 +1,13 @@
+{
+  "id": "gitlab-comments",
+  "name": "Комментарии GitLab",
+  "version": "1.11.0",
+  "runtimeMode": "isolated-v1",
+  "exports": ["assignment-guard"],
+  "apiVersion": 1,
+  "assembly": "GitLabComments.Plugin.dll",
+  "dependencies": ["gitlab-connection"],
+  "contributions": [
+    { "slot": "worktree.remarks", "entry": "ui/main.js", "element": "tg-gitlab-remarks-source", "order": 40, "title": "GitLab" }
+  ]
+}

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { rows, selection } from '../../src/Plugins/GitWorktrees/Web/catalog-model.mjs';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
+const tree=(path,main,state,dirty,date)=>({path,branch:path,isMainWorktree:main,exists:true,summary:{state,isDirty:dirty,lastCommitAt:date,upstreamState:'None'}});
+const inventory={worktrees:[tree('z',false,'Ready',true,'2026-01-01'),tree('main',true,'Ready',false,null),tree('a',false,'Ready',false,'2026-02-01'),{...tree('missing',false,'Unavailable',null,null),exists:false}]};
+assert.deepEqual(rows(inventory,selection(null)).map(t=>t.path),['main','a','missing','z']);
+assert.deepEqual(rows(inventory,selection({states:['clean']})).map(t=>t.path),['main','a']);
+assert.deepEqual(rows(inventory,selection({states:['dirty']})).map(t=>t.path),['z']);
+assert.deepEqual(rows(inventory,selection({states:['unavailable']})).map(t=>t.path),['missing']);
+assert.deepEqual(rows(inventory,selection({sort:'commit-new'})).map(t=>t.path),['main','a','z','missing']);
+assert.deepEqual(rows(inventory,selection({search:'Z',type:'linked'})).map(t=>t.path),['z']);
+assert.equal(rows(inventory,selection(null)).find(t=>t.path==='missing').available,false);
+assert.deepEqual(selection({type:'garbage',sort:'garbage',states:['garbage']}),selection(null));
+console.log('PASS plugin-owned worktree catalog selection/sorting/status model');

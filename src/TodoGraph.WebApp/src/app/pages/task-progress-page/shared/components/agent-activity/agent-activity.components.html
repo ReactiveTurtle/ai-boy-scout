@@ -1,0 +1,19 @@
+<section class="agent-activity" aria-label="Последние активности агента">
+  <details class="activity-disclosure">
+    <summary class="activity-summary"><span class="activity-label">Активность агента</span><span class="activity-preview">{{ preview() }}</span></summary>
+    <div class="activity-content">
+      @if (activity().state === 'unavailable') {
+        <p role="status">Не удалось получить активность OpenCode. Повторим при следующем обновлении.</p>
+      } @else if (activity().state === 'loading') {
+        <p role="status">Загружаем активность…</p>
+      } @else if (activity().entries.length) {
+        @for (entry of activity().entries; track $index) {
+          @if (entry.truncated) { <p class="activity-hint">Показан конец вывода (до 8 000 символов).</p> }
+          <pre>{{ entry.text }}</pre>
+        }
+      } @else {
+        <p class="activity-empty">Пока нет активности.</p>
+      }
+    </div>
+  </details>
+</section>

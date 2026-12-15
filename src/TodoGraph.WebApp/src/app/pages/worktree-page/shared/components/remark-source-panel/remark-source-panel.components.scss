@@ -1,0 +1,3 @@
+@use '../../../../../tokens' as *;
+:host { display:block; min-width:0; }
+p { color:$danger; font-size:$text-body; line-height:$leading-body; overflow-wrap:anywhere; }

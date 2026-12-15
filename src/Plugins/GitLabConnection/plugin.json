@@ -1,0 +1,12 @@
+{
+  "id":"gitlab-connection", "name":"Подключение GitLab", "version":"1.0.0", "apiVersion":1,
+  "runtimeMode":"isolated-v1", "assembly":"GitLabConnection.Plugin.dll", "dependencies":[], "contributions":[],
+  "api":{"contractVersion":"1.0","description":"Подключение GitLab проекта. Токен не возвращается.","operations":[
+    {"id":"connection","method":"GET","context":"project","path":"/projects/{projectId}/connection","description":"Настройки и версия подключения без секрета.","readOnly":true,"parameters":[],"permissions":[],"responseSchema":{"type":"object"}},
+    {"id":"read","method":"GET","context":"project","path":"/projects/{projectId}/read","description":"Чтение разрешённых ресурсов GitLab для поиска MR и замечаний. Только установленный потребитель.","readOnly":true,"largeRead":true,"permissions":[],"parameters":[
+      {"name":"revision","location":"query","required":true,"schema":{"type":"string"}},
+      {"name":"resource","location":"query","required":true,"schema":{"type":"string"}}
+    ],"responseSchema":{"type":"object","properties":{"status":{"type":"integer"},"data":{"type":"string","description":"base64, до 4 МиБ до кодирования"},"nextPage":{"type":"string"}}}},
+    {"id":"send","method":"POST","context":"project","path":"/projects/{projectId}/send","description":"Однократная отправка подтверждённого действия gitlab-comments. Повтор запрещён.","readOnly":false,"permissions":[],"parameters":[],"requestSchema":{"type":"object","properties":{"requestId":{"type":"string","format":"uuid"},"revision":{"type":"string"},"resource":{"type":"string"},"method":{"type":"string","enum":["POST","DELETE","PUT"]},"content":{"type":"string"}},"required":["requestId","revision","resource","method"]},"responseSchema":{"type":"object"}}
+  ]}
+}

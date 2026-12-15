@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <Version>$(FixtureVersion)</Version>
+    <DefineConstants Condition="'$(ExportHostService)' == 'true'">$(DefineConstants);EXPORT_HOST_SERVICE</DefineConstants>
+    <DefineConstants Condition="'$(UnsafeBinding)' == 'true'">$(DefineConstants);UNSAFE_BINDING</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../../src/Modules/Contracts/ModuleContracts.csproj" />
+    <AssemblyMetadata Include="PluginId" Value="$(FixturePluginId)" />
+    <AssemblyMetadata Include="GuardExport" Value="$(GuardExport)" />
+    <AssemblyMetadata Include="LaunchExport" Value="$(LaunchExport)" />
+  </ItemGroup>
+</Project>

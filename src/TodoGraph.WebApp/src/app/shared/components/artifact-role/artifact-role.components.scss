@@ -1,0 +1,6 @@
+@use '../../../tokens' as *;
+:host { display: block; min-width: 0; max-width: 100%; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: $text-small; color: $muted; }
+select { font: inherit; font-size: $text-body; max-width: 100%; min-width: 0; padding: 6px; border: 1px solid #cbd2dc; border-radius: 6px; color: inherit; background: white; }
+.role-label { font-size: $text-small; overflow-wrap: anywhere; }
+small { display: block; margin-top: 4px; font-size: $text-small; overflow-wrap: anywhere; }

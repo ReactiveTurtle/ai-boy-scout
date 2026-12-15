@@ -1,0 +1,70 @@
+{
+  "id":"git-worktrees","name":"Управление worktree","version":"2.3.15","releasedAt":"2026-12-15T12:20:00Z","runtimeMode":"isolated-v1","apiVersion":1,"assembly":"GitWorktrees.Plugin.dll",
+  "contributions":[
+    {"slot":"repository.content","entry":"ui/main.js","element":"tg-worktree-catalog","order":10},
+    {"slot":"repository.toolbar","entry":"ui/main.js","element":"tg-worktree-create","order":10},
+    {"slot":"repository.toolbar","entry":"ui/main.js","element":"tg-worktree-removal-queue","order":20},
+    {"slot":"repository.row-actions","entry":"ui/main.js","element":"tg-worktree-remove","order":90},
+    {"slot":"plugin.settings","entry":"ui/main.js","element":"tg-worktree-archive-settings","order":10}
+  ],
+  "api":{
+    "contractVersion":"1.0",
+    "description":"Plugin-owned worktree catalog. Last-good snapshots prepared by a managed background worker even after page close/restart. No fetch/Git mutations; stale snapshots never authorize deletion. Disabled/unavailable owner is an error, never an empty catalog.",
+    "operations":[{
+      "id":"creation.ui","description":"worktree-create-ui-v1: describes the existing owner-rendered Create worktree form declared in repository.toolbar. Select only this declared contribution through the public SDK; do not import private source or mount the entire toolbar. openWorktreeCreation accepts bindingId/consumerId/consumerContract/description; tracking is persisted by caller-bound API before AI/Git, not on successful rendering. No execution on mount/open.",
+      "method":"GET","path":"/projects/{projectId}/creation-ui","context":"project","readOnly":true,"parameters":[],
+      "responseSchema":{"type":"object","properties":{"protocol":{"type":"string"},"slot":{"type":"string"},"element":{"type":"string"},"repositoryPath":{"type":"string"}},"required":["protocol","slot","element"]},"permissions":[]
+    },{
+      "id":"creation.result","description":"Read the original owner native creation receipt for the shared creation UI, including AI Question/Failed and manual creation. Correlate exact RequestId/project; a UI event never proves completion. Unknown never authorizes a new ID/automatic replay. Uses the shared owner admission; no Git creation/recovery is initiated by reading.",
+      "method":"GET","path":"/projects/{projectId}/creation-ui/results/{requestId}","context":"project","readOnly":true,
+      "parameters":[{"name":"requestId","location":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+      "responseSchema":{"type":"object","properties":{"requestId":{"type":"string"},"state":{"type":"string"},"message":{"type":"string"},"result":{"type":"object"}}},"permissions":[]
+    },{
+      "id":"creation.submit","description":"Submit ONE explicitly user-requested AI worktree creation, not coding/research. Persist user intent before calling. Fast durable admission; one shared active AI creation across API/worker,16queued/128durable jobs, no auto replay after interruption. Existing owner validates plan/refs and creates locally without fetch/push/upstream. Poll creation.read by original requestId; admission is not completion or consent.",
+      "method":"POST","path":"/projects/{projectId}/creation-jobs","context":"project","readOnly":false,"parameters":[],
+      "requestSchema":{"type":"object","properties":{"requestId":{"type":"string","format":"uuid"},"description":{"type":"string"},"model":{"type":"string"},"variant":{"type":"string"},"previousRequestId":{"type":"string","format":"uuid"}},"required":["requestId","description","model"]},
+      "responseSchema":{"type":"object","properties":{"requestId":{"type":"string"},"state":{"type":"string"},"message":{"type":"string"},"position":{"type":"integer"},"receipt":{"type":"object"}}},"permissions":[]
+    },{
+      "id":"creation.read","description":"Read owner creation state and receipt by ORIGINAL RequestId. Missing/Unknown never authorizes a new ID/automatic retry. Completed may contain an AI Question/Failed plan, not a created worktree. No creation is initiated by reading.",
+      "method":"GET","path":"/projects/{projectId}/creation-jobs/{requestId}","context":"project","readOnly":true,
+      "parameters":[{"name":"requestId","location":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+      "responseSchema":{"type":"object","properties":{"requestId":{"type":"string"},"state":{"type":"string"},"message":{"type":"string"},"position":{"type":"integer"},"receipt":{"type":"object"}}},"permissions":[]
+    },{
+      "id":"creation.cancel","description":"Explicitly cancel queued work or request stopping the running original creation. Cancellation does not prove Git was not started; read original state, no automatic new creation or rollback.",
+      "method":"POST","path":"/projects/{projectId}/creation-jobs/{originalId}/cancel","context":"project","readOnly":false,
+      "parameters":[{"name":"originalId","location":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+      "requestSchema":{"type":"object","properties":{"requestId":{"type":"string","format":"uuid"}},"required":["requestId"]},
+      "responseSchema":{"type":"object","properties":{"requestId":{"type":"string"},"state":{"type":"string"}}},"permissions":[]
+    },{
+      "id":"catalog.read","description":"Read incremental owner catalog: fast registration inventory first, then one targeted Git result persisted per turn; one active catalog read across projects/API, bounded existing 64 contexts/32 MiB snapshot, no eager project enumeration. loaded means inventory exists, NOT that all statuses are ready. gitPending=true means queued; activePath names only this project's current row. Per-row gitError retains same-HEAD/branch last-good summary/time; Unknown/Pending is not clean. summary.observedAt is that row's Git time, envelope observedAt is inventory/result persistence, never all-row freshness. Read never changes Git; sizes keep their independent lane.",
+      "method":"GET","path":"/projects/{projectId}/catalog","context":"project","readOnly":true,
+      "parameters":[{"name":"projectId","location":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+      "responseSchema":{"type":"object","properties":{
+        "loaded":{"type":"boolean"},"updating":{"type":"boolean"},
+        "observedAt":{"type":"string","format":"date-time","description":"Last successful inventory/result persistence; not confirmation of all Git statuses. Use each Ready summary.observedAt and gitError for row freshness."},
+        "activePath":{"type":"string","description":"Currently checked worktree of this project, or null; transient, not durable result or permission. Other pending rows are queued, not concurrently running."},
+        "nextRefreshAt":{"type":"string","format":"date-time","description":"Earliest next automatic read, server time; null while queued/reading. Reset to completion + interval after forced refresh, including failed attempts. Not a successful observation or guaranteed start time."},
+        "contextLimitReached":{"type":"boolean","description":"Owner's 64-context limit is full. Existing contexts remain readable; free an unused context explicitly in the owner's recovery UI. No automatic eviction."},
+        "error":{"type":"string","description":"Error or null."},"storageError":{"type":"string","description":"Storage error or null."},"intervalSeconds":{"type":"number"},
+        "snapshot":{"type":"object","description":"Last-good data, or null before first success.","properties":{
+          "repositoryPath":{"type":"string"},"observedAt":{"type":"string","format":"date-time"},"canOpenFolder":{"type":"boolean"},
+          "incrementalGit":{"type":"boolean"},
+          "worktrees":{"type":"array","items":{"type":"object","description":"GitWorktreeListEntry plus gitPending:boolean and gitError:string|null. Pending summary has unknown values, never zero/clean. A failed same-HEAD/branch refresh preserves prior Ready summary/time but sets gitError; inventory changes invalidate it. Other fields: path/exists/head/branch/isMainWorktree/locked/prunable/missingConfirmed and summary (state/message/accessible/isDirty/changedFileCount/hasConflicts/upstream/upstreamState/ahead/behind/lastCommitAt/observedAt)."}}
+        },"required":["repositoryPath","observedAt","canOpenFolder","worktrees"]}
+      },"required":["loaded","updating","observedAt","error","storageError","intervalSeconds","snapshot"]},"permissions":[]
+    },{
+      "id":"sizes.read","description":"Read independently measured logical worktree file sizes, including ignored/build files. Nested registered worktree roots are excluded from their parent and measured in their own rows; ordinary nested folders remain included. A single owner-wide queue measures ONE folder at a time across projects/API calls and persists each result immediately. Reuses the owner's catalog inventory without another full Git-status sweep. Registers catalog plus sizes contexts in the same 64-context budget. loaded means queue metadata is available, not all measurements complete: pending=true or null bytes without error means queued/unmeasured, NEVER zero/unavailable. activePath identifies the single current measurement or null; no spinner for other queued folders. No file content reads, Git writes, .git metadata or reparse traversal. Not allocated disk space; hardlinks counted per path. Each row has its own last-success observedAt; error retains previous bytes/time, null means never measured. The scan is not an atomic filesystem snapshot; do not infer cleanup permission or reclaimable bytes. Disabled owner has no fallback.",
+      "method":"GET","path":"/projects/{projectId}/sizes","context":"project","readOnly":true,
+      "parameters":[{"name":"projectId","location":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+      "responseSchema":{"type":"object","properties":{
+        "loaded":{"type":"boolean"},"updating":{"type":"boolean"},"observedAt":{"type":"string","format":"date-time","description":"Successful whole-lane persistence, not the timestamp of every worktree."},
+        "nextRefreshAt":{"type":"string","format":"date-time"},"activePath":{"type":"string","description":"This project's currently measured folder or null; other projects' paths are never exposed. The owner-wide queue permits one active scan in total. Transient state, not a permission or last-good timestamp."},"contextLimitReached":{"type":"boolean"},"intervalSeconds":{"type":"number"},"error":{"type":"string"},"storageError":{"type":"string"},
+        "snapshot":{"type":"object","properties":{"repositoryPath":{"type":"string"},"worktrees":{"type":"array","items":{"type":"object","properties":{
+          "path":{"type":"string"},"bytes":{"type":"integer","description":"Last successfully measured sum of logical file lengths, null before first success; never assume null is zero."},
+          "observedAt":{"type":"string","format":"date-time","description":"Last successful scan of this exact worktree; unchanged on error, null before first success."},
+          "skippedLinks":{"type":"integer","description":"Reparse entries excluded from the last successful measurement."},"pending":{"type":"boolean","description":"This folder is queued for the current pass. Preserve existing bytes/time until its own success; null bytes without error is unmeasured, not unavailable."},"error":{"type":"string","description":"Failure or null. Previous bytes/time, if present, are stale."}
+        },"required":["path","bytes","observedAt","skippedLinks","pending","error"]}}},"required":["repositoryPath","worktrees"]}
+      },"required":["loaded","updating","observedAt","error","storageError","intervalSeconds","snapshot"]},"permissions":[]
+    }]
+  }
+}

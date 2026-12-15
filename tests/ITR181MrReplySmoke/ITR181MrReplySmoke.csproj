@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <Content Include="../Fixtures/default-development-revision-15.md" Link="default-development-revision-15.md" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/TodoGraph.Application/TodoGraph.Application.csproj" />
+    <ProjectReference Include="../../src/TodoGraph.Infrastructure/TodoGraph.Infrastructure.csproj" />
+    <Compile Include="../../src/TodoGraph.Api/Endpoints/ProcessEndpoints.cs" Link="ProcessEndpoints.cs" />
+  </ItemGroup>
+</Project>

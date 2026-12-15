@@ -1,0 +1,9 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; }
+fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+label { display: grid; gap: 7px; margin: 12px 0; color: #536258; font-size: $text-small; font-weight: 650; }
+input, select, textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; border: 1px solid #dce4de; border-radius: 6px; background: #fff; color: #263d30; font: inherit; font-size: $text-body; font-weight: 450; }
+textarea { resize: vertical; line-height: 1.5; }
+input:focus, select:focus, textarea:focus { outline: 2px solid #8ac39c; outline-offset: 1px; }
+.button { min-height: 36px; font-size: $text-small; margin: 4px 0 12px; }

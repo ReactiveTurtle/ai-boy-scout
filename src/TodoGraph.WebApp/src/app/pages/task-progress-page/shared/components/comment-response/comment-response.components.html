@@ -1,0 +1,6 @@
+<section class="agent-response" aria-label="Решение агента по замечанию">
+  <strong>{{ response().outcome }}</strong>
+  <p>{{ response().explanation }}</p>
+  <details><summary>Доказательства и профилактика</summary><small>Код и проверки</small><p>{{ response().evidence }}</p><small>Чтобы не повторялось</small><p>{{ response().prevention }}</p></details>
+  <button type="button" (click)="openReport.emit(response().documentRootId)">Открыть артефакт разбора</button>
+</section>

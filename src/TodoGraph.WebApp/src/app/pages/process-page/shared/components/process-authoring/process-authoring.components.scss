@@ -1,0 +1,30 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; margin: 16px 0; min-width: 0; }
+:host(.embedded) .authoring-panel { padding: 16px 0 0; border: 0; border-top: 1px solid $line; border-radius: 0; }
+:host(.embedded) .version-item { align-items: stretch; flex-direction: column; }
+.authoring-panel { padding: 17px; border: 1px solid $line; border-radius: 10px; background: #fff; }
+header, .source-actions, .history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h3 { margin: 0; font-size: $text-lead; }
+p { margin: 7px 0; font-size: $text-small; line-height: $leading-body; color: $muted; }
+.revision { flex-shrink: 0; padding: 4px 8px; background: $accent-soft; border-radius: 5px; color: #39704d; font-size: $text-caption; }
+form { margin-top: 14px; }
+label { display: block; margin: 10px 0 6px; color: #536258; font-size: $text-small; font-weight: 650; }
+textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; border: 1px solid #dce4de; border-radius: 6px; color: $ink; background: #fff; resize: vertical; font: inherit; font-size: $text-body; line-height: $leading-body; }
+textarea:focus { outline: 2px solid #8ac39c; outline-offset: 1px; }
+textarea:disabled { background: #f4f7f5; }
+details { margin-top: 15px; padding-top: 12px; border-top: 1px solid $line; }
+summary { cursor: pointer; font-size: $text-small; color: #486752; font-weight: 650; }
+.source { font-family: Consolas, monospace; font-size: $text-body; tab-size: 2; }
+.source-actions { margin-top: 10px; flex-wrap: wrap; }
+.status { padding: 10px; background: #eef7f0; border-radius: 6px; color: #39704d; }
+.error { padding: 10px; background: #fff0ef; border-radius: 6px; color: $danger; white-space: pre-wrap; }
+.version-list { max-height: 350px; overflow: auto; }
+.version-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid $line; font-size: $text-small; }
+.version-item > div { min-width: 0; }
+.version-item small { display: block; margin-top: 5px; color: $muted; }
+.version-item p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.version-item button { flex-shrink: 0; }
+.version-preview { margin-top: 12px; font-size: $text-body; }
+pre { max-height: 350px; padding: 12px; overflow: auto; background: #f7faf8; border: 1px solid $line; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: $text-small; }
+@media (max-width: 580px) { header, .history-heading, .version-item { align-items: flex-start; flex-direction: column; } }

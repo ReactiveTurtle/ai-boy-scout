@@ -1,0 +1,28 @@
+@use '../../../../../tokens' as *;
+:host { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; border: 1px solid $line; border-radius: 12px; background: $surface; color: $ink; outline-offset: 3px; }
+* { box-sizing: border-box; }
+header { display: flex; flex: none; align-items: start; justify-content: space-between; gap: 12px; padding: 16px; border-bottom: 1px solid $line; }
+header > div { min-width: 0; }
+.eyebrow, .hint { color: $muted; font-size: $text-small; }
+h2 { font-size: $text-lead; line-height: $leading-heading; margin: 4px 0 0; overflow-wrap: anywhere; }
+h3 { font-size: $text-body; margin: 20px 0 8px; overflow-wrap: anywhere; }
+p { font-size: $text-body; line-height: $leading-body; margin: 10px 0; overflow-wrap: anywhere; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: $text-small; line-height: $leading-body; padding: 7px 10px; border: 1px solid $line; border-radius: 8px; background: $surface; color: $ink; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+.inspection-content { padding: 4px 16px 16px; overflow: auto; min-height: 0; }
+.check { display: flex; align-items: start; gap: 6px; }
+.check app-icon { flex: none; color: $accent-strong; margin-top: 3px; }
+.check.failed app-icon { color: $danger; }
+.original-text { white-space: pre-wrap; }
+pre { font-size: $text-small; line-height: $leading-body; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid $line; background: $canvas; border-radius: 8px; }
+nav { display: grid; gap: 6px; margin: 12px 0; max-height: 12rem; overflow: auto; padding: 3px; }
+.file { display: grid; text-align: left; justify-content: stretch; overflow-wrap: anywhere; }
+.file[aria-pressed='true'] { background: $accent-soft; border-color: $accent-strong; }
+small { font-size: $text-small; color: $muted; }
+.error { padding: 10px; border-radius: 8px; background: $danger-soft; color: $danger; }
+.preloader { display: inline-flex; gap: 8px; align-items: center; font-size: $text-small; }
+.preloader::before { content: ''; flex: none; width: 16px; height: 16px; border: 2px solid $line; border-top-color: $accent-strong; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media(prefers-reduced-motion: reduce) { .preloader::before { animation: none; } }
+@media(max-width: 1450px), (max-height: 720px) { :host { height: auto; } .inspection-content { overflow: visible; } }

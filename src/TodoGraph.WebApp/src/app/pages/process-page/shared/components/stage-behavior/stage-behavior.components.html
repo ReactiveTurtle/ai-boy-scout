@@ -1,0 +1,59 @@
+<section aria-label="Условие и поведение этапа">
+  @if (workflow?.routing === 'OutgoingCount') {
+    <p>Один выход — безусловный; несколько выходов — с отдельным условием каждого. Направление не отменяет обязательные одобрения.</p>
+    <p>Адресные одобрения настраиваются в редакторе связи. Здесь — поля ответа и обычные действия пользователя.</p>
+    @if (criteria) { <label>Сохранённый контекст завершения<textarea [ngModel]="criteria" (ngModelChange)="criteriaChange.emit($event)" rows="3"></textarea></label> }
+  } @else if (!interactionsOnly) {
+  <label>{{ workflow?.routing === 'Conditions' ? 'Общий контекст завершения этапа' : 'Условие прохождения' }}<textarea [ngModel]="criteria" (ngModelChange)="criteriaChange.emit($event)" rows="3" placeholder="Какие факты убеждают агента, что работа выполнена?"></textarea></label>
+  <label class="check"><input type="checkbox" [disabled]="workflow?.routing === 'Conditions'" [ngModel]="workflow !== null" (ngModelChange)="toggle($event)" /> Настроить ветвление, поля и кнопки</label>
+  @if (workflow; as value) {
+    <p>{{ value.selection === 'Manual' ? 'После завершения работы связь выбирает пользователь без нового вызова агента.' : 'Агент выбирает один из переходов. Кнопки передают намерение пользователя.' }}</p>
+    @if (value.routing !== 'Conditions') { <label class="check"><input type="checkbox" [ngModel]="value.requiresApproval" (ngModelChange)="patch({ requiresApproval: $event })" /> Для успешного перехода нужно явное одобрение актуальных артефактов</label> }
+    <h4>Допустимые переходы</h4>
+    @for (item of value.transitions; track $index; let index = $index) {
+      <div class="entry">
+        <label>ID перехода<input [ngModel]="item.id" (ngModelChange)="route(index, { id: $event })" /></label>
+        @if (value.routing === 'Conditions') {
+          <app-conditional-route-fields [value]="conditionalFields(index)" [targets]="targets" (change)="patchConditionalFields(index, $event)" />
+        } @else {
+        <label>Название перехода<input [ngModel]="item.label" (ngModelChange)="route(index, { label: $event })" /></label>
+        <label>Целевой этап<select [ngModel]="item.targetStageId || ''" (ngModelChange)="route(index, { targetStageId: $event || null })"><option value="">Завершить процесс</option>@for (target of targets; track target.id) { <option [value]="target.id">{{ target.label }}</option> }</select></label>
+        <label class="check"><input type="checkbox" [ngModel]="item.requiresCompletion" (ngModelChange)="route(index, { requiresCompletion: $event })" /> Успешный переход — условие выполнено</label>
+        }
+        <button appButton type="button" (click)="removeRoute(index)">Удалить переход</button>
+      </div>
+    }
+    <button appButton type="button" (click)="addRoute()">Добавить переход</button>
+    @if (value.routing !== 'Conditions') { <p>Без флажка успешности переход используется для доработки при невыполненном условии.</p> }
+  }
+  }
+  @if (workflow; as value) {
+    <h4>Поля ответа</h4>
+    @for (item of value.fields; track $index; let index = $index) {
+      <div class="entry">
+        <label>ID поля<input [ngModel]="item.id" (ngModelChange)="field(index, { id: $event })" /></label>
+        <label>Подпись поля<input [ngModel]="item.label" (ngModelChange)="field(index, { label: $event })" /></label>
+        <label>Тип поля<select [ngModel]="item.kind" (ngModelChange)="field(index, { kind: $event })"><option value="Text">Строка</option><option value="Multiline">Многострочный текст</option><option value="Checkbox">Флажок</option></select></label>
+        <label class="check"><input type="checkbox" [ngModel]="item.required" (ngModelChange)="field(index, { required: $event })" /> Обязательное поле</label>
+        <button appButton type="button" (click)="removeField(index)">Удалить поле</button>
+      </div>
+    }
+    <button appButton type="button" (click)="addField()">Добавить поле</button>
+    <h4>Кнопки пользователя</h4>
+    @for (item of value.actions; track $index; let index = $index) {
+      @if (!item.isApproval || !interactionsOnly && value.routing !== 'OutgoingCount') {
+      <div class="entry">
+        <label>ID действия<input [ngModel]="item.id" (ngModelChange)="action(index, { id: $event })" /></label>
+        <label>Текст кнопки<input [ngModel]="item.label" (ngModelChange)="action(index, { label: $event })" /></label>
+        @if (!interactionsOnly && value.routing !== 'OutgoingCount') { <label class="check"><input type="checkbox" [ngModel]="item.isApproval" (ngModelChange)="setActionApproval(index, $event)" /> Это явное одобрение</label> }
+        @if (value.routing === 'Conditions' && item.isApproval) {
+          <label>Одобряемая связь<select [ngModel]="item.approvalTransitionId ?? ''" (ngModelChange)="action(index, { approvalTransitionId: $event || null })"><option value="">Выберите связь</option>@for (route of value.transitions; track route.id) { @if (route.requiresApproval) { <option [value]="route.id">{{ route.label }}</option> } }</select></label>
+        }
+        <label>Передаёт замечания к<select [ngModel]="item.feedbackDocumentType || ''" (ngModelChange)="action(index, { feedbackDocumentType: $event || null, isApproval: $event ? false : item.isApproval })"><option value="">Без создания замечания</option><option value="Requirements">Требованиям</option><option value="EngineeringDecisions">Инженерным решениям</option></select></label>
+        <button appButton type="button" (click)="removeAction(index)">Удалить кнопку</button>
+      </div>
+      }
+    }
+    <button appButton type="button" (click)="addAction()">Добавить кнопку</button>
+  }
+</section>

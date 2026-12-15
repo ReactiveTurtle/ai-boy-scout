@@ -1,0 +1,93 @@
+<header class="page-heading">
+  <app-icon name="account_tree" [size]="36" />
+  <div><h1>Плагины TodoGraph</h1><p>Расширяют возможности TodoGraph: интеграции, автоматизация и работа с Git.</p></div>
+</header>
+
+<div class="catalog-heading"><h2>Установленные <span class="catalog-count">{{ vm.total() }}</span></h2></div>
+
+<div class="catalog-toolbar">
+  <label class="search-field"><app-icon name="search" /><input type="search" aria-label="Поиск плагинов" placeholder="Поиск плагинов…" [value]="vm.query()" (input)="vm.search($any($event.target).value)" /></label>
+  <select aria-label="Состояние плагинов" [value]="vm.filter()" (change)="vm.setFilter($any($event.target).value)">
+    <option value="all">Все состояния</option><option value="loaded">Включены</option><option value="disabled">Отключены</option><option value="failed">Ошибки загрузки</option>
+  </select>
+  <span class="restart-hint"><app-icon name="info" [size]="18" />Включение и отключение — после перезапуска</span>
+</div>
+
+@if (vm.notice(); as notice) { <p class="notice notice-warning" role="status">{{ notice }}</p> }
+@if (vm.error() || vm.platformError(); as error) { <p class="notice notice-error" role="alert">{{ error }}</p> }
+
+@if (vm.loading()) {
+  <div class="loading-card" role="status"><span class="spinner"></span>Загрузка плагинов…</div>
+} @else if (vm.visible().length) {
+  <div class="plugins-workspace">
+    <section class="plugin-list" aria-label="Установленные плагины">
+      @for (plugin of vm.visible(); track plugin.key) {
+        <article class="plugin-card" [class.selected]="vm.selected()?.key === plugin.key" [class.failed]="plugin.state === 'failed'">
+          <button type="button" class="plugin-select" [attr.aria-pressed]="vm.selected()?.key === plugin.key" (click)="vm.select(plugin.key)">
+            <span class="plugin-icon"><app-icon [name]="plugin.icon" [size]="28" /></span>
+            <span class="card-content">
+              <span class="card-title">{{ plugin.name }} @if (plugin.version) { <span class="version">{{ plugin.version }}</span> }</span>
+              @if (plugin.version) { <span class="card-release">@if (plugin.releaseDate) { Выпуск <time [attr.datetime]="plugin.releasedAt">{{ plugin.releaseDate }}</time> } @else { Дата выпуска не указана }</span> }
+              @if (plugin.description) { <span class="card-description">{{ plugin.description }}</span> }
+              @if (plugin.scope) { <span class="card-scope"><app-icon name="layers" [size]="16" />{{ plugin.scope }}</span> }
+              <span class="card-meta"><code>{{ plugin.id }}</code><span class="plugin-status" [class.inactive]="plugin.state !== 'loaded'"><app-icon [name]="plugin.state === 'loaded' ? 'check_circle' : plugin.state === 'disabled' ? 'pause_circle' : 'error_outline'" [size]="16" />{{ plugin.status }}</span></span>
+              @if (plugin.pendingLabel) { <span class="pending-label"><app-icon name="schedule" [size]="16" />{{ plugin.pendingLabel }}</span> }
+            </span>
+          </button>
+          @if (plugin.canConfigure) {
+            <button type="button" class="plugin-switch" role="switch" [attr.aria-checked]="plugin.enabled" [attr.aria-label]="'Включать после перезапуска: ' + plugin.name" [disabled]="!!vm.busy()" (click)="vm.toggle(plugin)"><span></span></button>
+          }
+        </article>
+      }
+    </section>
+
+    @if (vm.selected(); as plugin) {
+      <section class="plugin-detail" aria-labelledby="plugin-detail-title">
+        <header class="detail-heading">
+          <span class="plugin-icon detail-icon"><app-icon [name]="plugin.icon" [size]="34" /></span>
+          <div class="detail-title"><h2 id="plugin-detail-title">{{ plugin.name }}</h2><p>{{ plugin.id }} @if (plugin.version) { · Версия {{ plugin.version }} }</p></div>
+          <span class="state-badge" [class.inactive]="plugin.state !== 'loaded'">{{ plugin.status }}</span>
+        </header>
+        <div class="detail-section-label">Обзор</div>
+        <div class="detail-body">
+          @if (plugin.description) { <p class="detail-description">{{ plugin.description }}</p> }
+          @if (plugin.scope) {
+            <section class="plugin-scope"><h3><app-icon name="layers" />Область действия</h3><p class="scope-value">{{ plugin.scope }}</p></section>
+          }
+          @if (plugin.message) { <p class="package-message" [class.load-error]="plugin.state === 'failed'">{{ plugin.message }}</p> }
+          @if (plugin.interfaceLocations.length) {
+            <section class="interface-locations"><h3><app-icon name="extension" />Где доступен</h3><ul>@for (location of plugin.interfaceLocations; track location) { <li>{{ location }}</li> }</ul></section>
+          }
+          @if (plugin.hasSettings) {
+            <section class="plugin-settings" aria-label="Настройки плагина">
+              <app-plugin-slot slot="plugin.settings" [pluginId]="plugin.id" [context]="vm.settingsContext" />
+            </section>
+          }
+          <section class="plugin-information">
+            <h3><app-icon name="info" />Информация</h3>
+            <dl>
+              @if (plugin.version) { <div><dt>Версия</dt><dd>{{ plugin.version }}</dd></div> }
+              @if (plugin.version) { <div><dt>Дата выпуска версии</dt><dd>@if (plugin.releaseDate) { <time [attr.datetime]="plugin.releasedAt">{{ plugin.releaseDate }}</time> } @else { Не указана }</dd></div> }
+              <div><dt>Идентификатор</dt><dd><code>{{ plugin.id }}</code></dd></div>
+              <div><dt>Источник</dt><dd>Локальный пакет</dd></div>
+              <div><dt>В текущем запуске</dt><dd>{{ plugin.state === 'loaded' ? 'Загружен и включён' : plugin.status }}</dd></div>
+            </dl>
+          </section>
+          @if (plugin.canConfigure) {
+            <section class="plugin-configuration">
+              <div><h3>После перезапуска</h3><p>Данные плагина сохраняются. Перезапускайте TodoGraph штатно, не прерывая активную работу.</p></div>
+              <button appButton type="button" class="button button-quiet" [disabled]="!!vm.busy()" (click)="vm.toggle(plugin)">{{ vm.busy() === plugin.id ? 'Сохранение…' : plugin.enabled ? 'Отключить после перезапуска' : 'Включить после перезапуска' }}</button>
+              @if (plugin.pendingLabel) { <p class="pending-label" role="status"><app-icon name="schedule" [size]="18" />{{ plugin.pendingLabel }}</p> }
+            </section>
+          }
+        </div>
+      </section>
+    }
+  </div>
+} @else {
+  <section class="empty-card"><app-icon name="extension" [size]="32" /><h2>{{ vm.total() ? 'Плагины не найдены' : 'Загруженных пакетов пока нет' }}</h2>
+    @if (vm.query() || vm.filter() !== 'all') { <p>Попробуйте изменить запрос или состояние.</p><button appButton class="button button-quiet" type="button" (click)="vm.resetFilters()">Сбросить фильтры</button> }
+  </section>
+}
+
+<aside class="trust-warning"><app-icon name="shield" [size]="20" /><p>Плагины — доверенный исполняемый код с правами TodoGraph, не песочница. Устанавливайте только проверенные локальные пакеты.</p></aside>

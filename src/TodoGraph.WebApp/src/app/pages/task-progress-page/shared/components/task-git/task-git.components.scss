@@ -1,0 +1,25 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; min-width: 0; margin-bottom: 16px; }
+section { min-width: 0; padding: 12px 16px; border: 1px solid $line; border-radius: 11px; background: #fafbf9; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
+.label { color: $muted; font-size: $text-small; }
+code { font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+.branch { flex: 1 1 180px; min-width: 0; font-weight: 650; }
+.state { padding: 3px 8px; border-radius: 12px; background: $accent-soft; color: $accent-strong; font-size: $text-small; }
+.state.attention { color: $danger; background: $danger-soft; }
+.actions, .comparison, .counts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; min-width: 0; }
+.actions { margin-left: auto; }
+button { max-width: 100%; text-align: left; white-space: normal; }
+.comparison { margin-top: 8px; overflow-wrap: anywhere; font-size: $text-small; }
+.counts { gap: 6px 12px; }
+.counts b { color: $ink; }
+p { margin: 8px 0 0; font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+.freshness { color: $muted; }
+.error { color: $danger; }
+details { margin-top: 8px; }
+summary { width: fit-content; max-width: 100%; color: $accent-strong; cursor: pointer; font-size: $text-small; overflow-wrap: anywhere; }
+dl { display: grid; gap: 8px; margin: 12px 0 0; }
+dt { margin-bottom: 3px; color: $muted; font-size: $text-small; }
+dd { margin: 0; overflow-wrap: anywhere; font-size: $text-small; }
+@media (max-width: 620px) { .actions { width: 100%; margin-left: 0; } }

@@ -1,0 +1,19 @@
+using ModuleContracts.Inbox;
+using ModuleContracts.Sessions;
+
+namespace TodoGraph.Plugins.Host;
+
+// Consumer identity is supplied by the actual private generation, not trusted from a plugin argument.
+internal sealed class IsolatedExternalChatSessions(IsolatedHostScope scope, string pluginId) : IExternalChatSessions
+{
+    private IExternalChatSessions Service(string consumer) => consumer == pluginId ? scope.Resolve<IExternalChatSessions>() : throw new InvalidOperationException("External chat consumer не совпадает с вызывающим плагином.");
+    public Task<ExternalChatPreview> PreviewAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token) => Service(consumer).PreviewAsync(pluginId, projectId, directory, sessionId, token);
+    public Task<ExternalChatLink> AttachAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token) => Service(consumer).AttachAsync(pluginId, projectId, directory, sessionId, token);
+    public Task<ExternalChatLink> ReadAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) => Service(consumer).ReadAsync(pluginId, projectId, linkId, token);
+    public Task<ExternalChatMessages> MessagesAsync(string consumer, Guid projectId, Guid linkId, string? cursor, CancellationToken token) => Service(consumer).MessagesAsync(pluginId, projectId, linkId, cursor, token);
+    public Task<ExternalChatSend> SendAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, string text, CancellationToken token) => Service(consumer).SendAsync(pluginId, projectId, linkId, requestId, text, token);
+    public Task<ExternalChatSend?> CheckAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, CancellationToken token) => Service(consumer).CheckAsync(pluginId, projectId, linkId, requestId, token);
+    public Task<ExternalChatSend> DecideAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, long decisionId, string option, CancellationToken token) => Service(consumer).DecideAsync(pluginId, projectId, linkId, requestId, decisionId, option, token);
+    public Task<IReadOnlyList<InboxNativePermission>> PermissionsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) => Service(consumer).PermissionsAsync(pluginId, projectId, linkId, token);
+    public Task<InboxNativePermission> ReplyPermissionAsync(string consumer, Guid projectId, Guid linkId, long id, string decision, CancellationToken token) => Service(consumer).ReplyPermissionAsync(pluginId, projectId, linkId, id, decision, token);
+}

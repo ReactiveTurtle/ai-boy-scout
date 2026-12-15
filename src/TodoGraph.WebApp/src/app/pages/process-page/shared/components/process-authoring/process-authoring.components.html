@@ -1,0 +1,27 @@
+<section class="authoring-panel" aria-label="Текстовое управление процессом" [attr.aria-busy]="state().saving">
+  <header><div><h3>Описание и версии</h3><p>Текстовое описание этапов и переходов процесса.</p></div><span class="revision">Версия {{ state().revision }}</span></header>
+  @if (state().hasFormChanges) { <p role="status">В редакторе есть несохранённые изменения.</p> }
+  @if (state().error) { <p class="error" role="alert">{{ state().error }}</p> }
+  @if (state().result) { <p class="status" role="status">{{ state().result }}</p> }
+  <details class="source-editor">
+    <summary>Редактировать Markdown процесса</summary>
+    <p>Инструкции и условия — обычный Markdown. Служебные метки хранят идентификаторы, модели и переходы.</p>
+    <label for="process-source">Текстовое описание процесса</label>
+    <textarea id="process-source" name="processSource" class="source" rows="18" spellcheck="false" [disabled]="state().saving" [ngModel]="state().sourceText" (ngModelChange)="sourceChange.emit($event)"></textarea>
+    <div class="source-actions"><button appButton class="button button-quiet" type="button" [disabled]="state().saving" (click)="reloadSource.emit()">Загрузить актуальную версию</button><button appButton class="button button-primary" type="button" [disabled]="state().saving || state().hasFormChanges || !state().sourceText.trim()" (click)="saveSource.emit()">Применить текст новой версией</button></div>
+  </details>
+  <details class="version-history">
+    <summary>Журнал версий и причин изменений</summary>
+    <div class="history-heading"><p>Существующие запуски сохраняют прежний снимок процесса.</p><button appButton class="button button-small button-quiet" type="button" [disabled]="state().versionsLoading || state().saving" (click)="refreshVersions.emit()">Обновить журнал</button></div>
+    @if (state().versionsError) { <p class="error" role="alert">{{ state().versionsError }}</p> }
+    @if (state().versionsLoading) { <p role="status">Загрузка журнала…</p> }
+    <div class="version-list">
+      @for (version of state().versions; track version.revision) {
+        <article class="version-item"><div><strong>Версия {{ version.revision }} · {{ version.originLabel }}</strong><small>{{ version.dateLabel }}</small><p>{{ version.summary }}</p></div><button appButton class="button button-small button-quiet" type="button" [disabled]="state().saving" (click)="previewVersion.emit(version.revision)">Открыть версию {{ version.revision }}</button></article>
+      } @empty { @if (!state().versionsLoading) { <p>История начнётся с первого изменения этого процесса.</p> } }
+    </div>
+    @if (state().preview; as preview) {
+      <section class="version-preview" aria-label="Просмотр версии"><div class="source-actions"><strong>Версия {{ preview.revision }}</strong><button appButton class="button button-small button-quiet" type="button" (click)="closePreview.emit()">Закрыть просмотр</button></div><pre>{{ preview.sourceText }}</pre><button appButton class="button button-quiet" type="button" [disabled]="state().saving" (click)="restoreVersion.emit()">Восстановить как новую версию</button></section>
+    }
+  </details>
+</section>

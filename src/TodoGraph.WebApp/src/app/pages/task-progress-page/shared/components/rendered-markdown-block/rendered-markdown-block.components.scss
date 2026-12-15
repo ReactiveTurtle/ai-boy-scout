@@ -1,0 +1,33 @@
+@use '../../../../../shared/components/markdown/markdown-content' as markdown;
+@use '../../../../../tokens' as *;
+app-rendered-markdown-block { display: block; min-width: 0; }
+app-rendered-markdown-block .rendered-line { display: grid; grid-template-columns: 64px minmax(0, 1fr); transition: background-color .1s; }
+app-rendered-markdown-block .rendered-line:hover { background: #eef5ee; }
+app-rendered-markdown-block .line-action { display: flex; align-items: baseline; justify-content: center; gap: 2px; padding: 1px 4px; border-right: 1px solid #e8eee9; background: #f7f9f6; }
+app-rendered-markdown-block .line-number { position: relative; flex-shrink: 0; min-width: 34px; min-height: 26px; padding: 0 3px; border: 0; border-radius: 4px; color: #8a978f; background: transparent; font: #{$text-caption}/#{$leading-body} ui-monospace, Consolas, monospace; cursor: pointer; }
+app-rendered-markdown-block .line-plus { position: absolute; inset: 0; opacity: 0; font-size: 20px; color: #246b45; }
+app-rendered-markdown-block .line-number:hover, app-rendered-markdown-block .line-number:focus-visible { background: #deeee1; outline-color: #83b596; }
+app-rendered-markdown-block .line-number:hover .line-plus, app-rendered-markdown-block .line-number:focus-visible .line-plus { opacity: 1; }
+app-rendered-markdown-block .line-number:hover .number, app-rendered-markdown-block .line-number:focus-visible .number { opacity: 0; }
+app-rendered-markdown-block .history-number { min-width: 34px; padding-block: 4px; text-align: center; color: #8a978f; font: #{$text-caption}/#{$leading-body} ui-monospace, Consolas, monospace; }
+app-rendered-markdown-block .line-action small { color: #42624e; font-size: $text-caption; }
+app-rendered-markdown-block .markdown-content { @include markdown.content; min-width: 0; padding: 1px 24px 1px calc(20px + var(--review-indent, 0) * 20px); cursor: text; }
+app-rendered-markdown-block .markdown-content:focus-visible { outline: 1px solid #83b596; outline-offset: 2px; }
+app-rendered-markdown-block .markdown-content :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote) { margin-block: 0; }
+app-rendered-markdown-block .markdown-content :is(h1, h2, h3, h4, h5, h6) { line-height: $leading-heading; color: #2b4434; }
+app-rendered-markdown-block .markdown-content :is(h4, h5, h6) { font-size: $text-body; }
+app-rendered-markdown-block .rendered-line:has(.markdown-content > :is(h1, h2, h3, h4, h5, h6)) > * { padding-top: 8px; padding-bottom: 6px; }
+app-rendered-markdown-block .markdown-content ul, app-rendered-markdown-block .markdown-content ol { padding-left: 24px; }
+app-rendered-markdown-block .blank-line .markdown-content { line-height: 1.25; padding-block: 0; }
+app-rendered-markdown-block .blank-line .line-action { padding-block: 0; }
+app-rendered-markdown-block .blank-line .line-number { min-height: 20px; }
+app-rendered-markdown-block .blank-line .history-number { padding-block: 1px; }
+app-rendered-markdown-block :is(.code-line, .table-line) .markdown-content { padding-block: 0; }
+app-rendered-markdown-block .code-line .markdown-content pre { margin: 0; padding: 3px 12px; border-radius: 0; }
+app-rendered-markdown-block .table-line .markdown-content table { display: table; width: 100%; table-layout: fixed; margin: 0; }
+@media (max-width: 600px) {
+  app-rendered-markdown-block .rendered-line { grid-template-columns: 48px minmax(0, 1fr); }
+  app-rendered-markdown-block .line-action { padding-inline: 2px; flex-wrap: wrap; gap: 0; }
+  app-rendered-markdown-block .markdown-content { padding-right: 12px; padding-left: calc(12px + var(--review-indent, 0) * 16px); }
+  app-rendered-markdown-block .markdown-content ul, app-rendered-markdown-block .markdown-content ol { padding-left: 20px; }
+}

@@ -1,0 +1,10 @@
+<div class="rendered-line" [class.code-line]="block().codeLine" [class.table-line]="block().tableLine" [class.blank-line]="block().blankLine">
+  <div class="line-action">
+    @if (!readOnly()) {
+      <button class="line-number" type="button" [attr.aria-label]="'Комментировать строку ' + block().startLine" [attr.title]="'Строка Markdown ' + block().startLine + '. Shift-клик — диапазон.'" (click)="comment.emit($event.shiftKey)"><span class="number">{{ block().startLine }}</span><span class="line-plus" aria-hidden="true">+</span></button>
+    } @else { <span class="history-number">{{ block().startLine }}</span> }
+    @if (commentCount()) { <small [attr.aria-label]="'Комментариев: ' + commentCount()">{{ commentCount() }}</small> }
+  </div>
+  <!-- Plain HTML strings are sanitized by Angular. Never trust agent-generated HTML. -->
+  <div class="markdown-content" [style.--review-indent]="block().indent" [attr.tabindex]="readOnly() ? null : 0" [attr.aria-label]="'Строка ' + block().startLine" (click)="selectContent($event)" (keydown.enter)="selectContent($event)" (keydown.space)="selectContent($event)" [innerHTML]="block().html"></div>
+</div>

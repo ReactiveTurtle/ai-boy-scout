@@ -1,0 +1,13 @@
+{
+  "requests": [
+    { "path": "/api/plugins/safe-rebase/checks", "status": 200, "contains": "pinned observed base accepted" },
+    { "path": "/api/plugins/safe-rebase/checks", "status": 200, "contains": "duplicate field rejected" },
+    { "path": "/api/plugins/safe-rebase/checks", "status": 200, "contains": "ignored file and directory collisions" },
+    { "path": "/api/plugins/safe-rebase/checks", "status": 200, "contains": "binary conflict rejected" },
+    { "path": "/api/plugins/safe-rebase/checks", "status": 200, "contains": "completed assignment with blocked report rejected" },
+    { "path": "/api/plugins/safe-rebase/checks", "status": 200, "contains": "missing executor report rejected" },
+    { "path": "/api/plugins/safe-rebase/checks", "status": 200, "contains": "control and inbox intents survive journal roundtrip" },
+    { "path": "/api/plugins/safe-rebase/checks", "status": 200, "contains": "planning uses generation local metadata" },
+    { "path": "/api/plugins/safe-rebase/projects/11111111-1111-1111-1111-111111111111/capabilities", "status": 200, "contains": "installedCheckOnly" }
+  ]
+}

@@ -1,0 +1,9 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; height: 100%; min-height: 0; }
+.graph-loading { box-sizing: border-box; display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; padding: 24px; background-color: #f7faf8; background-image: radial-gradient(#d5e1d9 1px, transparent 1px); background-size: 18px 18px; text-align: center; }
+.loading-heading { display: flex; align-items: center; gap: 10px; }
+h2 { margin: 0; font-size: $text-lead; color: #355d43; }
+p { max-width: 540px; margin: 0; color: #66796e; font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+.button { font-size: $text-small; }
+.graph-label-font-probe { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); font-size: $text-small; line-height: $leading-body; }

@@ -1,0 +1,162 @@
+@if (vm.graphLoading()) {
+  <app-process-loading [error]="vm.graphLoadingError()" (retry)="vm.retryGraph()" />
+} @else {
+@if (!vm.graphExpanded()) {
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">АВТОМАТИЗАЦИЯ</div>
+    <h1>Процессы</h1>
+    <p class="page-subtitle">Настройте этапы, условия переходов и общий контекст. Схема показывает направления выполнения.</p>
+  </div>
+  <div><button appButton class="button button-quiet" type="button" [disabled]="vm.saving()" (click)="vm.createFromTemplate()">Из стандартного шаблона</button> <button appButton class="button button-primary" type="button" [disabled]="vm.saving()" (click)="vm.createFormOpen()"><app-icon name="add" [size]="16" /> Новый процесс</button></div>
+</div>
+
+@if (vm.error()) { <div class="notice notice-error" role="alert">{{ vm.error() }}</div> }
+@if (vm.modelCatalogError()) { <div class="notice notice-error" role="alert">{{ vm.modelCatalogError() }} Существующий профиль можно оставить без изменений.</div> }
+
+@if (vm.showCreateForm()) {
+  <ng-container [ngTemplateOutlet]="createProcessForm" />
+}
+
+}
+<ng-template #createProcessForm>
+  <section class="create-process-card">
+    <div class="create-title"><div><span class="eyebrow">НОВЫЙ СЦЕНАРИЙ</span><h2>Создать процесс</h2></div><button appButton class="icon-button" type="button" aria-label="Закрыть" (click)="vm.createFormClose()"><app-icon name="close" [size]="16" /></button></div>
+    <form class="create-process-form" (ngSubmit)="vm.createProcess()">
+      <label><span>Название процесса</span><input [ngModel]="vm.createDraft().name" (ngModelChange)="vm.setCreateDraft('name', $event)" name="newName" placeholder="Исследование и проверка" required /></label>
+      <label><span>Модель по умолчанию</span><div class="select-with-clear"><select [ngModel]="vm.createDraft().model" (ngModelChange)="vm.setCreateDraft('model', $event)" name="newModel" required><option value="">Выберите модель…</option>@for (group of vm.modelGroups(vm.createDraft().model); track group.providerId) { <optgroup [label]="group.providerId">@for (model of group.models; track model.id) { <option [value]="model.id">{{ model.name }}</option> }</optgroup> }</select><button appButton class="icon-button" type="button" aria-label="Сбросить модель" [disabled]="!vm.createDraft().model" (click)="vm.setCreateDraft('model', '')"><app-icon name="close" [size]="14" /></button></div></label>
+      <label><span>Вариант размышлений <small>необязательно</small></span><div class="select-with-clear"><select [ngModel]="vm.createDraft().variant" (ngModelChange)="vm.setCreateDraft('variant', $event)" name="newVariant"><option value="">OpenCode по умолчанию</option>@for (variant of vm.variantOptions(vm.createDraft().model, vm.createDraft().variant); track variant.id) { <option [value]="variant.id">{{ variant.label }}</option> }</select><button appButton class="icon-button" type="button" aria-label="Сбросить вариант размышлений" [disabled]="!vm.createDraft().variant" (click)="vm.setCreateDraft('variant', '')"><app-icon name="close" [size]="14" /></button></div></label>
+      <label class="wide-field"><span>Общий промпт</span><textarea [ngModel]="vm.createDraft().prompt" (ngModelChange)="vm.setCreateDraft('prompt', $event)" name="newPrompt" rows="3" placeholder="Общие инструкции для всех этапов…" required></textarea></label>
+      <label class="wide-field"><span>Инструкции первого этапа</span><textarea [ngModel]="vm.createDraft().initialStageInstructions" (ngModelChange)="vm.setCreateDraft('initialStageInstructions', $event)" name="newStage" rows="3" placeholder="Что должен сделать первый этап?" required></textarea></label>
+      <div class="create-actions"><button appButton class="button button-quiet" type="button" (click)="vm.createFormClose()">Отмена</button><button appButton class="button button-primary" type="submit" [disabled]="vm.saving()">{{ vm.saving() ? 'Создаём…' : 'Создать процесс' }}</button></div>
+    </form>
+  </section>
+</ng-template>
+<ng-template #deleteProcessAction>
+  @if (vm.selectedProcess(); as process) {
+    <div class="process-deletion">
+      <button appButton class="button button-quiet delete-process" type="button" [disabled]="process.isBuiltInDefault || vm.saving()" (click)="vm.deleteProcess()"><app-icon name="delete" [size]="16" />{{ vm.deleting() ? 'Удаляем…' : 'Удалить процесс' }}</button>
+      @if (process.isBuiltInDefault) { <small>Встроенный процесс по умолчанию нельзя удалить.</small> }
+      @if (vm.deletionError()) { <div class="notice notice-error" role="alert">{{ vm.deletionError() }}</div> }
+    </div>
+  }
+</ng-template>
+<div class="process-workspace">
+  @if (!vm.graphExpanded()) {
+  <aside class="process-catalog">
+    <div class="catalog-heading"><div><h2>Каталог</h2><p>Общие сценарии</p></div><span class="count-pill">{{ vm.processes().length }}</span></div>
+    @if (vm.loading()) {
+      <div class="catalog-loading"><span class="spinner"></span><span>Загрузка…</span></div>
+    } @else if (vm.processes().length === 0) {
+      <div class="catalog-empty"><app-icon name="account_tree" [size]="22" /><p>Процессов пока нет. Создайте процесс, чтобы описать порядок работы с задачей.</p></div>
+    } @else {
+      <div class="process-list">
+        @for (process of vm.processes(); track process.id) {
+          <button appButton class="process-list-item" type="button" [disabled]="vm.saving()" [class.selected]="process.id === vm.selectedProcessId()" (click)="vm.selectProcess(process.id)">
+            <span class="process-list-mark"><app-icon name="autorenew" [size]="16" /></span>
+            <span class="process-list-copy"><strong>{{ process.name }}</strong><small>{{ process.blocksSummary }}{{ process.isBuiltInDefault ? ' · встроенный' : '' }}</small></span>
+            <span class="ready-dot" [class.ready-dot-off]="!process.ready" [attr.title]="process.ready ? 'Профиль настроен' : 'Требуется настроить профиль'"></span>
+          </button>
+        }
+      </div>
+    }
+    <div class="catalog-footnote"><span class="ready-dot"></span> Профиль настроен <span class="ready-dot ready-dot-off"></span> Требуется настройка</div>
+  </aside>
+  }
+
+  <main class="process-editor">
+    @if (!vm.loading() && !vm.selectedProcess()) {
+      <section class="editor-empty"><div class="empty-illustration"><app-icon name="account_tree" [size]="32" /></div><h2>Создайте первый процесс</h2><p>Процессы — это общие шаблоны. При запуске задачи сохраняется снимок процесса, поэтому последующие изменения не затронут текущую работу.</p><button appButton class="button button-primary" type="button" (click)="vm.createFormOpen()">Создать процесс</button></section>
+    } @else if (vm.selectedProcess(); as process) {
+      @if (!vm.graphExpanded()) {
+      <div class="editor-header">
+        <div><span class="eyebrow">РЕДАКТОР ПРОЦЕССА</span><h2>{{ process.name }}</h2>@if (process.isBuiltInDefault) { <small>Стандартный шаблон · доступен для редактирования</small> }</div>
+        <span class="profile-status" [class.profile-status-ready]="process.profile.ready"><i></i>{{ process.profile.ready ? 'Готов к запуску' : 'Требуется настроить профиль' }}</span>
+      </div>
+      <ng-container [ngTemplateOutlet]="deleteProcessAction" />
+
+      <app-process-authoring [state]="vm.authoringState()" (sourceChange)="vm.setSourceDraft($event)" (saveSource)="vm.saveSource()" (reloadSource)="vm.reloadSource()" (refreshVersions)="vm.loadVersions()" (previewVersion)="vm.previewVersion($event)" (closePreview)="vm.closeVersionPreview()" (restoreVersion)="vm.restoreVersion()" />
+      }
+
+      @if (vm.graph(); as graph) {
+        <app-process-graph [processId]="process.id" [processName]="vm.nameDraft()" [processes]="vm.processes()" [busy]="vm.saving()" [routingPending]="vm.routingPending()" [dirty]="vm.hasUnsavedGraphChanges()" [editorOpen]="vm.graphDetailsOpen()" [editorKind]="vm.graphEditor()?.mode ?? ''" [editorState]="vm.graphEditor()" (stageChange)="vm.updateStageDraft(vm.selectedStageId(), $event)" (stageModelChange)="vm.setStageModelOverride(vm.selectedStageId(), $event)" (startStageRequested)="vm.setGraphStartStage()" (connectionChange)="vm.updateGraphConnection($event)" (detailsRequested)="vm.openGraphDetails()" (routingAction)="vm.routeEditorAction($event)" [message]="vm.graphMessage()" [error]="vm.graphError()" [issues]="vm.graphIssues()" [invalidStageIds]="vm.invalidStageIds()" (validateGraph)="vm.validateGraph()" (saveGraph)="vm.saveGraphProcess()" (reloadGraph)="vm.reloadSource()" [expanded]="vm.graphExpanded()" [graph]="graph" [selectedStageId]="vm.selectedStageId()" [selectedEdgeId]="vm.selectedEdgeId()" [connectingSourceId]="vm.connectingSourceId()" [focusRequest]="vm.graphFocusRequest()" [layoutError]="vm.graphLayoutError()" (expandRequested)="vm.showGraph()" (processRequested)="vm.openGraphProcess()" (editorCloseRequested)="vm.closeGraphEditor()" (processSelected)="vm.selectProcess($event)" (editStageRequested)="vm.openGraphStage()" (stageSelected)="vm.selectStage($event)" (edgeSelected)="vm.selectGraphEdge($event)" (edgeDeletionRequested)="vm.deleteGraphConnection()" (connectionStarted)="vm.beginGraphConnection($event)" (addStageRequested)="vm.openGraphStageCreation()" (addConnectionRequested)="vm.openGraphConnection()" (nodeMoved)="vm.moveGraphNode($event)" (moveFinished)="vm.saveGraphLayout()" (resetLayout)="vm.resetGraphLayout()" (compactLayout)="vm.compactGraphLayout()">
+          @if (vm.graphEditor(); as editor) {
+          <app-process-graph-editor [state]="editor" (closeEditor)="vm.closeGraphEditor()" (stageChange)="vm.updateStageDraft(vm.selectedStageId(), $event)" (stageModelChange)="vm.setStageModelOverride(vm.selectedStageId(), $event)" (setStartStage)="vm.setGraphStartStage()" (deleteStage)="vm.deleteGraphStage()" (moveStage)="vm.moveGraphStage($event)" (selectConnection)="vm.selectGraphEdge($event)" (connectionChange)="vm.updateGraphConnection($event)" (saveConnection)="vm.saveGraphConnection()" (deleteConnection)="vm.deleteGraphConnection()" (routingAction)="vm.routeEditorAction($event)">
+              @if (editor.mode === 'process') {
+                @if (vm.error()) { <div class="notice notice-error" role="alert">{{ vm.error() }}</div> }
+                @if (vm.modelCatalogError()) { <p role="status">{{ vm.modelCatalogError() }}</p> }
+                <app-process-profile [state]="vm.graphProfile()" (nameChange)="vm.setNameDraft($event)" (modelChange)="vm.setModelDraft($event)" (variantChange)="vm.setVariantDraft($event)" (promptChange)="vm.setPromptDraft($event)" (saveProfile)="vm.saveGraphProcess()" />
+                <ng-container [ngTemplateOutlet]="deleteProcessAction" />
+                <app-process-authoring [embedded]="true" [state]="vm.authoringState()" (sourceChange)="vm.setSourceDraft($event)" (saveSource)="vm.saveSource()" (reloadSource)="vm.reloadSource()" (refreshVersions)="vm.loadVersions()" (previewVersion)="vm.previewVersion($event)" (closePreview)="vm.closeVersionPreview()" (restoreVersion)="vm.restoreVersion()" />
+                <details><summary>Блоки процесса</summary>
+                  @for (block of process.blocks; track block.id) {
+                    <p>{{ block.label }} · {{ block.stages.length }} этапов</p>
+                    <button appButton class="button button-small button-quiet" type="button" [disabled]="vm.saving() || !block.canMoveUp" (click)="vm.moveBlock(block.id, -1)">Блок выше</button>
+                    <button appButton class="button button-small button-quiet" type="button" [disabled]="vm.saving() || !block.canMoveDown" (click)="vm.moveBlock(block.id, 1)">Блок ниже</button>
+                    <button appButton class="button button-small button-quiet" type="button" [disabled]="vm.saving() || !block.canDelete" (click)="vm.removeBlock(block.id)">Удалить блок</button>
+                  }
+                  <form (ngSubmit)="vm.addBlock()"><label><span>Инструкции первого этапа нового блока</span><textarea name="graphNewBlock" rows="3" [disabled]="vm.saving()" [ngModel]="vm.newBlockInstructions()" (ngModelChange)="vm.setNewBlockInstructions($event)"></textarea></label><button appButton class="button button-small button-quiet" type="submit" [disabled]="vm.saving() || !vm.newBlockInstructions().trim()">Добавить блок в черновик</button></form>
+                </details>
+                <details><summary>Создать другой процесс</summary><button appButton class="button button-quiet" type="button" [disabled]="vm.saving()" (click)="vm.createFromTemplate()">Из стандартного шаблона</button> <button appButton class="button button-primary" type="button" [disabled]="vm.saving()" (click)="vm.createFormOpen()">Новый процесс</button>@if (vm.showCreateForm()) { <ng-container [ngTemplateOutlet]="createProcessForm" /> }</details>
+              }
+            </app-process-graph-editor>
+          }
+        </app-process-graph>
+      }
+
+      @if (!vm.graphExpanded()) {
+      <section class="editor-card profile-card">
+        <div class="card-heading"><div class="card-icon"><app-icon name="tune" [size]="16" /></div><div><h3>Профиль OpenCode</h3><p>Вход в провайдера и разрешения задаются в локальных настройках OpenCode.</p></div></div>
+        <div class="profile-form">
+          <label class="name-field"><span>Название процесса</span><input [ngModel]="vm.nameDraft()" (ngModelChange)="vm.setNameDraft($event)" name="processName" /></label>
+          <label><span>Модель по умолчанию</span><div class="select-with-clear"><select [ngModel]="vm.modelDraft()" (ngModelChange)="vm.setModelDraft($event)" name="processModel"><option value="">Выберите модель…</option>@for (group of vm.modelGroups(vm.modelDraft()); track group.providerId) { <optgroup [label]="group.providerId">@for (model of group.models; track model.id) { <option [value]="model.id">{{ model.name }}</option> }</optgroup> }</select><button appButton class="icon-button" type="button" aria-label="Сбросить модель" [disabled]="!vm.modelDraft()" (click)="vm.setModelDraft('')"><app-icon name="close" [size]="14" /></button></div></label>
+          <label><span>Вариант размышлений <small>необязательно</small></span><div class="select-with-clear"><select [ngModel]="vm.variantDraft()" (ngModelChange)="vm.setVariantDraft($event)" name="processVariant"><option value="">OpenCode по умолчанию</option>@for (variant of vm.variantOptions(vm.modelDraft(), vm.variantDraft()); track variant.id) { <option [value]="variant.id">{{ variant.label }}</option> }</select><button appButton class="icon-button" type="button" aria-label="Сбросить вариант размышлений" [disabled]="!vm.variantDraft()" (click)="vm.setVariantDraft('')"><app-icon name="close" [size]="14" /></button></div></label>
+          <label class="wide-field"><span>Общий промпт</span><textarea [ngModel]="vm.promptDraft()" (ngModelChange)="vm.setPromptDraft($event)" name="processPrompt" rows="4" placeholder="Общие инструкции, добавляемые к промпту каждого этапа…"></textarea></label>
+          <div class="profile-actions"><span>Ключи API и разрешения здесь не хранятся.</span><div><button appButton class="button button-quiet" type="button" (click)="vm.saveName()" [disabled]="vm.saving()">Сохранить название</button><button appButton class="button button-primary" type="button" (click)="vm.saveProfile()" [disabled]="vm.saving()">{{ vm.saving() ? 'Сохраняем…' : 'Сохранить профиль' }}</button></div></div>
+        </div>
+      </section>
+
+      <div class="blocks-heading"><div><span class="eyebrow">НАСТРОЙКИ ЭТАПОВ</span><h3>Блоки и этапы</h3></div><span class="sequence-note">Базовый порядок · условия переходов могут его менять</span></div>
+
+      <div class="blocks-list">
+        @for (block of process.blocks; track block.id; let blockIndex = $index) {
+          <section class="editor-card block-card">
+            <div class="block-heading">
+              <span class="block-number">{{ (blockIndex + 1).toString().padStart(2, '0') }}</span>
+              <div class="block-title"><span class="eyebrow">БЛОК ПРОЦЕССА</span><h3>Блок {{ blockIndex + 1 }}</h3></div>
+              <div class="order-actions"><button appButton class="icon-button" type="button" [disabled]="!block.canMoveUp" (click)="vm.moveBlock(block.id, -1)" [attr.aria-label]="'Переместить блок ' + (blockIndex + 1) + ' выше'"><app-icon name="arrow_upward" /></button><button appButton class="icon-button" type="button" [disabled]="!block.canMoveDown" (click)="vm.moveBlock(block.id, 1)" [attr.aria-label]="'Переместить блок ' + (blockIndex + 1) + ' ниже'"><app-icon name="arrow_downward" /></button><button appButton class="icon-button danger-icon" type="button" [disabled]="!block.canDelete" (click)="vm.removeBlock(block.id)" [attr.aria-label]="'Удалить блок ' + (blockIndex + 1)"><app-icon name="delete" [size]="15" /></button></div>
+            </div>
+            <div class="stage-list">
+              @for (stage of block.stages; track stage.id; let stageIndex = $index) {
+                <article class="stage-card" [id]="'stage-editor-' + stage.id" [class.stage-selected]="vm.selectedStageId() === stage.id" tabindex="-1">
+                  <div class="stage-heading">
+                    <div class="stage-title"><strong>{{ stage.title }}</strong><small>LLM выполняет инструкции с помощью скиллов проекта</small></div>
+                    <div class="order-actions"><button appButton class="icon-button" type="button" [disabled]="!stage.canMoveUp" (click)="vm.moveStage(block.id, stage.id, -1)" aria-label="Переместить этап выше"><app-icon name="arrow_upward" /></button><button appButton class="icon-button" type="button" [disabled]="!stage.canMoveDown" (click)="vm.moveStage(block.id, stage.id, 1)" aria-label="Переместить этап ниже"><app-icon name="arrow_downward" /></button><button appButton class="icon-button danger-icon" type="button" [disabled]="!stage.canDelete" (click)="vm.removeStage(block.id, stage.id)" aria-label="Удалить этап"><app-icon name="delete" [size]="15" /></button></div>
+                  </div>
+                   <div class="stage-fields">
+                     <label class="wide-field"><span>Название этапа</span><input [ngModel]="vm.stageDraft(stage.id).title" (ngModelChange)="vm.updateStageDraft(stage.id, { title: $event })" [name]="'title-' + stage.id" required /></label>
+                     <label class="wide-field"><span>Инструкции этапа</span><textarea [ngModel]="vm.stageDraft(stage.id).instructions" (ngModelChange)="vm.updateStageDraft(stage.id, { instructions: $event })" [name]="'instructions-' + stage.id" rows="3"></textarea></label>
+                    <label><span>Модель этапа <small>необязательно</small></span><div class="select-with-clear"><select [ngModel]="vm.stageDraft(stage.id).modelOverride" (ngModelChange)="vm.setStageModelOverride(stage.id, $event)" [name]="'model-' + stage.id"><option value="">Модель процесса по умолчанию</option>@for (group of vm.modelGroups(vm.stageDraft(stage.id).modelOverride); track group.providerId) { <optgroup [label]="group.providerId">@for (model of group.models; track model.id) { <option [value]="model.id">{{ model.name }}</option> }</optgroup> }</select><button appButton class="icon-button" type="button" [attr.aria-label]="'Сбросить модель этапа ' + (stageIndex + 1)" [disabled]="!vm.stageDraft(stage.id).modelOverride" (click)="vm.setStageModelOverride(stage.id, '')"><app-icon name="close" [size]="14" /></button></div></label>
+                    <label><span>Вариант размышлений <small>наследуется от процесса</small></span><div class="select-with-clear"><select [ngModel]="vm.stageDraft(stage.id).variantOverride" (ngModelChange)="vm.updateStageDraft(stage.id, { variantOverride: $event })" [name]="'variant-' + stage.id"><option value="">Вариант процесса по умолчанию</option>@for (variant of vm.variantOptions(vm.stageEffectiveModel(stage.id), vm.stageDraft(stage.id).variantOverride); track variant.id) { <option [value]="variant.id">{{ variant.label }}</option> }</select><button appButton class="icon-button" type="button" [attr.aria-label]="'Сбросить вариант размышлений этапа ' + (stageIndex + 1)" [disabled]="!vm.stageDraft(stage.id).variantOverride" (click)="vm.updateStageDraft(stage.id, { variantOverride: '' })"><app-icon name="close" [size]="14" /></button></div></label>
+                    <div class="effective-model"><span class="model-label">ИСПОЛЬЗУЕМЫЙ ПРОФИЛЬ</span><strong>{{ vm.stageEffectiveModel(stage.id) || 'Модель не настроена' }} · {{ vm.stageDraft(stage.id).variantOverride || vm.variantDraft() || 'вариант OpenCode по умолчанию' }}</strong></div>
+                    @if (stage.backwardTargets.length > 0 && !vm.stageDraft(stage.id).workflow) {
+                      <label><span>Повторить предыдущий этап <small>с ограничением числа повторов</small></span><select [ngModel]="vm.stageDraft(stage.id).backwardTargetStageId" (ngModelChange)="vm.updateStageDraft(stage.id, { backwardTargetStageId: $event })" [name]="'backward-' + stage.id"><option value="">Без повтора</option>@for (target of stage.backwardTargets; track target.id) { <option [value]="target.id">{{ target.label }}</option> }</select></label>
+                      @if (vm.stageDraft(stage.id).backwardTargetStageId) { <label class="repeat-limit"><span>Максимум повторов</span><input type="number" min="1" max="100" [ngModel]="vm.stageDraft(stage.id).maxRepeats" (ngModelChange)="vm.updateStageDraft(stage.id, { maxRepeats: +$event })" [name]="'repeat-limit-' + stage.id" /></label> }
+                    }
+                  </div>
+                  <app-stage-behavior [criteria]="vm.stageDraft(stage.id).completionCriteria" [workflow]="vm.stageDraft(stage.id).workflow" [targets]="stage.transitionTargets" (criteriaChange)="vm.updateStageDraft(stage.id, { completionCriteria: $event })" (workflowChange)="vm.setStageWorkflow(stage.id, $event)" />
+                  <div class="stage-footer"><span>{{ vm.stageDraft(stage.id).workflow ? 'Переход выбирает агент по условию' : stage.backwardLinkLabel || 'Переход к следующему этапу' }}</span><button appButton class="button button-small button-quiet" type="button" (click)="vm.saveStage(block.id, stage.id)" [disabled]="vm.saving()">Сохранить этап</button></div>
+                </article>
+              }
+            </div>
+            <form class="add-stage-row" (ngSubmit)="vm.addStage(block.id)"><app-icon name="add" [size]="15" /><input [ngModel]="vm.newStageTitle(block.id)" (ngModelChange)="vm.setNewStageTitle(block.id, $event)" [name]="'new-stage-title-' + block.id" placeholder="Название этапа…" required /><input [ngModel]="vm.newStageInstructions(block.id)" (ngModelChange)="vm.setNewStageInstructions(block.id, $event)" [name]="'new-stage-instructions-' + block.id" placeholder="Инструкции нового этапа…" required /><button appButton class="text-button" type="submit" [disabled]="vm.saving() || !vm.newStageTitle(block.id).trim() || !vm.newStageInstructions(block.id).trim()">Добавить этап</button></form>
+          </section>
+        }
+      </div>
+
+      <form class="add-block-row" (ngSubmit)="vm.addBlock()"><app-icon name="add" [size]="16" /><input [ngModel]="vm.newBlockInstructions()" (ngModelChange)="vm.setNewBlockInstructions($event)" name="newBlockInstructions" placeholder="Начните новый блок с инструкций первого этапа…" /><button appButton class="button button-quiet" type="submit" [disabled]="vm.saving() || !vm.newBlockInstructions().trim()">Добавить блок</button></form>
+      }
+    }
+  </main>
+</div>
+}

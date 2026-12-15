@@ -1,0 +1,37 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "openai": {
+      "models": {
+        "gpt-image-2": {
+          "name": "GPT Image 2 (ChatGPT)",
+          "type": "image",
+          "disabled": false,
+          "package": "@opencode/ai/providers/openai/images",
+          "capabilities": {
+            "tools": false,
+            "input": ["text", "image"],
+            "output": ["image"]
+          }
+        }
+      }
+    }
+  },
+  "experimental": {
+    "image_generate": {
+      "model": "openai/gpt-image-2"
+    }
+  },
+  "permissions": [
+    {
+      "action": "experimental_image_generate",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "experimental_image_generate",
+      "resource": "openai/gpt-image-2",
+      "effect": "allow"
+    }
+  ]
+}

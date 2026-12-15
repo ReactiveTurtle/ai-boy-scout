@@ -1,0 +1,20 @@
+@if (vm().plans().length || vm().error()) {
+  <section class="scripts" [class.failed]="vm().failed()" aria-label="Выполнение скриптов этапов">
+    <div class="heading"><strong>Скрипты этапов · {{ vm().summary() }}</strong><a [routerLink]="vm().settingsLink" fragment="stage-scripts">Настройка</a></div>
+    @if (vm().error()) { <p role="alert">{{ vm().error() }}</p> }
+    <details><summary>Результаты и диагностика</summary>
+      @for (plan of vm().plans(); track plan.executionId) {
+        <div class="plan"><p>Версия настройки {{ plan.configurationRevision }} · Исполнение <code>{{ plan.executionId }}</code></p><code>{{ plan.directory }}</code>
+          @for (attempt of plan.attempts; track attempt.id) {
+            <details class="attempt" [class.failed]="attempt.failed"><summary>{{ attempt.phaseLabel }} · {{ attempt.title }} · {{ attempt.stateLabel }}</summary>
+              @if (attempt.error) { <p class="error">{{ attempt.error }}</p> }
+              @if (attempt.exitCode !== null) { <p>Код завершения: {{ attempt.exitCode }}</p> }
+              <pre>{{ attempt.output || 'Вывод ещё не сохранён.' }}</pre>
+            </details>
+          }
+        </div>
+      }
+    </details>
+    <button appButton class="text-button" type="button" [disabled]="vm().loading()" (click)="vm().refresh()">Обновить состояние скриптов</button>
+  </section>
+}

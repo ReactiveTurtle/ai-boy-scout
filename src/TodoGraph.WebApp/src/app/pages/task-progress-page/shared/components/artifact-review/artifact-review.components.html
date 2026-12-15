@@ -1,0 +1,55 @@
+<section class="document-workspace" aria-label="Документы задачи">
+  <header>
+    <div><h2>Документы задачи</h2><small>Актуальные требования и решения, принятые в коде</small></div>
+    @if (!readOnly()) { <button appButton class="primary" type="button" [disabled]="busy() || !canSubmit() || selectedCount() === 0" (click)="submitReview.emit()">Передать замечания в этап ({{ selectedCount() }})</button> }
+  </header>
+  @if (showNavigation()) { <nav aria-label="Выбор документа">
+    <button appButton type="button" [disabled]="!requirements()" [class.active]="current()?.documentType === 'Requirements'" [attr.aria-pressed]="current()?.documentType === 'Requirements'" (click)="choose(requirements()!.rootId)">Требования</button>
+    <button appButton type="button" [disabled]="!engineering()" [class.active]="current()?.documentType === 'EngineeringDecisions'" [attr.aria-pressed]="current()?.documentType === 'EngineeringDecisions'" (click)="choose(engineering()!.rootId)">Инженерные решения</button>
+    <button appButton type="button" [disabled]="!resolution()" [class.active]="current()?.documentType === 'ReviewResolution'" (click)="choose(resolution()!.rootId)">Разбор замечаний</button>
+    @if (otherDocuments().length) { <label class="other-documents"><span>Другие документы</span><select [ngModel]="currentOtherRoot()" (ngModelChange)="choose($event)"><option value="" disabled>Выберите документ</option>@for (document of otherDocuments(); track document.rootId) { <option [value]="document.rootId">{{ document.name }}</option> }</select></label> }
+  </nav> }
+  @if (current(); as document) {
+    <article class="current-document" [attr.data-artifact-id]="document.id">
+      <app-artifact-role [role]="document.role ?? null" [readOnly]="readOnly()" [busy]="busy()" (changed)="roleChange.emit({ artifactId: document.id, role: $event })" />
+      <div class="document-toolbar">
+        <div class="document-heading"><h3>{{ document.documentType === 'Requirements' ? 'Требования' : document.documentType === 'EngineeringDecisions' ? 'Инженерные решения' : document.name }}</h3><small>{{ document.name }} · актуальная редакция · {{ document.createdAt }}</small></div>
+        <div class="document-actions">
+          <div class="document-action-buttons">
+            <button appButton class="copy-document" type="button" [disabled]="copyStatus() === 'copying'" title="Скопировать исходный Markdown целиком" (click)="copyDocument()"><app-icon [name]="copyStatus() === 'copied' ? 'check' : 'content_copy'" [size]="16" />{{ copyStatus() === 'copying' ? 'Копируем…' : copyStatus() === 'copied' ? 'Скопировано' : 'Копировать документ' }}</button>
+            @if (!readOnly()) { <button appButton type="button" [disabled]="busy()" (click)="commentDocument()">Комментарий к документу</button> }
+          </div>
+          <small class="copy-feedback" [class.copy-error]="copyStatus() === 'failed'" role="status">{{ copyStatus() === 'copied' ? 'Markdown скопирован в буфер обмена.' : copyStatus() === 'failed' ? 'Не удалось скопировать документ. Попробуйте ещё раз.' : '' }}</small>
+        </div>
+      </div>
+      @if (!document.documentType && !readOnly() && canAdopt()) { <div class="adoption"><small>Укажите назначение существующего документа:</small><button appButton type="button" [disabled]="busy() || !!requirements()" (click)="adopt.emit({ artifactId: document.id, documentType: 'Requirements' })">Использовать как требования</button><button appButton type="button" [disabled]="busy() || !!engineering()" (click)="adopt.emit({ artifactId: document.id, documentType: 'EngineeringDecisions' })">Использовать как инженерные решения</button></div> }
+      <div class="document-body" aria-label="Текст документа">
+        @for (row of rows(); track row.key) {
+          <div class="review-block" [class.range-selected]="row.selected" [attr.data-start-line]="row.startLine" [attr.data-end-line]="row.endLine">
+            <app-rendered-markdown-block [block]="row" [readOnly]="readOnly() || busy()" [commentCount]="row.comments.length" (comment)="selectBlock(row, $event)" />
+            @if (row.composer && !readOnly()) { <div class="inline-discussion"><ng-container *ngTemplateOutlet="composer" /></div> }
+            @for (comment of row.comments; track comment.id) { <div class="inline-discussion"><app-document-comment [comment]="comment" [readOnly]="readOnly()" [busy]="busy()" (selectComment)="selectComment.emit($event)" (openReport)="choose($event)" /></div> }
+          </div>
+        }
+        @if (detachedComposer() && !readOnly()) { <div class="document-level"><ng-container *ngTemplateOutlet="composer" /></div> }
+        @if (documentComments().length) { <section class="document-level" aria-label="Комментарии к документу"><h3>Комментарии к документу</h3>@for (comment of documentComments(); track comment.id) { <app-document-comment [comment]="comment" [readOnly]="readOnly()" [busy]="busy()" (selectComment)="selectComment.emit($event)" (openReport)="choose($event)" /> }</section> }
+        @if (previousComments().length) { <details class="previous-comments document-level" [open]="previousOpen()"><summary>Замечания к прежним редакциям ({{ previousComments().length }})</summary>@for (comment of previousComments(); track comment.id) { <app-document-comment [comment]="comment" [readOnly]="readOnly()" [busy]="busy()" (selectComment)="selectComment.emit($event)" (openReport)="choose($event)" /> }</details> }
+      </div>
+    </article>
+  }
+  @if (!readOnly()) { <footer>Нажмите на строку, чтобы оставить комментарий под ней. «+» появляется при наведении на номер строки. Shift-клик расширяет диапазон. Передача замечаний не означает принятие результата.</footer> }
+</section>
+<ng-template #composer>
+  @if (target(); as target) {
+    <div class="comment-composer">
+      <strong>{{ target.anchor ? 'Комментарий к строкам ' + target.anchor.startLine + '–' + target.anchor.endLine : 'Комментарий к документу' }}</strong>
+      @if (target.artifactId !== current()?.id) { <p class="edition-note" role="status">Документ обновлён. Комментарий сохранится к ранее выбранной редакции и цитате.</p> }
+      @if (target.anchor) { <pre class="quote">{{ target.anchor.quotedText || '(пустая строка)' }}</pre> }
+      <app-agent-context-form textLabel="Замечание" [textRequired]="true" [text]="drafts()[target.artifactId] || ''" (textChange)="editDraft($event)"
+        [files]="files()" (filesChange)="setFiles($event)" [disabled]="busy()" submitLabel="Добавить комментарий" (submitContext)="saveComment()">
+        <button context-actions appButton type="button" [disabled]="busy()" (click)="cancelDraft()">Отмена</button>
+      </app-agent-context-form>
+      @if (message()) { <small role="status">{{ message() }}</small> }
+    </div>
+  }
+</ng-template>

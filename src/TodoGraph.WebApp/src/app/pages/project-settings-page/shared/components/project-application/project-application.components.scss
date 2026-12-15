@@ -1,0 +1,19 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; margin-bottom: 24px; }
+.application-card { background: $surface; border: 1px solid $line; border-radius: 16px; padding: 24px; min-width: 0; }
+.heading, .action-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.heading > div { flex: 1 1 320px; min-width: 0; }
+h2 { font-size: $text-section; line-height: $leading-heading; margin: 0; }
+h3 { font-size: $text-lead; line-height: $leading-heading; margin: 0; }
+p { margin: 8px 0; font-size: $text-body; line-height: $leading-body; overflow-wrap: anywhere; }
+.heading p, .registered { color: $muted; font-size: $text-small; }
+.project-actions { display: grid; gap: 16px; margin: 20px 0; }
+.project-action { min-width: 0; padding-top: 16px; border-top: 1px solid $line; }
+code, pre { font-size: $text-small; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.error { color: $danger; padding: 8px 0; overflow-wrap: anywhere; }
+details { min-width: 0; margin-top: 12px; }
+details details { border-left: 2px solid $line; padding-left: 12px; }
+summary { cursor: pointer; overflow-wrap: anywhere; font-size: $text-small; }
+pre { background: $canvas; padding: 12px; max-height: 320px; overflow: auto; }
+.button { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .application-card { padding: 16px; } }

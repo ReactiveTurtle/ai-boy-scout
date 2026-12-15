@@ -1,0 +1,10 @@
+{
+  "id": "fixture-local",
+  "name": "Локальный тестовый источник",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "dependencies": [],
+  "contributions": [
+    { "slot": "worktree.remarks", "entry": "ui/main.js", "element": "tg-fixture-local", "order": 20, "title": "Локальный источник" }
+  ]
+}

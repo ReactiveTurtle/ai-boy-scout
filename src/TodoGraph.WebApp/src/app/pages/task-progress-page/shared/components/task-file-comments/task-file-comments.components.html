@@ -1,0 +1,18 @@
+<section class="file-comments" aria-label="Файловые комментарии">
+  <details class="comment-history" [hidden]="!historyVisible()" [open]="vm().historyOpen()" (toggle)="vm().setHistoryOpen($any($event.target).open)">
+    <summary><app-icon name="forum" [size]="18" /><span>История комментариев к файлам</span><span class="history-count">{{ vm().loaded() ? 'Загружено: ' + vm().historyCount() : vm().loading() ? 'Загрузка…' : 'Не загружена' }}</span></summary>
+    @if (historyVisible()) {
+    <div class="history-body">
+      <div class="history-toolbar"><p class="muted">История задачи, включая прежние запуски и файлы вне текущего Diff. Сохранение заметки само по себе не передаёт её агенту.</p><button appButton class="button button-quiet" type="button" [disabled]="vm().loading()" (click)="vm().refreshHistory()">Обновить историю</button></div>
+      @if (vm().filter(); as path) { <p class="history-filter">Путь: <code>{{ path }}</code><button appButton class="button button-quiet" type="button" (click)="vm().showHistory()">Все файлы</button></p> }
+      @if (vm().historyError(); as error) { <p class="error" role="alert">{{ error }}</p> }
+      @if (vm().loading()) { <p class="muted" role="status">Загружаем историю…</p> }
+      <app-task-file-comment-entries [vm]="vm()" [items]="vm().items()" />
+      @if (!vm().items().length) {
+        @if (vm().loaded() && !vm().loading()) { <p class="muted">{{ vm().filter() ? 'В загруженной части истории нет комментариев к этому пути.' : 'Комментариев пока нет.' }}</p> }
+      }
+      @if (vm().hasMore()) { <button appButton class="button button-quiet history-more" type="button" [disabled]="vm().loading()" (click)="vm().more()">Загрузить прежние комментарии</button> }
+    </div>
+    }
+  </details>
+</section>

@@ -1,0 +1,12 @@
+@use '../../../../../tokens' as *;
+
+:host { display: block; margin: 14px 0; }
+section { padding: 16px; border: 1px solid #dfe8e1; border-radius: 10px; background: #fafcf9; }
+label { display: grid; gap: 6px; font-size: $text-small; color: #334c3c; }
+input, textarea, select { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #d7e0d9; border-radius: 6px; padding: 8px; font: inherit; font-size: $text-body; background: white; }
+.check { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.check input { width: auto; }
+.entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; border-top: 1px solid #dfe8e1; padding: 12px 0; }
+button { padding: 7px 12px; border: 1px solid #b9cdbf; border-radius: 6px; background: white; color: #265437; cursor: pointer; }
+p { font-size: $text-small; color: #607366; }
+@media (max-width: 700px) { .entry { grid-template-columns: 1fr; } }

@@ -6,6 +6,7 @@ namespace TodoGraph.Domain.Projects;
 public sealed class Project : AggregateRoot
 {
     private readonly List<ProjectTask> tasks = [];
+    private string fullPath = string.Empty;
 
     private Project(string name, string fullPath)
     {
@@ -14,14 +15,17 @@ public sealed class Project : AggregateRoot
     }
 
     public string Name { get; private set; } = string.Empty;
-    public string FullPath { get; private set; } = string.Empty;
+    // EF can populate the backing field from legacy rows containing duplicate separators.
+    public string FullPath { get => Path.GetFullPath(fullPath); private set => fullPath = value; }
     public IReadOnlyCollection<ProjectTask> Tasks => tasks.AsReadOnly();
 
     public static Project Create(string name, string fullPath) => new(name, fullPath);
 
-    public ProjectTask CreateTask(string description)
+    public ProjectTask CreateTask(string description, IReadOnlyList<ProjectTaskImage> images)
     {
+        ArgumentNullException.ThrowIfNull(images);
         var task = new ProjectTask(description);
+        foreach (var image in images) task.AddImage(image);
         tasks.Add(task);
         return task;
     }
@@ -38,6 +42,6 @@ public sealed class Project : AggregateRoot
     {
         if (string.IsNullOrWhiteSpace(fullPath) || !Path.IsPathFullyQualified(fullPath))
             throw new ArgumentException("Project full path must be an absolute path.", nameof(fullPath));
-        return fullPath;
+        return Path.GetFullPath(fullPath);
     }
 }

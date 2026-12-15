@@ -1,0 +1,5 @@
+<section aria-label="Чат разработки" class="coordinator-chat">
+  <div class="chat-context"><ng-content select="[chat-context]" /></div>
+  <app-plugin-slot class="fill" slot="development.dialog" pluginId="development-chat" [context]="vm().pluginContext()" (managed)="vm().pluginManaged.set($event)" />
+  <div id="development-stage-actions" tabindex="-1"><ng-content select="[chat-question]" /></div>
+</section>

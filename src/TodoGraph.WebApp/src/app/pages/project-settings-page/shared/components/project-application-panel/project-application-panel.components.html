@@ -1,0 +1,52 @@
+<section class="panel-card" id="application-panel" aria-label="Панель приложения">
+  <h2>Панель приложения</h2>
+  <p class="meta">Версия {{ vm().revision() }} · {{ vm().presets().length }} сценариев · {{ vm().checks().length }} HTTP-проверок@if (vm().dirty()) { · Есть несохранённые изменения }</p>
+  <p>Именованные сценарии для кнопок в задаче. Команды не добавляются и не исполняются при сохранении.</p>
+  <p>{{ vm().profileHint() }}</p>
+  @if (vm().loading()) { <p role="status">Загружаем панель…</p> }
+  @if (vm().error()) { <p class="error" role="alert">{{ vm().error() }}</p> }
+  @if (vm().notice()) { <p role="status">{{ vm().notice() }}</p> }
+  @for (preset of vm().presets(); track preset.id) {
+    <details class="preset-editor" [open]="vm().expandedId() === preset.id">
+      <summary>{{ preset.title || 'Сценарий без названия' }}</summary>
+      <fieldset [disabled]="vm().saving()">
+        <label class="title">Название сценария<input type="text" maxlength="120" [ngModel]="preset.title" (ngModelChange)="vm().title(preset.id, $event)" /></label>
+        @if (preset.components.length) {
+          <div class="components" role="group" aria-label="Компоненты сценария">
+            @for (component of preset.components; track component.name) {
+              <label class="component"><input type="checkbox" [checked]="component.selected" (change)="vm().component(preset.id, component.name, $any($event.target).checked)" /><span>{{ component.name }}@if (component.requiresLabel) { <small>{{ component.requiresLabel }}</small> }</span></label>
+            }
+          </div>
+        } @else if (preset.fullLaunch) { <p>Полный состав текущего профиля.</p> }
+        @for (missing of preset.missing; track missing) { <p class="error">Недоступный компонент: {{ missing }} <button appButton class="button button-quiet" type="button" (click)="vm().component(preset.id, missing, false)">Убрать компонент</button></p> }
+        <button appButton class="button button-quiet" type="button" (click)="vm().remove(preset.id)">Удалить сценарий</button>
+      </fieldset>
+    </details>
+  } @empty { @if (!vm().loading()) { <p>Сценариев пока нет — в задаче доступен обычный запуск приложения.</p> } }
+  <h3>HTTP-проверки готовности</h3>
+  <p>Для работающего экземпляра выполняются автоматически при наблюдении задачи. Только HTTP GET на 127.0.0.1 и порт сервиса этой задачи; без redirect, паролей и cookies. Укажите известный безопасный endpoint — не угадывайте его.</p>
+  @for (check of vm().checks(); track check.id) {
+    <details class="http-check" [open]="vm().expandedId() === check.id">
+      <summary>{{ check.title || 'HTTP-проверка без названия' }}</summary>
+      <fieldset [disabled]="vm().saving()">
+      <div class="check-fields">
+        <label>Название проверки<input type="text" maxlength="120" [ngModel]="check.title" (ngModelChange)="vm().changeCheck(check.id, 'title', $event)" /></label>
+        <label>Сервис<select aria-label="Сервис" [ngModel]="check.service" (ngModelChange)="vm().changeCheck(check.id, 'service', $event)"><option value="">Выберите сервис</option>@for (service of vm().services(); track service) { <option [value]="service">{{ service }}</option> }</select></label>
+        <label>Когда проверять<select aria-label="Когда проверять" [ngModel]="check.component || ''" (ngModelChange)="vm().changeCheck(check.id, 'component', $event)"><option value="">При любом составе</option>@for (component of vm().components(); track component) { <option [value]="component">Когда выбран {{ component }}</option> }</select></label>
+        <label>HTTP-порт<input type="number" min="1" max="65535" [ngModel]="check.port" (ngModelChange)="vm().numberCheck(check.id, 'port', $event)" /></label>
+        <label>Путь проверки<input type="text" placeholder="/health" maxlength="512" [ngModel]="check.path" (ngModelChange)="vm().changeCheck(check.id, 'path', $event)" /></label>
+        <label>Ожидаемый HTTP-статус<input type="number" min="200" max="299" [ngModel]="check.expectedStatus" (ngModelChange)="vm().numberCheck(check.id, 'expectedStatus', $event)" /></label>
+        <label>Timeout, секунд<input type="number" min="1" max="10" [ngModel]="check.timeoutSeconds" (ngModelChange)="vm().numberCheck(check.id, 'timeoutSeconds', $event)" /></label>
+      </div>
+      <button appButton class="button button-quiet" type="button" (click)="vm().removeCheck(check.id)">Удалить HTTP-проверку</button>
+      </fieldset>
+    </details>
+  } @empty { <p>HTTP-готовность не настроена; наличие процессов и портов не означает прохождение HTTP-проверки.</p> }
+  <button appButton class="button button-quiet" type="button" [disabled]="!vm().canAddCheck()" (click)="vm().addCheck()">Добавить HTTP-проверку</button>
+  @if (vm().dirty() && vm().validationReason()) { <p class="error" role="status">{{ vm().validationReason() }}</p> }
+  <div class="actions">
+    <button appButton class="button button-quiet" type="button" [disabled]="!vm().canAdd()" (click)="vm().add()">Добавить сценарий</button>
+    <button appButton class="button button-primary" type="button" [disabled]="!vm().canSave()" (click)="vm().save()">Сохранить панель</button>
+    <button appButton class="button button-quiet" type="button" [disabled]="vm().loading() || vm().saving()" (click)="vm().load()">Перечитать панель</button>
+  </div>
+</section>

@@ -1,0 +1,27 @@
+<section aria-label="Git задачи" [attr.aria-busy]="vm().busy()">
+  <header>
+    <span class="label">Git</span>
+    @if (vm().branch(); as branch) { <code class="branch">{{ branch }}</code> }
+    @if (vm().stateLabel(); as state) { <span class="state" [class.attention]="vm().needsAttention()" role="status">{{ state }}</span> }
+    <div class="actions">
+      <button appButton class="text-button" type="button" [disabled]="vm().busy()" (click)="vm().refresh()">Обновить состояние</button>
+      @if (vm().ready()) { <button appButton class="text-button" type="button" [disabled]="!vm().canFetch()" (click)="vm().refresh(true)">{{ vm().fetching() ? 'Получаем из origin…' : 'Обновить origin базы' }}</button> }
+    </div>
+  </header>
+  @if (vm().busy() && !vm().branch()) { <p role="status">Проверяем Git-состояние…</p> }
+  @if (vm().message(); as message) { <p role="status">{{ message }}</p> }
+  @if (vm().error(); as error) { <p class="error" role="alert">{{ error }}</p> }
+  @if (vm().originError(); as error) { <p class="error" role="status">{{ error }}</p> }
+  @if (vm().originBaseRef(); as base) {
+    <div class="comparison"><span>Относительно <code>{{ base }}</code></span>
+      @if (vm().comparison(); as counts) { <span class="counts" aria-label="Расхождение с origin базы"><span>ahead <b>{{ counts.ahead }}</b></span><span>behind <b>{{ counts.behind }}</b></span></span> }
+    </div>
+    <p class="freshness">{{ vm().freshness() }}</p>
+  }
+  @if (vm().worktreePath(); as path) {
+    <details><summary>Рабочая папка и подробности</summary>
+      <dl><div><dt>Worktree</dt><dd><code>{{ path }}</code></dd></div><div><dt>Состояние прочитано</dt><dd>{{ vm().observedAt() }}</dd></div></dl>
+      <p>Обновление origin получает только базовую ветку. Рабочая ветка, файлы, upstream и локальные коммиты не меняются. Ahead/behind — число коммитов, не файлов.</p>
+    </details>
+  }
+</section>

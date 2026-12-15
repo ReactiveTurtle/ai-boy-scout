@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <Version Condition="'$(PluginFixtureVersion)' != ''">$(PluginFixtureVersion)</Version>
+    <DefineConstants Condition="'$(PluginFixtureVersion)' == '1.1.0'">$(DefineConstants);RELOAD_V2</DefineConstants>
+    <DefineConstants Condition="'$(ExplicitServiceBinding)' == 'true'">$(DefineConstants);EXPLICIT_SERVICE_BINDING</DefineConstants>
+    <DefineConstants Condition="'$(OwnedJsonMetadata)' == 'true'">$(DefineConstants);OWNED_JSON_METADATA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../../src/Modules/Contracts/ModuleContracts.csproj" />
+    <ProjectReference Include="../Contracts/PluginReloadProbe.Contracts.csproj" />
+  </ItemGroup>
+</Project>

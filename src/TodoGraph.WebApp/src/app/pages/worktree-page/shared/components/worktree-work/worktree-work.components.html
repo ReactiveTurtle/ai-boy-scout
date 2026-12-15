@@ -1,0 +1,77 @@
+<section class="process-context" aria-label="Управление процессом worktree" [attr.aria-busy]="vm().loading() || vm().busy()">
+  @if (vm().run() || vm().loading() || vm().busy() || vm().error()) {
+  <header class="process-overview">
+    @if (vm().run(); as run) { <div class="current-process"><app-icon name="account_tree" [size]="20" /><strong>{{ run.processName }}</strong><span class="status-badge" [class.attention]="!!run.currentUserPrompt || !!run.error || run.status === 'Blocked'">{{ vm().status() }}</span>@if (vm().currentStage(); as stage) { <span>{{ stage }}</span> }</div> }
+    <div class="process-tools">
+      @if (vm().loading() || vm().busy()) { <span class="work-preloader" role="status" [attr.aria-label]="vm().busy() ? 'Сохраняем действие процесса' : vm().currentLoaded() ? 'Обновление работы в worktree' : 'Загрузка работы в worktree'"></span> }
+      <button appButton type="button" class="icon-button" aria-label="Перечитать состояние" title="Перечитать состояние" [disabled]="vm().loading() || vm().busy()" (click)="vm().refresh()"><app-icon name="refresh" [size]="20" /></button>
+    </div>
+  </header>
+  }
+  @if (vm().error(); as error) { <p class="notice notice-error" role="alert">{{ error }}</p> }
+  @if (vm().uncertain()) { <p role="alert">Исход предыдущей отправки неизвестен. Новые отправки заблокированы. Адрес исходной отправки: {{ vm().pendingDirectory() || 'не удалось восстановить' }}.</p><button appButton type="button" class="button button-quiet" [disabled]="vm().busy() || !vm().pendingDirectory()" (click)="vm().retry()">Проверить исходный запрос</button> }
+  @if (vm().commandUncertain()) { <p role="alert">Перед следующим действием перечитайте состояние. Предыдущее действие автоматически не повторяется.</p> }
+  @if (vm().panel() === 'context') {
+  <section class="context-panel" aria-label="Контекст worktree">
+    <header class="panel-heading"><h3>Контекст worktree</h3><button appButton type="button" class="icon-button" aria-label="Закрыть контекст worktree" (click)="vm().closePanel()"><app-icon name="close" [size]="20" /></button></header>
+    <p class="hint">Контекст этого worktree. Сохранение не создаёт задачу и не запускает процесс. Уже отправленное агенту сообщение не переписывается.</p>
+    <label>Описание<textarea aria-label="Описание работы в worktree" rows="4" maxlength="32000" [value]="vm().description()" [disabled]="!vm().canAct()" (input)="vm().editDescription($any($event.target).value)"></textarea></label>
+    <button appButton type="button" class="button button-primary" [disabled]="!vm().canAct() || !vm().descriptionDirty()" (click)="vm().saveDescription()"><app-icon name="check" [size]="19" />Сохранить описание</button>
+    @if (vm().context()?.refinedDescription; as refined) { <details><summary>Уточнение процесса</summary><app-markdown [source]="refined" /></details> }
+  </section>
+  }
+  @if (vm().run(); as run) {
+    @if (run.error) { <p class="notice notice-error" role="alert">{{ run.error }}</p> }
+    @if (run.currentUserPrompt) { <section class="human-wait" aria-label="Запрос процесса"><div class="attention-heading"><app-icon name="chat_bubble" [size]="22" /><h2>Нужен ваш ответ</h2></div><app-markdown [source]="run.currentUserPrompt" />
+      @for (field of vm().fields(); track field.id) {
+        <label>{{ field.label }}
+          @if (field.kind === 'Checkbox') { <input type="checkbox" [disabled]="!vm().canAct()" [checked]="vm().values()[field.id] === 'true'" (change)="vm().setValue(field.id, $any($event.target).checked ? 'true' : 'false')" /> }
+          @else { <textarea rows="2" [disabled]="!vm().canAct()" [value]="vm().values()[field.id] || ''" (input)="vm().setValue(field.id, $any($event.target).value)"></textarea> }
+        </label>
+      }
+      @if (run.isWaitingForRoute || vm().actions().length) {
+        <p class="hint">Изучите текущие документы ниже и отметьте передаваемые версии. Одобрение относится к этим версиям, а не выдаёт разрешение на операции.</p>
+        @for (document of vm().documents(); track document.id) {
+          <details><summary>{{ document.name }}</summary><app-markdown [source]="document.content" /></details>
+          <label class="document-choice"><input type="checkbox" [disabled]="!vm().canAct()" [checked]="vm().selectedArtifacts().includes(document.id)" (change)="vm().selectArtifact(document.id, $any($event.target).checked)" />Передать документ «{{ document.name }}»</label>
+        }
+      }
+      @if (run.isWaitingForRoute) {
+        <div class="controls">
+          @for (route of run.currentStageWorkflow?.transitions || []; track route.id) {
+            <div><p>{{ route.condition || 'Безусловный переход' }}</p><button appButton type="button" class="button button-primary" [disabled]="!vm().canAct()" (click)="vm().command('route-choice', route.id)">{{ route.requiresApproval ? 'Одобрить и перейти: ' : 'Перейти: ' }}{{ route.label || route.condition || 'Следующий этап' }}</button></div>
+          }
+        </div>
+      } @else if (vm().actions().length) {
+        <div class="controls">@for (action of vm().actions(); track action.id) { <button appButton type="button" class="button" [class.button-primary]="action.isApproval" [disabled]="!vm().canAct()" (click)="vm().command('continue', action.id)">{{ action.label }}</button> }</div>
+      } @else if (run.status === 'WaitingForUser') {
+        <label>Ответ<textarea aria-label="Ответ процессу worktree" rows="3" [disabled]="!vm().canAct()" [value]="vm().response()" (input)="vm().response.set($any($event.target).value)"></textarea></label>
+        <button appButton type="button" class="button button-primary" [disabled]="!vm().canAct() || !vm().response().trim()" (click)="vm().command('user-response')">Отправить ответ</button>
+      }
+    </section> }
+    <div class="controls">
+      @if (vm().active() && run.status !== 'Stopping') { <button appButton type="button" class="button button-quiet" [disabled]="!vm().canAct()" (click)="vm().command('stop')">Остановить процесс</button> }
+      @if (run.status === 'Stopped') { <button appButton type="button" class="button button-quiet" [disabled]="!vm().canAct()" (click)="vm().command('resume')">Возобновить процесс</button> }
+      @if (run.status === 'Blocked') { <button appButton type="button" class="button button-quiet" [disabled]="!vm().canAct()" (click)="vm().command('retry')">Повторить этап</button> }
+      @if (vm().chat(); as chat) { <a [href]="chat" target="_blank" rel="noopener noreferrer">Чат текущего этапа</a> }
+    </div>
+  }
+  @if (vm().panel() === 'start') {
+  <section class="start-panel" aria-label="Выбор процесса" [attr.aria-busy]="vm().catalogLoading()">
+    <header class="panel-heading"><h3>Выбрать процесс</h3><button appButton type="button" class="icon-button" aria-label="Закрыть выбор процесса" (click)="vm().closePanel()"><app-icon name="close" [size]="20" /></button></header>
+    <p class="hint">Процесс — необязательный помощник. Его остановка и смена не удаляют worktree, описание или замечания.</p>
+    @if (vm().catalogLoading()) { <span class="work-preloader" role="status" aria-label="Загрузка каталога процессов"></span> }
+    @if (vm().catalogError(); as error) { <p role="alert">{{ error }}</p><button appButton type="button" (click)="vm().loadProcesses()">Повторить загрузку процессов</button> }
+    @if (vm().catalogLoaded() && !vm().catalogLoading() && !vm().catalogError() && !vm().catalog().length) { <p>Доступных процессов пока нет.</p> }
+    <div class="controls process-picker"><label>Процесс<select aria-label="Процесс для worktree" [disabled]="vm().catalogLoading() || !!vm().catalogError() || !vm().canAct()" [value]="vm().processId()" (change)="vm().processId.set($any($event.target).value)"><option value="">Выберите процесс…</option>@for (process of vm().catalog(); track process.id) { <option [value]="process.id">{{ process.name }}</option> }</select></label><button appButton type="button" class="button button-primary" [disabled]="!vm().canStart()" (click)="vm().start()"><app-icon name="play_arrow" [size]="20" />{{ vm().run() ? 'Запустить новый процесс' : 'Подключить процесс' }}</button></div>
+  </section>
+  }
+  @if (vm().panel() === 'results') {
+  <section class="results-panel" aria-label="Документы и история процессов">
+    <header class="panel-heading"><h3>Документы и история</h3><button appButton type="button" class="icon-button" aria-label="Закрыть документы и историю" (click)="vm().closePanel()"><app-icon name="close" [size]="20" /></button></header>
+    @if (vm().run(); as run) { <details><summary>Этапы и журнал</summary><ol>@for (stage of run.stages; track stage.stageId) { <li [class.current]="stage.stageId === run.currentStageId">{{ stage.position }} · {{ stage.title }}</li> }</ol>@for (entry of run.taskLog; track entry.sequence) { <article><strong>{{ entry.kind }} · {{ entry.sequence }}</strong><p>{{ entry.text }}</p></article> }</details>@for (document of vm().documents(); track document.id) { <details><summary>{{ document.name }}</summary><app-markdown [source]="document.content" /></details> } }
+  @if (vm().history().length) { <details class="run-history work-section"><summary><span class="section-icon"><app-icon name="history" [size]="21" /></span><span class="section-copy"><strong>История процессов worktree</strong></span><span class="count">{{ vm().history().length }}</span><app-icon class="section-chevron" name="expand_more" [size]="20" /></summary><div class="section-content">@for (run of vm().history(); track run.id) { <details><summary>{{ run.processName }} · {{ run.id }}</summary><p class="hint">Исторический запуск. Он не является текущим исполнением или новым одобрением.</p>@for (entry of run.taskLog; track entry.sequence) { <article><strong>{{ entry.kind }} · {{ entry.sequence }}</strong><p>{{ entry.text }}</p></article> }@for (document of run.artifacts; track document.id) { @if (document.kind === 'Markdown') { <details><summary>{{ document.name }} · {{ document.id }}</summary><app-markdown [source]="document.content" /></details> } }</details> }</div></details> }
+  @if (vm().legacy().length) { <details class="legacy work-section"><summary><span class="section-icon"><app-icon name="folder_open" [size]="21" /></span><span class="section-copy"><strong>Прежняя история по этому адресу</strong></span><span class="count">{{ vm().legacy().length }}</span><app-icon class="section-chevron" name="expand_more" [size]="20" /></summary><div class="section-content"><p class="hint">Это исторические задачи и исполнения. Совпадение папки не перепривязывает их к новому worktree-контексту.</p>@for (legacy of vm().legacy(); track legacy.taskId) { <p><a [routerLink]="['/projects', vm().projectId, 'tasks', legacy.taskId]">{{ legacy.title || 'Прежняя работа' }}</a> · {{ legacy.status || 'Без процесса' }}{{ legacy.archived ? ' · архив' : '' }}</p> }</div></details> }
+  </section>
+  }
+</section>

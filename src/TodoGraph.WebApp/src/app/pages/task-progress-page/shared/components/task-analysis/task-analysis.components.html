@@ -1,0 +1,220 @@
+<section aria-labelledby="task-analysis-heading">
+  <header>
+    <div><h2 id="task-analysis-heading">Анализ задачи</h2><p>Переходы и длительность → вопросы агента → адресная проверка источников.</p></div>
+    @if (!vm().showComment() || vm().commentLocked()) {
+      <button appButton type="button" [disabled]="!vm().hasRun() || vm().sending() || vm().continuationPending() || vm().controlPending() !== null" (click)="vm().start()">{{ vm().startLabel() }}</button>
+    }
+  </header>
+  @if (vm().showComment()) {
+    <div class="comment-form">
+      <app-agent-context-form textLabel="На что обратить внимание (необязательно)" [maxLength]="vm().commentLimit"
+        placeholder="Опишите неполадку: что произошло, где и чего вы ожидали."
+        [text]="vm().commentDraft()" (textChange)="vm().editComment($event)" [files]="vm().images()" (filesChange)="vm().setImages($event)"
+        [disabled]="vm().commentLocked()" [submitLabel]="vm().commentLocked() ? undefined : vm().startLabel()" (submitContext)="vm().start()">
+        <span context-actions class="comment-count">{{ vm().commentDraft().length }} / {{ vm().commentLimit }}</span>
+      </app-agent-context-form>
+      <p class="hint">Агент сначала смотрит историю, затем сам выбирает, какие ссылки открыть. Это не сплошное чтение архива и не разрешение менять задачу. Изображения сохраняются как наблюдения; текстовый разбор не подтверждает их визуальную проверку.</p>
+      @if (vm().budgetLabel(); as label) { <p class="hint">{{ label }}</p> }
+      @if (!vm().commentDraft().length && !vm().images().length) { <button appButton type="button" [disabled]="vm().commentLocked()" (click)="vm().composing.set(false)">Скрыть форму</button> }
+    </div>
+  }
+  @if (!vm().hasRun()) { <p class="hint">Анализ доступен после запуска процесса задачи.</p> }
+  @if (vm().error(); as error) { <p class="error" role="alert">{{ error }}</p> }
+  <button appButton type="button" class="history-toggle" [attr.aria-expanded]="vm().open()" aria-controls="task-analysis-history-panel" (click)="vm().toggle()">История и отчёты анализов <span aria-hidden="true">{{ vm().open() ? '▴' : '▾' }}</span></button>
+  <div id="task-analysis-history-panel" [hidden]="!vm().open()">
+    @if (vm().historyError(); as error) { <p class="error" role="alert">{{ error }}</p><button appButton type="button" (click)="vm().refresh()" [disabled]="vm().loading()">Повторить загрузку истории</button> }
+    @if (!vm().items().length) { <p>{{ vm().loading() ? 'Загружаем историю…' : 'Анализов пока нет.' }}</p> }
+    <ol class="analysis-history" aria-label="Запуски анализа задачи">
+      @for (item of vm().items(); track item.id) {
+        <li><button appButton type="button" class="history-entry" [disabled]="vm().continuationPending() || vm().controlPending() !== null" [class.selected]="item.selected" [attr.aria-pressed]="item.selected" [attr.aria-label]="'Открыть анализ #' + item.id" (click)="vm().select(item.id)">
+          <span><strong>Анализ #{{ item.id }}</strong><span class="metadata">{{ item.modeLabel }} · {{ item.createdLabel }}</span>@if (item.continuationLabel) { <span class="metadata">{{ item.continuationLabel }}</span> }</span>
+          <span class="state" [attr.data-tone]="item.tone">{{ item.statusLabel }}</span>
+        </button></li>
+      }
+    </ol>
+    @if (vm().hasMore()) { <button appButton type="button" [disabled]="vm().loadingMore()" (click)="vm().loadMore()">{{ vm().loadingMore() ? 'Загружаем прежние анализы…' : 'Показать прежние анализы' }}</button> }
+  </div>
+  @if (!vm().open() && vm().historyError(); as error) { <p class="error" role="alert">{{ error }}</p><button appButton type="button" (click)="vm().refresh()">Повторить загрузку истории</button> }
+  @if (vm().detailLoading() && !vm().selected()) { <p role="status">Загружаем выбранный анализ…</p> }
+  @if (vm().detailError(); as error) { <p class="error" role="alert">{{ error }}</p><button appButton type="button" (click)="vm().retryDetail()">Повторить загрузку отчёта</button> }
+  @if (vm().selected(); as detail) {
+    <article class="analysis-detail" [attr.aria-label]="'Отчёт анализа #' + detail.id" [attr.data-revision]="detail.revision">
+      <div class="detail-heading"><h3>Анализ #{{ detail.id }}</h3><span class="state" [attr.data-tone]="detail.tone" role="status">{{ detail.statusLabel }}</span></div>
+      @if (detail.isNavigation && detail.navigation; as navigation) {
+        <section class="cumulative-progress navigation-progress" aria-label="Адресное исследование истории">
+          <div class="progress-heading"><p>Агент исследует историю по ссылкам</p>
+            @if (detail.progress?.canPause || vm().controlPending() === 'pause') { <button appButton type="button" [disabled]="vm().sending() || (vm().controlPending() !== null && vm().controlPending() !== 'pause')" (click)="vm().control('pause')">{{ vm().controlPending() === 'pause' ? 'Повторить запрос паузы' : 'Приостановить анализ' }}</button> }
+            @if (detail.progress?.canResume || vm().controlPending() === 'resume') { <button appButton type="button" [disabled]="vm().sending() || (vm().controlPending() !== null && vm().controlPending() !== 'resume')" (click)="vm().control('resume')">{{ vm().controlPending() === 'resume' ? 'Повторить продолжение исследования' : 'Продолжить исследование' }}</button> }
+          </div>
+          <p>Страниц истории открыто: {{ navigation.historyPagesSeen }} из {{ navigation.historyPages || 'уточняем' }} · Источников открыто: {{ navigation.openedResources }} · Завершено шагов: {{ navigation.completedSteps }}</p>
+          <p class="hint">Открытая страница — не подтверждение всех её выводов. Агент углубляется только в выбранные вопросы; весь архив автоматически не читается.</p>
+          @if (detail.progress; as progress) { <p class="hint">Обращений к модели в цикле: {{ progress.budgetPasses }} из {{ progress.passLimit }} · Лимит {{ progress.minuteLimit }} минут. Точные причины и неизвестное — в отчёте, без выдуманного процента готовности.</p> }
+          @if (detail.pauseReason) { <p class="pause-reason" role="status">{{ detail.pauseReason }}</p> }
+        </section>
+        @if (detail.error) { <p class="error" role="alert">{{ detail.error }}</p> }
+        <section class="navigation-report" aria-label="Итог адресного разбора">
+          <h4>Итоговый отчёт</h4>
+          @if (detail.reportReady && detail.report) { <div class="report-body"><app-markdown [source]="detail.report" /></div> }
+          @else { <p>Отчёт появится, когда агент просмотрит верхнеуровневую историю и проверит выбранные вопросы. Сотни промежуточных заметок обобщать не требуется.</p> }
+        </section>
+        <button appButton type="button" class="history-toggle" [attr.aria-expanded]="vm().historyExpanded()" (click)="vm().toggleTimeline()">Переходы и длительность этапов {{ vm().historyExpanded() ? '↑' : '↓' }}</button>
+        @if (vm().historyExpanded()) {
+          <p class="hint">Работа и ожидание — записанные интервалы этапа, не отдельные замеры модели или человека. Пересекающиеся интервалы нельзя просто складывать.</p>
+          @if (vm().timelineError(); as error) { <p class="error" role="alert">{{ error }}</p><button appButton type="button" (click)="vm().loadTimeline()">Повторить загрузку переходов</button> }
+          <ol class="transition-list" aria-label="Переходы этапов">
+            @for (entry of vm().timelineCards(); track entry.executionId) {
+              <li><p class="metadata">{{ entry.startedLabel || 'Время начала неизвестно' }} · Попытка {{ entry.attempt }}</p>
+                <strong>{{ entry.fromLabel }} → {{ entry.title || 'Этап без названия' }}</strong>
+                <dl class="transition-timing"><div><dt>Всего</dt><dd>{{ entry.wallLabel }}</dd></div><div><dt>Работа</dt><dd>{{ entry.processingLabel }}</dd></div><div><dt>Ожидание</dt><dd>{{ entry.waitingLabel }}</dd></div></dl>
+                <a [href]="entry.materialUrl" target="_blank" rel="noopener noreferrer">Материалы этого исполнения ↗</a>
+              </li>
+            }
+          </ol>
+          @if (vm().timelineLoading()) { <p role="status">Загружаем переходы…</p> }
+          @if (vm().timelineNextPage() !== null) { <button appButton type="button" [disabled]="vm().timelineLoading()" (click)="vm().loadTimeline()">Следующие переходы</button> }
+          <p><a [href]="navigation.overviewUrl" target="_blank" rel="noopener noreferrer">Открыть исходную страницу истории ↗</a></p>
+        }
+        <details class="analysis-info"><summary>Открытые агентом источники · {{ navigation.openedResources }}</summary>
+          <p class="hint">Ссылки ведут на сохранённый снимок, а не на изменившиеся живые чаты. В каждой странице указаны источник, редакция и границы фрагмента.</p>
+          <ul>@for (link of detail.sourceLinks; track link.url) { <li><a [href]="link.url" target="_blank" rel="noopener noreferrer">{{ link.label }} ↗</a><details><summary>Адрес источника</summary><code>{{ link.url }}</code></details></li> }</ul>
+          @if (detail.moreSources) { <button appButton type="button" (click)="vm().sourceLimit.update(vm().increaseSourceLimit)">Показать ещё источники</button> }
+          @if (navigation.currentSummary && !detail.reportReady) { <details><summary>Текущие вопросы и рабочие выводы агента</summary><app-markdown [source]="navigation.currentSummary" /></details> }
+        </details>
+        @if (detail.gaps.length) { <details class="analysis-info"><summary>Ограничения источников · {{ detail.gaps.length }}</summary><ul>@for (group of detail.gapGroups; track $index) { <li><strong>{{ group.label }}</strong><p>{{ group.reason }}</p></li> }</ul></details> }
+        <details class="analysis-info"><summary>Сведения об исследовании</summary><p>{{ detail.scopeLabel }} · Срез {{ detail.capturedLabel }}</p>@if (detail.comment) { <p>{{ detail.comment }}</p> }@if (detail.chatUrl) { <a [href]="detail.chatUrl" target="_blank" rel="noopener noreferrer">Чат анализатора</a> }</details>
+      } @else {
+      <p>Архив прежнего сплошного анализа. История сохранена; этот механизм больше не запускается. Новый анализ начинает с переходов и длительности, а не с чтения всех файлов.</p>
+      @if (!vm().archiveExpanded()) { <button appButton type="button" (click)="vm().revealArchive()">Открыть сохранённые результаты</button> }
+      @if (vm().archiveExpanded()) {
+      @if (detail.progress; as progress) {
+        <section class="cumulative-progress" aria-label="Прогресс накопительного анализа">
+          <div class="progress-heading"><p>{{ detail.phaseLabel }}</p></div>
+          @if (detail.slotLabel) { <p class="hint" role="status">{{ detail.slotLabel }}</p> }
+          <p class="reading-progress">Обработано {{ detail.processedLabel }} символов · Полностью разобрано файлов: {{ progress.processedFiles }} из {{ progress.totalFiles }}</p>
+          @if (detail.contiguousLabel) { <p class="hint">{{ detail.contiguousLabel }}</p> }
+          @if (progress.activeOperations?.length) {
+            <details><summary>Текущие вызовы · {{ progress.activeCalls }}</summary><ul>
+              @for (operation of progress.activeOperations; track operation.passId) {
+                <li>#{{ operation.passId }} · {{ operation.kind === 'OutputRepair' ? 'Уплотнение сохранённого ответа' : operation.kind === 'Synthesis' ? 'Обобщение' : 'Разбор диапазона' }}
+                  @if (operation.chatUrl) { <a [href]="operation.chatUrl" target="_blank" rel="noopener noreferrer">Чат</a> }
+                </li>
+              }
+            </ul></details>
+          }
+          <div class="estimate-grid" aria-label="Объём и оценка оставшегося времени">
+            <div><p><strong>{{ detail.optimized ? 'Объём структурной очереди' : 'Объём текстовой очереди' }}</strong></p>
+              @if (detail.normalizedLabel) { <p>{{ detail.processedLabel }} из {{ detail.normalizedLabel }} символов · {{ detail.percentLabel }}%</p> }
+              @else { <p class="hint">Размер оставшихся источников уточняется; общий процент пока неизвестен.</p> }
+              @if (detail.originalLabel) { <p class="hint">Исходный текст: {{ detail.originalLabel }} символов. {{ detail.optimized ? 'Повторы представлены ссылками; оригиналы сохранены.' : 'Прежний алгоритм без структурной дедупликации.' }}</p> }
+              @if (detail.sharedBlocks) { <p class="hint">Межфайловые повторы объединены · пакеты до 96 тыс. символов.</p> }
+              @if (detail.remainingLabel) { <p class="hint">Осталось в измеренной очереди: {{ detail.remainingLabel }} символов.</p> }
+            </div>
+            <div><p><strong>До завершения анализа</strong></p><p class="eta-value">{{ detail.etaLabel }}</p>
+              <p class="hint">{{ detail.etaScopeLabel }}</p><p class="hint">{{ detail.etaTimingLabel }}</p>
+              @if (detail.cycleLabel) { <p class="hint">{{ detail.cycleLabel }}</p> }
+            </div>
+          </div>
+          @if (detail.currentFile; as file) { <p class="current-file">{{ detail.currentFileLabel }}: <code>{{ file.path }}</code></p> }
+          @if (detail.pauseReason) { <p class="pause-reason" role="status">{{ detail.pauseReason }}</p> }
+          @if (progress.outputRepair; as repair) {
+            <details><summary>Сохранённый ответ и уплотнение</summary>
+              <p class="hint"><a [href]="repair.originalAnswerUrl" target="_blank" rel="noopener noreferrer">Полный исходный ответ</a>
+                @if (repair.chatUrl) { · <a [href]="repair.chatUrl" target="_blank" rel="noopener noreferrer">Чат уплотнения</a> }
+                · Материалы повторно не отправляются; вызов входит в лимит цикла.
+              </p>
+            </details>
+          }
+          <button appButton type="button" class="notes-shortcut" (click)="vm().setContent('notes')">Сохранено заключений: {{ progress.savedConclusions }} →</button>
+        </section>
+      }
+      @if (detail.error) { <p class="error">{{ detail.error }}</p> }
+      @if (vm().canContinue()) {
+        <div class="continuation-actions"><p class="hint">{{ detail.canOptimize ? detail.optimizationHint : 'Продолжение сохранит прежний снимок и выводы. Старый отчёт не изменится.' }}</p>
+          <button appButton type="button" [disabled]="vm().continuationDisabled()" (click)="vm().continueAnalysis()">{{ vm().continuationLabel() }}</button>
+        </div>
+      }
+      <div class="content-tabs" role="tablist" aria-label="Содержимое анализа">
+        @if (detail.cumulative) {
+          <button appButton type="button" role="tab" id="analysis-notes-tab" data-content="notes" aria-controls="analysis-notes-panel" [attr.aria-selected]="vm().content() === 'notes'" [attr.tabindex]="vm().content() === 'notes' ? 0 : -1" (click)="vm().setContent('notes')" (keydown)="navigate($event, 'notes')">Выводы <span>{{ detail.progress?.savedConclusions ?? 0 }}</span></button>
+        }
+        <button appButton type="button" role="tab" id="analysis-report-tab" data-content="report" aria-controls="analysis-report-panel" [attr.aria-selected]="vm().content() === 'report'" [attr.tabindex]="vm().content() === 'report' ? 0 : -1" (click)="vm().setContent('report')" (keydown)="navigate($event, 'report')">{{ detail.cumulative ? 'Итоговый отчёт' : 'Отчёт' }}</button>
+        <button appButton type="button" role="tab" id="analysis-materials-tab" data-content="materials" aria-controls="analysis-materials-panel" [attr.aria-selected]="vm().content() === 'materials'" [attr.tabindex]="vm().content() === 'materials' ? 0 : -1" (click)="vm().setContent('materials')" (keydown)="navigate($event, 'materials')">Материалы <span>{{ detail.files.length }}</span></button>
+      </div>
+      <section id="analysis-notes-panel" role="tabpanel" aria-labelledby="analysis-notes-tab" [hidden]="vm().content() !== 'notes'">
+        @if (detail.cumulative && vm().content() === 'notes') {
+          <div class="notes-heading"><h4>Сохранённые выводы</h4><p class="hint">{{ vm().noteSummary() }}</p></div>
+          <p class="hint">Новые сверху. Это заключения по отдельным частям истории, а не общий итог анализа.</p>
+          @if (vm().notesLoading()) { <p role="status" class="hint">Загружаем сохранённые выводы…</p> }
+          @if (vm().notesError(); as error) { <p class="error" role="alert">{{ error }}</p><button appButton type="button" [disabled]="vm().notesLoading()" (click)="vm().loadNotes()">Повторить загрузку выводов</button> }
+          @for (note of vm().noteCards(); track note.id) {
+            <article class="conclusion" [class.expanded]="vm().expandedNoteId() === note.id">
+              <button appButton type="button" class="conclusion-toggle" [attr.aria-expanded]="vm().expandedNoteId() === note.id" [attr.aria-controls]="'analysis-note-' + note.id" (click)="vm().toggleNote(note.id)">
+                <span class="note-meta"><span class="kind" [attr.data-kind]="note.kind">{{ note.kindLabel }}</span><span>#{{ note.id }}</span>@if (note.blockedReason) { <span class="error">Есть ограничение</span> }</span>
+                @if (vm().expandedNoteId() !== note.id) { <strong>{{ note.title }}</strong><span class="note-preview">{{ note.preview }}</span> }
+                <span class="note-action">{{ vm().expandedNoteId() === note.id ? 'Свернуть вывод ↑' : 'Читать полностью ↓' }}</span>
+              </button>
+              <div [id]="'analysis-note-' + note.id" [hidden]="vm().expandedNoteId() !== note.id" class="conclusion-body">
+                @if (vm().expandedNoteId() === note.id) {
+                  <app-markdown [source]="note.conclusion" />
+                  @if (note.outputRepair; as repair) {
+                    <p class="hint">Формулировка уплотнена из сохранённого ответа; это не новая проверка источников.
+                      <a [href]="repair.originalAnswerUrl" target="_blank" rel="noopener noreferrer">Полный исходный ответ</a>
+                      @if (repair.chatUrl) { · <a [href]="repair.chatUrl" target="_blank" rel="noopener noreferrer">Чат уплотнения</a> }
+                    </p>
+                  }
+                  @if (note.blockedReason) { <p class="error">{{ note.blockedReason }}</p> }
+                  <details><summary>Источники и границы пакета</summary><ul>@for (source of note.sources; track $index) { <li><code>{{ source }}</code></li> }</ul></details>
+                  @if (note.chatUrl) { <p><a [href]="note.chatUrl" target="_blank" rel="noopener noreferrer">Открыть чат этого вывода</a></p> }
+                }
+              </div>
+            </article>
+          }
+          @if (!vm().notes().length && !vm().notesLoading() && !vm().notesError()) { <p class="empty-state">Пока нет сохранённых выводов. Они появятся после успешного разбора части материалов.</p> }
+        }
+      </section>
+      <section id="analysis-report-panel" role="tabpanel" aria-labelledby="analysis-report-tab" [hidden]="vm().content() !== 'report'">
+        @if (vm().content() === 'report') {
+          @if (detail.reportReady || !detail.cumulative && detail.report) { <div class="report-body"><app-markdown [source]="detail.report!" /></div> }
+          @else { <div class="empty-state"><h4>{{ detail.cumulative ? 'Итоговый отчёт ещё не готов' : 'Отчёт ещё не сохранён' }}</h4>@if (detail.cumulative) { <p>Он появится после разбора доступных материалов и обобщения всех заключений. Уже сохранённые результаты доступны во вкладке «Выводы».</p><button appButton type="button" (click)="vm().setContent('notes')">Перейти к выводам</button> } @else { <p>Состояние выбранного анализа показано выше. Просмотр не запускает его повторно.</p> }</div> }
+        }
+      </section>
+      <section id="analysis-materials-panel" role="tabpanel" aria-labelledby="analysis-materials-tab" [hidden]="vm().content() !== 'materials'">
+        @if (vm().content() === 'materials') {
+          <h4>Материалы и полнота разбора</h4>
+          @if (!detail.cumulative) { <p>{{ detail.reviewSummary }}</p> }
+          <p class="hint">Считается обработка текстовых материалов, не визуальная проверка изображений и не приёмка задачи.</p>
+          @if (detail.progress?.unmeasuredFiles) { <p class="hint">Размер ещё не измерен у {{ detail.progress!.unmeasuredFiles }} файлов. Общий процент готовности пока неизвестен.</p> }
+          @if (detail.gaps.length) {
+            <h4>Ограничения источников · {{ detail.gaps.length }}</h4>
+            <ul class="gaps">@for (group of detail.gapGroups; track $index) { <li><strong>{{ group.label }} · {{ group.sources.length }}</strong><p>{{ group.reason }}</p><details><summary>Какие источники затронуты</summary><ul>@for (source of group.sources; track $index) { <li><code>{{ source }}</code></li> }</ul></details></li> }</ul>
+          }
+          <details class="coverage"><summary>Все материалы · {{ detail.files.length }}</summary>
+            <ol class="files" aria-label="Разбор материалов">
+              @for (file of detail.files; track file.fileId) {
+                <li><strong>Материал #{{ file.fileId }} · {{ detail.cumulative ? (file.projectionCharacters !== null && file.projectionCharacters !== undefined && file.analysisThrough === file.projectionCharacters ? 'Обработан' : file.analysisThrough ? 'Читаем частями' : 'Ожидает разбора') : file.reviewLabel }}</strong><p><code>{{ file.path }}</code></p>
+                  @if (detail.cumulative) { <p class="metadata">Обработано символов: {{ file.analysisThrough ?? 0 }} из {{ file.projectionCharacters ?? 'ещё не измерено' }}</p> }
+                  @else { <p class="metadata">Прочитано символов: {{ file.readThrough }} из {{ file.characters }}</p> }
+                  @if (file.reviewNote) { <p class="review-note">{{ file.reviewNote }}</p> }
+                  <details><summary>Источник и редакция</summary><p class="metadata">Снимок: <code>{{ file.snapshotId }}</code></p><p class="metadata">SHA-256: <code>{{ file.sha256 }}</code></p></details>
+                </li>
+              }
+            </ol>
+          </details>
+        }
+      </section>
+      <details class="analysis-info"><summary>Сведения об анализе</summary>
+        <p class="hint">{{ detail.scopeLabel }} · {{ detail.sourceLabel }}. Анализ не меняет задачу и не подменяет ваши согласования.</p>
+        @if (detail.comment) { <div class="analysis-comment"><h4>Фокус анализа</h4><p>{{ detail.comment }}</p></div> }
+        @if (detail.images.length) { <section aria-label="Вложения к анализу"><app-task-image-list [images]="detail.images" size="full" /></section> }
+        @if (detail.capturedLabel) { <p class="metadata">Срез материалов: {{ detail.capturedLabel }}</p> }
+        @if (detail.completedLabel) { <p class="metadata">Обработка завершена: {{ detail.completedLabel }}</p> }
+        @if (detail.progress; as progress) { <p class="hint">Лимит цикла: {{ progress.passLimit }} пакетов или {{ progress.minuteLimit }} минут; использовано пакетов: {{ progress.budgetPasses }}. Это не денежная квота. Пауза не означает завершение анализа; продолжение разрешает новый цикл с теми же лимитами.</p> }
+        @if (detail.previousId) { <p class="hint">Продолжение на прежнем снимке, без новых событий задачи.</p><button appButton type="button" (click)="vm().select(detail.previousId)" [disabled]="vm().continuationPending()">Открыть исходный анализ #{{ detail.previousId }}</button> }
+        @if (detail.continuationId) { <p><button appButton type="button" (click)="vm().select(detail.continuationId)" [disabled]="vm().continuationPending()">Открыть продолжение #{{ detail.continuationId }}</button></p> }
+        @if (detail.chatUrl) { <p><a [href]="detail.chatUrl" target="_blank" rel="noopener noreferrer">Открыть чат анализатора</a></p> }
+      </details>
+      }
+      }
+    </article>
+  }
+</section>

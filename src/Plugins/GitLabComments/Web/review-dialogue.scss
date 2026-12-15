@@ -1,0 +1,19 @@
+@use '../../../TodoGraph.WebApp/src/app/tokens' as *;
+.analysis-thread { min-width:0; padding-top:10px; }
+.analysis-heading, .analysis-meta, .analysis-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.analysis-heading { justify-content:space-between; margin-bottom:12px; }
+.analysis-heading > strong { font-size:$text-lead; }
+.analysis-turn { min-width:0; margin:8px 0; }
+.analysis-human, .analysis-answer { padding:0; min-width:0; }
+.analysis-human { padding:10px 12px; border-radius:6px; }
+.analysis-human { margin:0 0 8px min(5%,24px); background:#edf5ff; border-left-color:#427fc2; }
+.analysis-human > strong, .analysis-meta > strong { display:flex; align-items:center; gap:6px; font-size:$text-body; }
+.analysis-meta { justify-content:space-between; }
+.analysis-meta > span { font-size:$text-small; color:$muted; overflow-wrap:anywhere; }
+.analysis-answer .review-reply { padding:0; border:0; background:transparent; }
+.analysis-actions { margin-top:12px; }
+.analysis-composer { margin-top:12px; padding:16px; border:1px solid #bdd2c5; border-radius:8px; background:#f8faf9; }
+.analysis-composer textarea { min-height:6rem; margin-top:6px; font-size:$text-body; }
+.analysis-execution { margin-top:12px; padding:16px; border:1px solid #bed8c6; border-left:3px solid #43865a; border-radius:8px; background:#f0f8f2; }
+.analysis-history, .analysis-technical { margin-top:12px; }
+@media(max-width:650px) { .analysis-composer, .analysis-execution, .analysis-human, .analysis-answer { padding:12px; } .analysis-human { margin-left:0; } }

@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Persistence\Templates\default-development.json" />
     <ProjectReference Include="..\TodoGraph.Application\TodoGraph.Application.csproj" />
     <ProjectReference Include="..\TodoGraph.Domain\TodoGraph.Domain.csproj" />
   </ItemGroup>

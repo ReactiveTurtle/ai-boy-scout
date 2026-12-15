@@ -1,0 +1,4 @@
+@let step = vm();
+<div class="current-step"><span [class.preloader]="step.spinning" role="status" aria-label="Состояние сообщения">@if (!step.spinning) { <app-icon [name]="step.icon" [size]="18" /> }<span>{{ step.label }}</span></span>@if (step.detail) { <span class="step-detail">{{ step.detail }}</span> }</div>
+@if (step.canStop) { <button type="button" (click)="action.emit('stop')" [disabled]="step.disabled"><app-icon name="stop_circle" [size]="18" />Остановить</button> }
+@if (step.canReconcile) { <button type="button" (click)="action.emit('reconcile')" [disabled]="step.reconcileDisabled">Сверить исполнение</button> }

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TodoGraph.Api/TodoGraph.Api.csproj" />
+    <Compile Include="../TaskGitStatusSmoke/InlineValidatorChecks.cs" Link="InlineValidatorChecks.cs" />
+  </ItemGroup>
+</Project>

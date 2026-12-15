@@ -1,0 +1,14 @@
+@use '../../../tokens' as *;
+
+@mixin content {
+  font-size: $text-body; line-height: 1.65; overflow-wrap: anywhere;
+  h1 { font-size: $text-title; } h2 { font-size: $text-section; } h3 { font-size: $text-lead; }
+  pre { overflow-x: auto; padding: 14px; background: #f4f5f7; border-radius: 7px; white-space: pre; }
+  code { font-size: $text-small; background: #f4f5f7; padding: 2px 4px; border-radius: 3px; }
+  pre code { padding: 0; }
+  blockquote { border-left: 3px solid #cdd3df; margin-left: 0; padding-left: 14px; color: #606b80; }
+  table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
+  th, td { padding: 7px 12px; border: 1px solid #dfe3eb; }
+  img { max-width: 100%; height: auto; }
+  a { color: #3f61ba; }
+}

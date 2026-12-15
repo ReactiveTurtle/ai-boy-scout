@@ -1,0 +1,21 @@
+@use '../../../TodoGraph.WebApp/src/app/tokens' as *;
+.remarks-source-controls [hidden] { display:none !important; }
+.remarks-source-controls { margin:0; padding:0; border:0; border-radius:0; background:transparent; }
+.remarks-source-controls > .toolbar { gap:.75rem 1rem; margin-bottom:.65rem; }
+.remarks-source-controls > .toolbar h3 { font-size:$text-body; }
+.remarks-source-controls .setup-card { margin:.5rem 0; padding:.85rem; background:#f7faf8; }
+.remarks-source-controls .review-primary-actions > button:first-of-type { color:#fff; background:$accent-strong; border-color:$accent-strong; font-weight:600; }
+.remarks-source-controls .source-profile { padding:.75rem; background:#f7faf8; border:1px solid $line; border-radius:.6rem; }
+.remarks-source-controls .review-primary-actions { display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+.remarks-source-controls .history-picker { width:auto; min-width:min(100%,12rem); }
+.remarks-source-controls > .hint { margin:6px 0 0; }
+.remarks-source-controls .source-profile { margin:8px 0; }
+.split-answer,.split-actions { min-width:0; }
+.split-answer .analysis-thread,.split-actions .analysis-thread { margin:0; padding:0; border:0; }
+.split-answer h4 { display:flex; align-items:center; gap:6px; margin:0 0 10px; font-size:$text-body; }
+.split-answer .analysis-turn { margin:0; }
+.split-answer .analysis-history + .analysis-turn { margin-top:12px; }
+.split-actions .thread-actions { border:0; padding:0; }
+.split-actions .analysis-actions { margin-top:0; margin-bottom:12px; }
+.split-actions > .toolbar { margin-top:12px; }
+@media(max-width:650px) { .remarks-source-controls .review-primary-actions { align-items:stretch; } .remarks-source-controls .history-picker { width:100%; } }

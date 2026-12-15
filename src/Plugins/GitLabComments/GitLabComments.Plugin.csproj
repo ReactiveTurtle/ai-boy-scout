@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /><ProjectReference Include="../Shared/PluginSupport.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../GitLabSdk/GitLabAddress.cs" Link="GitLabAddress.cs" />
+    <Compile Include="../GitLabSdk/SnapshotFiles.cs" Link="SnapshotFiles.cs" />
+    <Compile Include="../GitLabSdk/MrContracts.cs" Link="MrContracts.cs" />
+    <Compile Include="../GitLabSdk/ConnectionClient.cs" Link="ConnectionClient.cs" />
+  </ItemGroup>
+</Project>

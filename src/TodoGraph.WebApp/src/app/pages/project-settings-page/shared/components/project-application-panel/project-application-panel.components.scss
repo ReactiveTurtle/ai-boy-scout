@@ -1,0 +1,22 @@
+@use '../../../../../tokens' as *;
+:host { display: block; min-width: 0; margin-bottom: 24px; }
+.panel-card { padding: 24px; border: 1px solid $line; border-radius: 16px; background: $surface; min-width: 0; }
+h2 { margin: 0; font-size: $text-section; line-height: $leading-heading; }
+p { font-size: $text-body; line-height: $leading-body; overflow-wrap: anywhere; }
+.meta { color: $muted; font-size: $text-small; }
+.preset-editor, .http-check { margin: 16px 0; min-width: 0; }
+summary { cursor: pointer; font-size: $text-body; overflow-wrap: anywhere; }
+fieldset { min-width: 0; margin: 12px 0; padding: 16px; border: 1px solid $line; border-radius: 12px; }
+.title { display: grid; gap: 8px; font-size: $text-small; }
+input[type='text'], input[type='number'], select { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; font-size: $text-body; color: inherit; background: $canvas; border: 1px solid $line; border-radius: 8px; }
+.check-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-bottom: 16px; }
+.check-fields label { display: grid; gap: 8px; min-width: 0; font-size: $text-small; overflow-wrap: anywhere; }
+h3 { font-size: $text-lead; line-height: $leading-heading; overflow-wrap: anywhere; }
+.components { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin: 16px 0; }
+.component { display: flex; align-items: start; gap: 8px; font-size: $text-body; overflow-wrap: anywhere; min-width: 0; }
+.component input { flex: none; }
+small { display: block; font-size: $text-small; color: $muted; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.error { color: $danger; }
+button { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .panel-card { padding: 16px; } fieldset { padding: 12px; } }

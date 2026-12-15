@@ -1,0 +1,86 @@
+// Stored as .cs.txt so adding this probe cannot alter another session's in-flight
+// main smoke compilation. The protected runner copies it into a new owned project.
+using System.Net.Http.Json;
+using System.Runtime.Loader;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using ModuleContracts.Plugins;
+using Owned.Common;
+using Owned.Unlisted;
+using TodoGraph.Plugins.Host;
+
+if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERIFY_SESSION"))) throw new Exception("Use invoke-verify.ps1.");
+if (args is not [var binaries, var output]) throw new Exception("Pass owned fixture binaries and a new scenario directory.");
+var root = Path.GetFullPath(output); if (Directory.Exists(root)) throw new Exception("Output must be new.");
+var package = Path.Combine(root, "plugins", "owned-plugin"); Directory.CreateDirectory(package);
+foreach (var file in Directory.GetFiles(binaries)) File.Copy(file, Path.Combine(package, Path.GetFileName(file)));
+var depsPath = Path.Combine(package, "SharedFixture.deps.json"); var deps = JsonNode.Parse(File.ReadAllText(depsPath))!.AsObject();
+deps["libraries"]!["Owned.Common/10.0.10"]!["type"] = "package";
+Check(deps["libraries"]!["Owned.Unlisted/3.4.5"] is not null, "Fixture helper dependency metadata is missing.");
+File.WriteAllText(depsPath, deps.ToJsonString());
+File.Delete(Path.Combine(package, "Owned.Unlisted.dll")); // Only this probe's fresh owned package copy.
+File.WriteAllText(Path.Combine(package, "plugin.json"), """{"id":"owned-plugin","name":"Owned unbundled helper probe","version":"1.0.0","apiVersion":1,"runtimeMode":"isolated-v1","assembly":"SharedFixture.dll","contributions":[]}""");
+Check(AssemblyLoadContext.GetLoadContext(typeof(CommonAnchor).Assembly) == AssemblyLoadContext.Default && AssemblyLoadContext.GetLoadContext(typeof(UnlistedAnchor).Assembly) == AssemblyLoadContext.Default, "Owned common/helper defaults must actually be available.");
+var defaultHelperIdentity = UnlistedAnchor.Identity.ToString();
+var marker = Path.Combine(root, "author-constructor.txt"); var originalMarker = Environment.GetEnvironmentVariable("PLUGIN_SHARED_CONSTRUCTOR_MARKER");
+var project = Guid.Parse("11111111-1111-1111-1111-111111111111"); using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1)); var token = deadline.Token;
+var observation = new JsonObject { ["installed"] = false, ["helperRemovedFromPackage"] = !File.Exists(Path.Combine(package, "Owned.Unlisted.dll")), ["helperRetainedInDeps"] = true, ["helperAvailableInDefault"] = true };
+Environment.SetEnvironmentVariable("PLUGIN_SHARED_CONSTRUCTOR_MARKER", marker);
+try
+{
+    var builder = WebApplication.CreateSlimBuilder(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Logging.ClearProviders();
+    builder.Services.AddPluginSharedLibrary(typeof(CommonAnchor), "Owned.Common", "10.0.10");
+    builder.Services.AddSingleton<IPluginProjectSettings>(new Settings()); builder.Services.AddScoped<IPluginProjectContext>(_ => new Projects(project, root));
+    using var logs = LoggerFactory.Create(options => options.ClearProviders()); var catalog = PluginCatalog.Discover(builder.Services, Path.GetDirectoryName(package)!, logs.CreateLogger("Plugins"));
+    await using var app = builder.Build(); catalog.Map(app); await app.StartAsync(token);
+    try
+    {
+        var status = app.Services.GetRequiredService<IsolatedPluginRuntime>().Read("owned-plugin");
+        observation["runtimeState"] = status?.State; observation["runtimeMessage"] = status?.Message;
+        observation["authorConstructorExecuted"] = File.Exists(marker);
+        if (status?.State == "Failed")
+        {
+            Check(!File.Exists(marker) && status.Message?.Contains("PluginSharedLibraryCompatibility", StringComparison.Ordinal) == true, "Missing helper must be refused explicitly before author constructor, not later in private execution.");
+            observation["outcome"] = "RefusedBeforeAuthorConstructor";
+        }
+        else
+        {
+            Check(status?.State == "Running", "Unexpected target state; not a private-resolution or pre-execution refusal proof.");
+            using var http = new HttpClient { BaseAddress = new(app.Urls.Single()) };
+            using var response = await http.GetAsync($"/api/plugins/owned-plugin/projects/{project}/identity", token);
+            observation["statusCode"] = (int)response.StatusCode;
+            var text = await response.Content.ReadAsStringAsync(token); observation["responseText"] = text;
+            Check(response.IsSuccessStatusCode, "Helper failure after author execution is not a fail-closed pre-execution refusal.");
+            var identity = JsonNode.Parse(text)!.AsObject(); observation["identity"] = identity.DeepClone();
+            Check(identity["commonDefault"]!.GetValue<bool>(), "Registered common code did not retain its approved Default identity.");
+            Check(identity["frameworkDefault"]!.GetValue<bool>(), "A genuine framework reference did not retain its normal platform binding.");
+            Check(!identity["unlistedDefault"]!.GetValue<bool>() && identity["unlistedIdentity"]!.GetValue<string>() != defaultHelperIdentity,
+                "Unapproved transitive helper was implicitly shared from Default when absent from package but retained in .deps.");
+            observation["outcome"] = "ResolvedPrivately";
+        }
+        observation["passed"] = true;
+    }
+    finally { await app.StopAsync(token); }
+}
+catch (Exception error) { observation["passed"] = false; observation["error"] = error.Message; throw; }
+finally
+{
+    observation["authorConstructorExecuted"] = File.Exists(marker);
+    File.WriteAllText(Path.Combine(root, "unbundled-helper-result.json"), observation.ToJsonString());
+    Environment.SetEnvironmentVariable("PLUGIN_SHARED_CONSTRUCTOR_MARKER", originalMarker);
+}
+Console.WriteLine("PASS unbundled transitive helper: private resolution or explicit refusal before author constructor. " + root);
+static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
+sealed class Projects(Guid project, string directory) : IPluginProjectContext
+{
+    public Task<string> RepositoryAsync(Guid projectId, CancellationToken token) => projectId == project ? Task.FromResult(directory) : throw new KeyNotFoundException();
+    public Task DemandIdleAsync(Guid projectId, string path, CancellationToken token) => Task.CompletedTask;
+}
+sealed class Settings : IPluginProjectSettings
+{
+    public Task<IReadOnlySet<string>> DisabledAsync(Guid projectId, CancellationToken token) => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+    public Task SetEnabledAsync(Guid projectId, string pluginId, bool enabled, CancellationToken token) => Task.CompletedTask;
+}

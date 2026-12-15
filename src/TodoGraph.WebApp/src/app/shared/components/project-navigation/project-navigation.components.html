@@ -1,0 +1,10 @@
+<nav class="project-tabs" aria-label="Разделы проекта">
+  <a [routerLink]="['/projects', projectId()]" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Worktree</a>
+  <a [routerLink]="['/projects', projectId(), 'settings']" routerLinkActive="active" ariaCurrentWhenActive="page">Настройки проекта</a>
+  <a [routerLink]="['/projects', projectId(), 'rules']" routerLinkActive="active" ariaCurrentWhenActive="page">Правила ревью</a>
+  @for (tab of extensions.available(); track tab.key) {
+    <a [routerLink]="['/projects', projectId(), 'extensions', tab.pluginId, tab.element]" [title]="tab.pluginName" routerLinkActive="active" ariaCurrentWhenActive="page">{{ tab.title }}</a>
+  }
+</nav>
+@if (extensions.error(); as error) { <p class="extension-error" role="alert">{{ error }} @if (extensions.confirmed()) { Показаны ранее подтверждённые разделы. } <button type="button" (click)="extensions.activate()">Повторить загрузку разделов</button></p> }
+@if (extensions.checkedAt(); as checkedAt) { <p class="extension-checked">Последняя проверка доступности: {{ checkedAt }}</p> }

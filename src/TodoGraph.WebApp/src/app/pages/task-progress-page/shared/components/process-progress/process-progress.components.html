@@ -1,0 +1,23 @@
+@if (variant() === 'compact') {
+  <section class="progress-overview" aria-label="Прогресс этапов процесса">
+    <div class="progress-heading"><span class="progress-icon"><app-icon name="layers" [size]="24" /></span><strong>{{ progress().heading }}:</strong><span class="progress-state">{{ progress().statusLabel }}</span></div>
+    <p class="stage-name">{{ progress().currentTitle }}</p>
+    <p class="step-count">{{ progress().positionLabel }}</p>
+    <ol class="step-indicators" aria-label="Положение в процессе; зелёные точки обозначают этапы с выполнениями">
+      @for (step of progress().steps; track step.id) {
+        <li [class.current]="step.stage?.state === 'current'" [class.visited]="step.stage?.state === 'visited'" [class.gap]="!step.stage" [attr.aria-current]="step.stage?.state === 'current' ? 'step' : null" [attr.data-stage-id]="step.stage?.id" [attr.title]="step.label" [attr.aria-label]="step.label">
+          @if (step.stage) { <span class="step-dot" aria-hidden="true"></span> } @else { <span aria-hidden="true">…</span> }
+        </li>
+      }
+    </ol>
+  </section>
+} @else {
+  <ol class="stage-strip" aria-label="Соседние этапы текущего запуска">
+    @for (stage of progress().neighbors; track stage.id) {
+      <li [class.selected]="stage.selected" [class.current]="stage.state === 'current'" [class.visited]="stage.state === 'visited'" [attr.aria-current]="stage.state === 'current' ? 'step' : null" [attr.data-stage-id]="stage.id">
+        <span class="strip-dot" aria-hidden="true"></span>
+        <div><strong><span class="stage-position">{{ stage.position }}</span> {{ stage.title }}</strong><span class="strip-state">{{ stage.stateLabel }}</span></div>
+      </li>
+    }
+  </ol>
+}
