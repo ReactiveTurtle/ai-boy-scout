@@ -428,6 +428,48 @@ remotes/GitLab/recheck) либо отложить; не увеличивать d
 следующие этапы (MR URL API и Jira UI) не начинались. Исходники и тесты сохраняются
 локальным коммитом как незавершённый результат, не как принятие итерации человеком.
 
+### Повторная operational проверка после просьбы продолжить
+
+Перед внесением новых диагностических изменений повторён тот же сохранённый
+read-only сценарий на установленной **1.2.4**. Время evidence:
+**2026-12-15 21:43:54 UTC** (локально уже 16 декабря). Результат:
+
+- Jira remote links снова содержит точный URL `…/service-management/-/merge_requests/1023`;
+- `gitlab-mr-search/find`: **HTTP 200 за 3.6336 секунды**, warning=null;
+- projects содержит только `solutions/reservation/service-system/service-management`;
+- candidate projectId=**385**, iid=**1023**, URL точно равен Jira remote link;
+- sourceBranch=`feature/TRAVELLINE-35160-handle-invalid-public-availability-requests`,
+  targetBranch=`main`, state=**merged**, draft=**false**;
+- результат адресован точному directory исходного worktree, connectionRevision
+  сохранилась `3d25184566854deab26dde3005f7b03d`.
+
+Фактическая цепочка **Jira remote link → подтверждённый GitLab MR → кандидат
+точного worktree по repository/source branch** проверена на этом примере без
+чтения/изменения прежней локальной привязки и без вывода идентичности из Jira key
+в имени ветки. Подтверждена историческая связь с merged MR, не необходимость
+продолжать разработку или право автоматически привязать/изменить worktree.
+Candidate DTO не добавляет source_project_id: равенство source project проекту
+remote обеспечено существующим фильтром владельца поиска. Fork coverage по-прежнему
+ограничен прежним контрактом, это не универсальный reverse lookup.
+
+Evidence: `artifacts/wish6-installed-find-20261216.json`. Версия 1.2.5 не создавалась,
+диагностические изменения не вносились и повторная выкладка не понадобилась.
+**Один успешный живой прогон не объясняет прежние таймауты и не доказывает
+стабильную производительность при любой нагрузке**. Происхождение прежней задержки
+остаётся неизвестным; не выдаётся за исправленную отдельную платформенную проблему.
+
+Повтор из корня worktree, PowerShell 7:
+
+```powershell
+./scripts/invoke-verify.ps1 -SessionId ses_d86104431ffeFMFmGyhDgqW95Z -Command '& ./tests/GitLabCommentsPluginSmoke/identity-search-installed.ps1 -Output artifacts/wish6-installed-repeat.json'
+```
+
+Актуальный статус ITR-003: **ready для человеческого принятия**, operational
+проверка этого примера прошла. UI/браузер не проверялись: в этом backend-срезе
+установлены прежние UI bytes, новые экраны/действия ещё не реализованы. Новые API
+чтения известного MR URL и пользовательский Jira UI-путь остаются отдельными
+незавершёнными этапами порученных доработок.
+
 ## Официальные источники
 
 Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:
