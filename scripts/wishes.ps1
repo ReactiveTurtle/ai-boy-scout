@@ -81,7 +81,8 @@ try {
     }
     if ($Action -eq 'claim') {
         if ($task.Status -ne 'new' -or !$Agent -or $active.Agent -contains $Agent -or $items.Session -ccontains $Session) { throw 'Задача, агент или сессия недоступны' }
-        RequireMain
+        # A linked checkout reads the committed tree, never the main working files.
+        if ((GitAt $root branch --show-current) -cne 'main') { throw 'Основная копия должна быть на main' }
         GitAt $root -c branch.autoSetupMerge=false worktree add -q --no-track -b $branch $tree main | Out-Host
         if (GitAt $tree for-each-ref '--format=%(upstream)' "refs/heads/$branch") { throw 'Unexpected upstream' }
         $task.Agent=$Agent; $task.Session=$Session; $task.Branch=$branch; $task.Worktree=$tree
