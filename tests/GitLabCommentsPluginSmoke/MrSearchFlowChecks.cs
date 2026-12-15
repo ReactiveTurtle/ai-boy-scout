@@ -38,6 +38,12 @@ internal static class MrSearchFlowChecks
         builder.Services.AddSingleton<IPluginProjectContext>(addressedContext is null ? projects : addressedContext);
         builder.Services.AddSingleton<IPluginProjectSettings>(addressedContext is null ? settings : addressedContext);
         builder.Services.AddSingleton<IPluginAiProfiles>(new AiProfileFixture()); builder.Services.AddGitWorkspaces();
+        var summary = new IdentitySearchChecks.ForbiddenSummary();
+        if (args.Contains("--identity-search"))
+        {
+            builder.Services.RemoveAll<ModuleContracts.GitWorkspaces.IGitWorktreeSummaryReader>();
+            builder.Services.AddSingleton<ModuleContracts.GitWorkspaces.IGitWorktreeSummaryReader>(summary);
+        }
         using var logs = LoggerFactory.Create(options => options.SetMinimumLevel(LogLevel.Critical));
         builder.Services.RemoveAll<IHostedService>();
         using var catalog = PluginCatalog.Discover(builder.Services, packages, logs.CreateLogger("Plugins"));
@@ -47,6 +53,11 @@ internal static class MrSearchFlowChecks
         app.MapGet("/", () => Results.Content(FixturePage.Create(projectId, directory), "text/html"));
         var fixture = addressed ? await SeedAddressedTags(snapshots, directory, projectId, server, token) : default;
         await app.StartAsync(token); using var http = new HttpClient { BaseAddress = new(app.Urls.Single()) };
+        if (args.Contains("--identity-search"))
+        {
+            await IdentitySearchChecks.Run(http, directory, projectId, server, gitlab, settings, projects, summary, token, args.Contains("--identity-search-probe"));
+            return;
+        }
         if (otherProject is { } secondProject)
         {
             await CheckAddressedTags(http, fixture, directory, projectId, secondProject, addressedContext!, gitlab, token);

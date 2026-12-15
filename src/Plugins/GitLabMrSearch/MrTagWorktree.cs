@@ -7,35 +7,47 @@ internal sealed record MrTagWorktree(string Directory, string Branch, string? He
 {
     private const string Heads = "refs/heads/";
 
-    internal static async Task<MrTagWorktree> ReadAsync(string repository, string directory, string branch, CancellationToken token)
+    internal static Task<MrTagWorktree> ReadAsync(string repository, string directory, CancellationToken token) =>
+        ReadCoreAsync(repository, directory, null, token);
+
+    internal static Task<MrTagWorktree> ReadAsync(string repository, string directory, string branch, CancellationToken token) =>
+        ReadCoreAsync(repository, directory, Heads + branch, token);
+
+    private static async Task<MrTagWorktree> ReadCoreAsync(string repository, string directory, string? expectedRef, CancellationToken token)
     {
         var registry = await PluginGit.Required(repository, ["worktree", "list", "--porcelain", "-z"], token);
-        var head = RegisteredHead(registry, directory, Heads + branch);
+        var head = RegisteredHead(registry, directory, expectedRef, out var registeredRef);
 
         var projectLocation = await PluginGit.Required(repository, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], token);
         var projectFields = projectLocation.Split('\n');
         if (projectFields.Length != 2 || !PluginGit.Same(projectFields[0].TrimEnd('\r'), repository)) throw Unavailable();
         var projectCommon = PluginGit.Address(projectFields[1].TrimEnd('\r'));
-        var location = await PluginGit.Required(directory, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], token);
-        var fields = location.Split('\n');
-        if (fields.Length != 3 || PluginGit.Address(fields[0].TrimEnd('\r')) != directory) throw Unavailable();
+        // Verify all target identity fields in one process. A process per field is expensive
+        // on Windows even for a tiny checkout; no status/untracked scan is needed here.
+        var targetArguments = new[] { "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir" };
+        var location = await PluginGit.Required(directory, head is null ? targetArguments : [.. targetArguments, "HEAD", "--symbolic-full-name", "HEAD"], token);
+        var fields = location.Split('\n').Select(field => field.TrimEnd('\r')).ToArray();
+        if (fields.Length != (head is null ? 3 : 5) || !PluginGit.Same(fields[0], directory)) throw Unavailable();
         var gitDirectory = PluginGit.Address(fields[1].TrimEnd('\r'));
         var common = PluginGit.Address(fields[2].TrimEnd('\r'));
         if (!PluginGit.Same(projectCommon, common)) throw Unavailable();
 
-        var reference = await PluginGit.Required(directory, ["symbolic-ref", "--quiet", "HEAD"], token);
-        var revision = await PluginGit.Run(directory, ["rev-parse", "--verify", "--quiet", "HEAD"], token);
-        if (reference != Heads + branch || revision.Error.Length != 0 ||
-            (head is null ? revision.Code != 1 || revision.Output.Length != 0 : revision.Code != 0 || revision.Output.TrimEnd('\r', '\n') != head))
-            throw Unavailable();
-        return new(directory, reference[Heads.Length..], head, common, gitDirectory);
+        if (head is null)
+        {
+            var reference = await PluginGit.Required(directory, ["symbolic-ref", "--quiet", "HEAD"], token);
+            var revision = await PluginGit.Run(directory, ["rev-parse", "--verify", "--quiet", "HEAD"], token);
+            if (reference != registeredRef || revision.Error.Length != 0 || revision.Code != 1 || revision.Output.Length != 0) throw Unavailable();
+        }
+        else if (fields[3] != head || fields[4] != registeredRef) throw Unavailable();
+        return new(directory, registeredRef[Heads.Length..], head, common, gitDirectory);
     }
 
     internal bool SameLocation(MrTagWorktree other) => Directory == other.Directory && Branch == other.Branch &&
         PluginGit.Same(Common, other.Common) && PluginGit.Same(GitDirectory, other.GitDirectory);
 
-    private static string? RegisteredHead(string registry, string directory, string expectedRef)
+    private static string? RegisteredHead(string registry, string directory, string? expectedRef, out string registeredRef)
     {
+        registeredRef = "";
         var offset = 0;
         var gitPath = OperatingSystem.IsWindows() ? directory.Replace('\\', '/') : directory;
         var found = false;
@@ -46,7 +58,8 @@ internal sealed record MrTagWorktree(string Directory, string Branch, string? He
             if (!first.StartsWith("worktree ", StringComparison.Ordinal)) throw Unavailable();
             var path = first["worktree ".Length..];
             // Git uses slash separators on Windows. Do not normalize or probe neighbor paths.
-            var target = path.SequenceEqual(directory) || path.SequenceEqual(gitPath);
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var target = path.Equals(directory, comparison) || path.Equals(gitPath, comparison);
             ReadOnlySpan<char> head = default, branch = default;
             while (true)
             {
@@ -59,7 +72,9 @@ internal sealed record MrTagWorktree(string Directory, string Branch, string? He
                 else if (!(field.SequenceEqual("locked") || field.StartsWith("locked ", StringComparison.Ordinal))) throw Unavailable();
             }
             if (!target) continue;
-            if (found || !branch.SequenceEqual(expectedRef) || head.Length is not (40 or 64)) throw Unavailable();
+            if (found || !branch.StartsWith(Heads, StringComparison.Ordinal) || branch.Length == Heads.Length ||
+                expectedRef is not null && !branch.SequenceEqual(expectedRef) || head.Length is not (40 or 64)) throw Unavailable();
+            registeredRef = branch.ToString();
             matchedHead = head.ToString();
             if (!matchedHead.All(Uri.IsHexDigit)) throw Unavailable();
             found = true;

@@ -1,6 +1,6 @@
 # Пожелание №6: Jira → GitLab MR → worktree
 
-## Граница исследования
+## Исходная граница исследования
 
 Сессия `ses_d86104431ffeFMFmGyhDgqW95Z`, рабочая копия
 `D:\Projects\boy-scout-wish-000006`, ветка `wishes/wish-000006`.
@@ -9,8 +9,9 @@
 
 R001 / ITR-001, discovery: проверить доступные источники связи и границы
 сопоставления без предположения о Jira key в имени ветки.
-Статус: **blocked — публичный find вернул HTTP 409 из-за недоступного полного Git-статуса**.
-Результат ещё не принят человеком; сквозная проверка не выполнена.
+Исследовательский статус до поручения реализации: **blocked — публичный find
+вернул HTTP 409 из-за недоступного полного Git-статуса**.
+Реализация после отдельного «Делай» описана в ITR-003 ниже; сквозной успех пока не объявлен.
 
 ## Подтверждённые наблюдения
 
@@ -322,6 +323,110 @@ find подтверждают проблему доступности, а не �
    воспроизведены на живых специальных примерах. Никаких тестовых MR/задач не создавалось.
 4. Проверить diff и актуальную main, локальный commit и штатный finish после
    решения о завершении. Только документация — сборка/деплой/браузер не нужны.
+
+## ITR-003: порученная доработка поиска
+
+После исследования пользователь поручил реализацию. Первый отдельный срез —
+identity-only `find` у `gitlab-mr-search`, без нового endpoint/DTO или host-контракта.
+Адресное чтение MR по URL и Jira UI остаются следующими отдельными этапами.
+Затем пользователь явно разрешил запуск scoped updater из `D:\Projects\boy-scout`
+только для этого плагина; исходники/сборка остаются в worktree №6.
+
+Пакет 1.2.4 сохраняет contract 1.0, общий SearchCapacity=2, лимиты сетевого поиска
+и проверки project/registry/common-dir/HEAD/exact branch/remotes/connection revision/
+disabled до и после сети. Переиспользован существующий owner identity reader
+`MrTagWorktree`; общие host/Shared safeguards и потребители не переписываются.
+Сохранён прежний токен Directory/HEAD/full ref/index SHA256, поскольку UI
+`gitlab-comments` сравнивает его с собственным worktree observation. Никаких новых
+библиотек не нужно: существующий Git-reader и стандартная SHA256 .NET достаточны.
+Пользовательский эффект — поиск не зависит от сканирования dirty/untracked файлов;
+экраны, настройки и сохранённые привязки не меняются.
+
+Первый fixture успешно собрал три пакета, но первый `find` получил 90-секундный
+timeout; следующие проверки не запускались. Замер на крошечном локальном fixture:
+worktree list=5.94s, rev-parse metadata=5.31s, symbolic-ref=4.87s, remote=6.31s.
+То есть даже короткие Git-команды здесь имеют значительную задержку. Для
+сокращения процессов target location/HEAD/ref читаются единым rev-parse; все поля
+сверяются с registry, unborn обрабатывается отдельно. Production deadline не
+повышался. Отдельный последовательный identity fixture имеет 20-минутный budget
+для негативных случаев на этой машине, это не настройка работающего API.
+
+Проверяемый original 1.2.2 найден по журналу предыдущего успешного scoped update:
+`D:\Projects\boy-scout\artifacts\plugins-prepared\mr-tag-122-83ca-release\gitlab-mr-search`.
+Чтение portable PDB document SHA256 показало совпадение исходников SearchPlugin,
+GitLabReader.Search, MrTagCache/Snapshots и GitLabSdk с текущей копией после
+нормализации CRLF→LF. Отличаются только два изменённых в этой итерации C# файла.
+Это проверка границы исходников, не замена installer fingerprint/compatibility checks.
+
+Сохраняемый read-only operational сценарий:
+`tests/GitLabCommentsPluginSmoke/identity-search-installed.ps1` через invoke-verify
+с исходным SessionId. Он заново читает Jira remote links, затем публичный `find`,
+сравнивает точные URL и пишет безопасную проекцию в `artifacts/wish6-installed-find.json`.
+Не открывает вкладку comments и не вызывает автоматическую локальную подписку.
+
+Отдельное наблюдение: npm ci по существующему lockfile сообщил одну moderate
+vulnerability. Зависимости не обновлялись, npm audit fix не выполнялся. Boy Scout
+MCP list для этой абсолютной worktree отказал: project/worktree unknown/ambiguous
+или plugin disabled; отчёт не записан и ID нет. Для регистрации нужно подключение
+этого проекта/worktree и включённый Boy Scout, подмена другим проектом не делалась.
+
+Проверки `--identity-search` и `--addressed-tags` на r2 прошли. Первая проверка
+использует throwing summary provider: ни один read-path не вызвал полный summary.
+Сравнение токена с прежним `PluginGit.Observe` выполнено с Ready identity fixture
+и реальным Git/index; это проверка совместимости, не замер производительности
+старого full-status reader. Проверены dirty/untracked, index/HEAD/remotes change,
+чужой репозиторий, вложенный путь, detached HEAD и disabled без лишних GitLab reads.
+Вторая проверка покрывает metadata timeout, отсутствие потери last-good, общий cap
+API/worker, quota/coalescing. Полный прежний `--search` suite после первого timeout
+не запускался; новый endpoint/forks сценарий не реализован и не проверен.
+
+После интеграции актуальной main (изменения пожелания №5 только в другом UI и
+его тестах) готовится финальный `artifacts/wish6-release-124/gitlab-mr-search`:
+backend пересобран штатным selected publisher, UI inventory и содержимое каждого
+UI-файла сохранены из verified original 1.2.2 **в подготовленном пакете**, до
+проверок/установки. Установленные assets вручную не меняются. Причина: обычная
+пересборка дала другой UI-бандл; этот backend-срез не включает такой UI diff.
+Повторные fixtures проверяют именно финальный пакет. PluginSupport/ModuleContracts
+PDB source checksums совпали с original после нормализации LF: иные DLL hashes
+не означают добавление других исходников в этот срез.
+
+Повторные fixtures финального backend-only пакета остановились на первом find
+по 90-секундному timeout; addressed-tags после него не запускался. Пакет не установлен.
+Отдельный диагностический `--identity-search --identity-search-probe` на **том же
+финальном пакете** затем прошёл, summaryCalls=0. В `artifacts/wish6-find-trace.jsonl`
+Git TRACE2 показывает у metadata-команд внутренние длительности около 0.4–1.4s,
+но между стартами последовательных Git-процессов примерно 4–8s. Где именно
+возникает эта дополнительная задержка (launch/scheduling/ожидание завершения)
+не установлено; утверждать, что всё время занимает сам Git обход, нельзя.
+Полный финальный набор повторяется с TRACE2 для адресной диагностики возможного
+сбоя, production timeout/guards не ослабляются. Прежний PASS r2 не подменяет
+проверку финального пакета; нет утверждения о стабильной производительности.
+
+Финальный набор с TRACE2 прошёл: `--identity-search` и `--addressed-tags` PASS.
+Затем штатный scoped update **6a39d061-9b3b-4ce0-89ec-c0a746c12731** завершился
+Succeeded/Completed, runtime Running, **1.2.2 → 1.2.4**. Host и другие пакеты
+не перезапускались. Установлены только артефакты `gitlab-mr-search`; connection и
+comments из fixture output не устанавливались. Original UI оставлен побайтово.
+
+**Installed-проверка не прошла**: сохранённый read-only сценарий 2026-12-15
+**15:30:53 UTC** снова прочитал единственный Jira MR URL `!1023`, каталог подтвердил
+плагин 1.2.4, но find вернул HTTP409 / общий timeout за **92.568 секунды**.
+Evidence: `artifacts/wish6-installed-find.json`. Точный участок ожидания внутри
+рабочего запроса не установлен: коротких измерений fixture недостаточно, чтобы
+приписать живой timeout Git status, GitLab network или другому слою. Результат
+**не объявлен работоспособным/проверенным релизом**, Jira↔worktree не менялась.
+Автоматический rollback после исполнения новой DLL не делался; Update под новым
+ID не повторялся. Штатный Status исходного OperationId допустим при необходимости.
+
+Изолированное доказательство: новый find не зависит от summary reader и сохраняет
+identity/token guards. Неподтверждённое: успешная связь реального MR с worktree.
+Следующий выбор — адресная диагностика стадий живого find (identity/connection/
+remotes/GitLab/recheck) либо отложить; не увеличивать deadline, не обходить owner API
+и не выдавать более лёгкий reader за устранение всех причин задержки.
+
+Статус ITR-003: **blocked на operational verification**. Реальная версия уже 1.2.4;
+следующие этапы (MR URL API и Jira UI) не начинались. Исходники и тесты сохраняются
+локальным коммитом как незавершённый результат, не как принятие итерации человеком.
 
 ## Официальные источники
 

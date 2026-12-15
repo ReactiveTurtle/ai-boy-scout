@@ -15,7 +15,7 @@ using TodoGraph.Plugins.Host;
 using GitWorkspaces;
 
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERIFY_SESSION"))) throw new Exception("Use invoke-verify.ps1.");
-using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8)); var token = deadline.Token;
+using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(args.Contains("--identity-search") ? 20 : 8)); var token = deadline.Token;
 var output = Path.GetFullPath(Path.Combine("artifacts", "gitlab-comments", Guid.NewGuid().ToString("N"))); Directory.CreateDirectory(output);
 var fixtureState = new GitLabFixture(); var projectId = Guid.NewGuid(); var root = Path.Combine(output, "repository"); Directory.CreateDirectory(root);
 await WorktreeFixture.PrepareAsync(root, token);
@@ -54,7 +54,7 @@ if (args.Contains("--worktrees"))
     await WorktreeFlowChecks.RunAsync(output, packages, root, projectId, server, mrUrl, fixtureState, args, token);
     return;
 }
-if (args.Contains("--search") || args.Contains("--addressed-tags"))
+if (args.Contains("--search") || args.Contains("--addressed-tags") || args.Contains("--identity-search"))
 {
     await MrSearchFlowChecks.RunAsync(output, packages, root, projectId, server, fixtureState, args, token);
     return;
@@ -293,8 +293,9 @@ sealed class Projects(Guid projectId, string directory, Guid? otherProject = nul
 sealed class ProjectSettings(Guid projectId, Guid? otherProject = null) : IPluginProjectSettings
 {
     public bool Disabled;
+    public string DisabledPlugin = "gitlab-comments";
     public Task<IReadOnlySet<string>> DisabledAsync(Guid id, CancellationToken token) => id == projectId || id == otherProject
-        ? Task.FromResult<IReadOnlySet<string>>(Disabled ? new HashSet<string> { "gitlab-comments" } : new HashSet<string>()) : throw new KeyNotFoundException();
+        ? Task.FromResult<IReadOnlySet<string>>(Disabled ? new HashSet<string> { DisabledPlugin } : new HashSet<string>()) : throw new KeyNotFoundException();
     public Task SetEnabledAsync(Guid id, string pluginId, bool enabled, CancellationToken token)
     { if (id != projectId || pluginId != "gitlab-comments") throw new KeyNotFoundException(); Disabled = !enabled; return Task.CompletedTask; }
 }
