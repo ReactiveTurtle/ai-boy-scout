@@ -1,0 +1,335 @@
+# Пожелание №6: Jira → GitLab MR → worktree
+
+## Граница исследования
+
+Сессия `ses_d86104431ffeFMFmGyhDgqW95Z`, рабочая копия
+`D:\Projects\boy-scout-wish-000006`, ветка `wishes/wish-000006`.
+Только чтение и документирование. Никаких привязок, записи в Jira/GitLab,
+создания worktree, установки пакетов или изменения контрактов.
+
+R001 / ITR-001, discovery: проверить доступные источники связи и границы
+сопоставления без предположения о Jira key в имени ветки.
+Статус: **blocked — публичный find вернул HTTP 409 из-за недоступного полного Git-статуса**.
+Результат ещё не принят человеком; сквозная проверка не выполнена.
+
+## Подтверждённые наблюдения
+
+Дата чтений: 2026-12-15. Только безопасные проекции ответов, без токенов,
+пользовательских профилей и полного содержимого задач.
+
+1. Реестр wishes: №6 active, владелец pool-2, указанная выше сессия.
+   Других active нет; №5 waiting, №1–4 review. Пересечения исходников нет:
+   текущий результат — отдельный исследовательский документ.
+   После ответа пользователя: №5 также active; её код/сценарии не менялись.
+2. Jira MCP/read resources в доступном наборе инструментов нет.
+   `JIRA_BASE_URL` и `JIRA_TOKEN` отсутствуют в окружении процесса, но присутствуют
+   в пользовательских переменных Windows. Использован этот явно настроенный
+   источник, не поиск credentials по файлам/БД.
+3. GET `/rest/api/2/serverInfo`: HTTP 200, `deploymentType=Server`,
+   `version=8.20.28`. GET `/rest/api/2/myself`: HTTP 200, активный
+   аутентифицированный пользователь. Bearer отправлялся только настроенному
+   HTTPS origin, автоматические redirects отключены, timeout 15 секунд.
+   Эти ответы не доказывают доступ к конкретной задаче или development tools.
+4. Работающий TodoGraph: `http://127.0.0.1:5207`.
+   Проект ServiceManagement `37db93da-0111-4b8f-ba22-db7b003d91bb` обнаружен
+   через GET `/api/projects`; он выбран только для проверки доступности
+   контрактов, не как доказательство принадлежности будущего примера.
+5. GET `/api/plugin-catalog/{id}?projectId=…` вернул available=true,
+   contractVersion=1.0 для `tasks` 0.1.23, `gitlab-mr-search` **1.2.2**,
+   `git-worktrees` 2.3.15 и `gitlab-connection` 1.0.0.
+   В исходной рабочей копии manifest поиска имеет **1.2.3**: выводы по коду
+   нельзя выдавать за проверку всех деталей установленной версии.
+6. Объявленный GET `gitlab-connection/.../connection` вернул configured=true,
+   authenticated=true, serverUrl=`https://gitlab.tl-lan.ru/`.
+   `verifiedAt` относится к прежней проверке подключения, не к свежей проверке MR.
+   Секреты не возвращаются. Write-capable настройка не даёт разрешения на запись.
+7. Объявленный GET `git-worktrees/.../catalog` вернул loaded=true,
+   error=null, repositoryPath=`C:\projects\service-management`, 24 worktree.
+   Часть строк имеет gitError (20-секундное ожидание Git), часть gitPending=true.
+   Это inventory/last-good, не свежая атомарная проверка всех веток.
+   Ошибки не исправлялись; каталог не превращался в доказательство отсутствия MR.
+
+## Jira: что можно читать
+
+Для установленного Server 8.20.28 документированы:
+
+| GET endpoint | Значение | Ограничение |
+|---|---|---|
+| `/rest/api/2/issue/{issueIdOrKey}?fields=summary,description,issuelinks` | ID, ключ, постановка, явные ссылки в тексте | Нужны Browse Projects и доступ через issue security; ссылки в тексте — кандидаты, не подтверждение GitLab |
+| `/rest/api/2/issue/{issueIdOrKey}/remotelink` | Явные external links: `object.url`, title, relationship, application | Пустой список означает отсутствие доступных remote links, не отсутствие связанных MR во всех интеграциях |
+| `/rest/api/2/issue/{issueIdOrKey}/comment` | Дополнительные явно опубликованные URL | Пагинация и видимость комментариев; не подменять полным чтением истории без необходимости |
+| `/rest/api/2/mypermissions?issueKey=…` | Права в контексте именно примера | Успех `/myself` не заменяет проверку прав задачи |
+
+Результат чтения предоставленного пользователем примера — ниже. Пример
+из документации, ключ из ветки и произвольная задача не выбирались.
+
+Development API не равен обычному issue API:
+
+- Atlassian DC KB описывает `/rest/dev-status/1.0/issue/summary?issueId=…`
+  и `/rest/dev-status/1.0/issue/detail?issueId=…&applicationType=…&dataType=pullrequest`.
+  Другой официальный KB прямо называет dev-status **internal REST API**.
+  Числовой issueId надо получить из задачи; applicationType должен быть
+  подтверждён конкретной интеграцией, не угадан как `gitlab`/`stash`.
+  KB для Bitbucket (`stash`) не доказывает GitLab integration в этой Jira.
+- Эти ресурсы не найдены как стабильный публичный development-read контракт
+  в изученной Server platform REST reference. Поддержка DC KB не является
+  гарантией Server 8.20.28. Нужны проверка конкретной интеграции, View Development
+  Tools, доступ к задаче и интегрированному провайдеру. Вызовов internal API
+  пока не было; отсутствие интеграции не установлено.
+- Cloud `/rest/devinfo/0.10/repository/{repositoryId}` — другой продукт и
+  integration API: наиболее свежие 400 entities известного repository,
+  scope `read:dev-info:jira`, app/integration authentication. Это не универсальный
+  GET всех MR по issue key, не основание применять Cloud API к Server или
+  получать доступ к данным другой интеграции. Write `/bulk` не нужен и запрещён
+  границами этого пожелания.
+- Development custom field/summary может быть агрегатом или устаревшим кешем;
+  счётчик MR не содержит достаточной идентичности. Не разбирать Java `toString`
+  или HTML как официальный MR API. JQL `development[…]` не заменяет список MR.
+
+## Действующие плагины и направление поиска
+
+Источники: `src/Plugins/{Tasks,GitLabMrSearch,GitWorktrees,GitLabConnection}/plugin.json`,
+`docs/todograph-plugins.md`, `docs/plugin-development-and-self-improvement.md`,
+`src/Plugins/Host/PluginPublicApi.cs`.
+
+- Каталог — GET `/api/plugin-catalog[/{pluginId}]?projectId=…`.
+  Installed consumer использует `IPluginPublicApi.CatalogAsync/DescribeAsync/ReadAsync`.
+  Discovery не даёт прав: ownership/disabled/доступность перепроверяет host.
+- `tasks` владеет Jira account/monitoring и локальной ссылкой на worktree.
+  Его public `tasks.list` явно **local-only**, не Jira issues/development API.
+  Публичного Jira→MR чтения и универсального proxy произвольного Jira URL нет.
+- `git-worktrees/catalog.read`, GET
+  `/api/plugins/git-worktrees/projects/{projectId}/catalog`, даёт exact path/branch
+  inventory и состояния. Он не предоставляет GitLab source project identity.
+- `gitlab-mr-search/find` (contract 1.0), GET
+  `/api/plugins/gitlab-mr-search/projects/{projectId}/merge-requests?directory=…`,
+  принимает только зарегистрированный worktree, не Jira key и не MR URL.
+  Ответ модели: directory, branch, observation token, connectionRevision,
+  projects, candidates и warning. Candidate: url/project/projectId/iid/title/
+  state/sourceBranch/targetBranch/draft. Схема manifest описывает лишь часть полей.
+- По исходникам `WorktreeMrSearch.cs`, `GitLabReader.Search.cs` и
+  `GitLabSdk/MrContracts.cs` поиск читает remotes настроенного сервера, разрешает
+  project path в ID, затем GET `/api/v4/projects/{encodedPath}/merge_requests`
+  с `scope=all&state=all&source_branch={exactBranch}&per_page=100&page=N`.
+  Повторно проверяет worktree/remotes/connection revision/disabled.
+  Это не поиск Jira key и не чтение labels. Запросы последовательны по remotes;
+  максимум 10 проектов, 20 страниц на проект, 4 MiB/ответ, 16 MiB/проект,
+  deadline find 90 секунд; общий SearchCapacity=2 с отказом при занятости.
+- **Fork gap:** проверка `source_project_id == projectId` исключает чужие forks
+  из target project. MR в upstream из локального fork нельзя гарантированно
+  найти, даже при известной ветке. При null source_project_id MR также пропускается.
+- У `find` нет адресной проверки URL/IID, отдельного sourceProjectId в DTO,
+  reverse lookup или гарантии полной выдачи fork MR. Прямой вызов transport
+  владельца подключения вместо `find` не является разрешённым здесь обходом.
+  Ручная подписка `gitlab-comments` может иметь побочные эффекты и в этом
+  исследовании не используется.
+
+## Правила интерпретации будущего сквозного чтения
+
+Идентичность Jira: configured instance + numeric issueId, key для отображения.
+Происхождение каждой ссылки: endpoint/поле/remote-link id/время.
+MR: configured GitLab server + target project ID + IID/canonical URL.
+Worktree сопоставляется **с source repository ID/path и exact source_branch**,
+а не с target project, labels, Jira key или одинаковым SHA разных репозиториев.
+Path + project/owner и свежая observation/revision фиксируют конкретный worktree.
+Совпадение SHA может поддержать наблюдение, но локальный HEAD может отставать
+или содержать непушенные коммиты. Оно не является единственным идентификатором.
+
+| Случай | Корректный результат |
+|---|---|
+| Несколько MR / worktree | Список всех доказанных кандидатов, явная неоднозначность; не выбирать первый/самый новый |
+| Fork с тем же именем ветки | Проверить source project отдельно; нынешний find имеет ограничение, не утверждать «MR нет» |
+| merged/closed | Сохранить идентичность и состояние, не считать отсутствующим; наличие исторического MR не означает актуальность ветки |
+| Draft | Отдельный признак, не closed; отсутствующий draft/work_in_progress → unknown, не false |
+| Источник удалён, source_project_id=null | MR может существовать, точное worktree соответствие не подтверждено |
+| 401/403/timeout/disabled/unsupported API | unavailable с причиной и путём восстановления, не пустой список |
+| 404 | Недоступен или отсутствует; без дополнительных свидетельств не утверждать удаление |
+| Успешный пустой find | Нет кандидатов **в покрытии этого поиска** при этих remotes/branch/revision, не отсутствие MR Jira вообще |
+| Нет подходящего remote / detached HEAD / неполная пагинация | unknown/unavailable, не «нет MR» |
+| Нет worktree | Только после полного доступного inventory в выбранном project scope; отсутствие в stale/частичном каталоге не доказательство |
+
+Нужные права: Jira read/Browse/issue security, дополнительно development tools
+и доступная интеграция для development; GitLab `read_api` (или более широкий
+уже настроенный scope) плюс видимость target/source project и MR. Запись,
+approval, reviewer permissions, Git push, fetch и installation не требуются.
+
+## Минимальная следующая область (предложение, не разрешение)
+
+Владелец пользовательского сценария — существующий `tasks`, область проекта:
+в карточке Jira «Проверить связанные MR» → ссылки с происхождением → read-only
+кандидаты worktree и причины неопределённости. Пользователь сразу видит несколько
+MR, ошибки источников и возможность повторить только неудачное чтение. Никакой
+автопривязки/автозапуска ИИ. Существующий ручной выбор worktree остаётся независимым.
+
+Сначала проверить пример. Если прямые remote links достаточны, минимальная
+следующая исследовательская/проектная итерация — согласовать в владельце
+`gitlab-mr-search` адресное read-only чтение известного MR и source repository
+identity, включая forks; Jira extraction остаётся у `tasks`, GitLab credentials
+у `gitlab-connection`, inventory у `git-worktrees`. Недостающий owner API —
+не повод менять host или читать чужое хранилище. Это требует отдельного поручения
+и согласования контрактов, не выполняется здесь.
+
+Если есть только internal dev-status, отдельно решить допустимость version-bound
+адаптера либо оставить поддерживаемые явные ссылки; не обещать универсальную
+интеграцию. Не добавлять обязательную lifecycle dependency `tasks` на optional
+GitLab источник: его недоступность не выключает Jira и ручные действия.
+Будущие запросы имеют bounded общий лимит/очередь, cancellation, поэлементные
+результаты; права и параметры перепроверяются перед чтением/действием.
+
+## Runtime evidence: TRAVELLINE-35160
+
+Пользователь предоставил пример после перехода №6 в waiting; перед продолжением
+выполнен resume с исходной сессией. Предложение временно отвязать существующий
+worktree не использовано: сохранённая связь не является входом `find`, её удаление
+не требуется для read-only проверки. Связь не читалась из внутреннего хранилища,
+не изменялась и не использовалась как доказательство.
+
+| UTC 2026-12-15 | Действие | Фактический результат |
+|---|---|---|
+| 13:54:13 | GET Jira `/rest/api/2/issue/TRAVELLINE-35160?fields=summary,description,issuelinks,attachment` | HTTP 200; numeric ID **1206367**; заголовок «[SM] Добавить обработку не валидных запросов в public availablility»; issuelinks=[], attachment=[] |
+| 13:54:13 | GET Jira `/rest/api/2/issue/TRAVELLINE-35160/remotelink` | HTTP 200, одна remote link **93596**, relationship=`mentioned on`, `object.url` — MR ниже, title начинается с `Merge request - TRAVELLINE-35160` |
+| 13:54:13 | GET Jira `/rest/api/2/mypermissions?issueKey=TRAVELLINE-35160` | HTTP 200; BROWSE и BROWSE_PROJECTS=true; development permission этой проекцией не подтверждено |
+| После 13:54 | Повторное чтение summary/description и GET `/rest/api/2/issue/TRAVELLINE-35160/comment?startAt=0&maxResults=50` | HTTP 200; total=1, вся страница прочитана. Комментарий 3246964: алерт пока не менять, посмотреть реальные данные. Дополнительных MR URL нет |
+| После 13:54 | GET owner `git-worktrees/catalog.read` для ServiceManagement | loaded=true, error=null; строка кандидата ниже exists=true, gitPending=false, gitError о незавершённой за 20 секунд Git-проверке |
+| **13:56:29** | GET owner `gitlab-mr-search/find` для точного каталога кандидата | **HTTP 409**, `{"error":"Полный Git-статус worktree недоступен."}`; **не пустой список MR** |
+
+Постановка и единственный комментарий прочитаны. Вложения отсутствуют; в описании
+нет изображений/макетов, только две диагностические Sentry-ссылки. Исследование
+самого дефекта Service Management/Sentry не входит в №6 и не начиналось.
+
+Подтверждённая Jira-ссылка:
+
+```text
+https://gitlab.tl-lan.ru/solutions/reservation/service-system/service-management/-/merge_requests/1023
+```
+
+Таким образом, **из этой Jira получить MR URL поддерживаемым обычным REST API
+можно**: development API не понадобился. `object.status.resolved=false` у remote
+link не используется как состояние GitLab MR; название/иконка GitLab не доказывают
+его существование или source identity. Доказан факт ссылки в Jira, не валидность MR.
+
+Проверенный кандидат из owner inventory:
+
+```text
+projectId: 37db93da-0111-4b8f-ba22-db7b003d91bb
+directory: C:\projects\service-management\.worktrees\feature-TRAVELLINE-35160-handle-invalid-public-availability-requests
+branch: feature/TRAVELLINE-35160-handle-invalid-public-availability-requests
+inventory head: 3fb03e1a3983c9c0a065a0c5c86ab0ab6f109b0b
+```
+
+Строка выбрана как **кандидат**, а не подтверждённая связь: совпадение key в branch
+не является доказательством. Свежий `find` должен был подтвердить remote project и
+exact source branch с URL `!1023`, независимо от прежней Jira↔worktree привязки.
+На фактическом HTTP 409 этого подтверждения нет. MR state/draft/source_project_id/
+target_project_id и полнота связанного набора MR остаются **unknown**.
+
+Исходник `src/Plugins/Shared/PluginGit.cs:64–79` объясняет эту границу:
+`Observe` требует зарегистрированную строку с `Summary.State == "Ready"` до
+чтения remotes/сетевого поиска. `WorktreeMrSearch.FindAsync` использует этот путь.
+Это объяснение по коду, а не trace исполнения установленной DLL; точное внутреннее
+условие срабатывания в runtime не инструментировалось. Защита не отключалась,
+другие endpoints/снимки tags/прямой GitLab transport для её обхода не использованы.
+
+**Вывод по примеру:** Jira→MR URL подтверждено; проверка GitLab через назначенного
+владельца недоступна на worktree-precondition. Точное MR→worktree соответствие не
+подтверждено и не опровергнуто. Результат нельзя обозначать полным успешным E2E.
+
+## ITR-002: почему поиск отвергает существующую строку worktree
+
+Пользователь отдельно попросил проверить предположение о проблеме в плагине
+поиска. Это уточнение исследования №6, не разрешение на исправление. После
+waiting выполнен resume; пересечение проверено: №5 active, её файлы не затронуты.
+
+### Повторное наблюдение
+
+- 2026-12-15 **14:08:41 UTC**: публичный `catalog.read` снова вернул точный
+  path/branch/head кандидата, exists=true, locked=false, prunable=false.
+  Но **summary.state=Unavailable**, message=«Проверка Git не завершилась вовремя»,
+  accessible/isDirty/changedFileCount/hasConflicts=null, gitPending=true.
+  `summary.observedAt=2026-12-15T14:32:41.4054382+03:00` — старое наблюдение
+  (11:32:41 UTC), не время свежего inventory. Строка есть; полного Ready-статуса
+  в этом ответе нет. Нельзя смешивать наличие регистрации с успешным status.
+- **14:10:15 UTC**: повторный GET `find` вернул HTTP 409 за **93.21 секунды**,
+  теперь «Истекло ожидание поиска GitLab. Поиск можно повторить после
+  восстановления доступа; ручной URL сохранён».
+  Это воспроизведённая недоступность, но не trace конкретной зависшей команды:
+  для этого повторного запроса стадия timeout и наличие GitLab HTTP-вызовов
+  не установлены. По одному тексту нельзя обвинить GitLab/network.
+
+### Что установлено по коду
+
+1. `src/Plugins/GitLabMrSearch/WorktreeMrSearch.cs:10–16,39–49,51`:
+   `find` вызывает `PluginGit.Observe` **до** Capture подключения/remotes/GitLab,
+   а после поиска вызывает Observe ещё раз. Он **не читает готовый snapshot**
+   `git-worktrees/catalog.read` и не использует сохранённую Jira-связь.
+2. `src/Plugins/Shared/PluginGit.cs:64–79`: Observe читает fresh
+   `IGitWorktreeSummaryReader.ReadWorktreeAsync` и отказывает при
+   `Summary.State != "Ready"`. Помимо identity он вычисляет fingerprint index.
+   Из общего результата поиск берёт Directory, Branch и Token, а не dirty/count/
+   conflicts/upstream. Token включает index, поэтому изменения staging также
+   могут влиять на завершение read-only поиска.
+3. `src/Modules/GitWorkspaces/GitWorktreeSummaryReader.cs:11–25,71–117`:
+   fresh read заново получает registry/branch metadata/identity, затем выполняет
+   **полный** `git status --porcelain=v2 --branch --ahead-behind -z
+   --untracked-files=all --ignore-submodules=none --renames`. `Ready` возникает
+   только после успешного status; неуспех/15-секундный timeout `ReadOne` превращает
+   результат в Unavailable. Общий путь ReadWorktreeAsync имеет 90 секунд,
+   включая metadata до ReadOne; у find также 90-секундный общий deadline.
+4. `src/Plugins/GitWorktrees/WorktreeCatalog.Progress.cs:43–57,71–87`:
+   каталог отдельно показывает registry (path/branch/head) и отдельно status,
+   может сохранять прошлый Ready при ошибке нового чтения. Поэтому даже видимый
+   старый статус не означает, что fresh Observe поиска вернёт Ready. В текущем
+   runtime ответе статус был именно Unavailable, а не сохранённый Ready.
+5. Уже есть **другой путь внутри владельца поиска**:
+   `MrTagWorktree.ReadAsync` + `FindTagAsync` проверяют registry, toplevel,
+   common/git-directory, HEAD и exact branch **без полного status**. Это
+   техническое свидетельство возможности разделить identity и full status,
+   не разрешение использовать tags как обход `find` или доказательство привязки.
+
+### Вывод и граница исправления
+
+**Да, в пути `find` есть избыточная связность с полным Git-статусом:** для
+read-only поиска по source repository/branch используются общие предусловия
+более широкого worktree observation. Наличие registry identity не помогает,
+когда полный status недоступен. Это локализовано в выборе `PluginGit.Observe`
+плагином `gitlab-mr-search`; не установлено, что сам плагин вызывает замедление
+Git, и причины задержки конкретной команды не исследованы.
+
+Минимальная отдельная доработка (после поручения) — у владельца
+`gitlab-mr-search` отделить свежую **identity-проверку** read-only `find` от
+полного dirty/untracked/ahead-behind status. Сохранить project ownership,
+registered path/common-dir, HEAD/exact branch, remotes, connection revision,
+disabled и повторную проверку идентичности после сети. Не удалять общий guard
+`PluginGit.Observe` у других потребителей. Проверить отдельно независимость
+поиска от медленного status и прежние rejection cases. Влияние на токен,
+потребителей и совместимость прежде согласовать; текущий контракт не менялся.
+Существующий lightweight tags-path — кандидат на переиспользование, а не готовый
+патч: у него другой observation token и набор требований к входу.
+
+Изменены только исследовательские заметки. Код, установка, existing link и
+remote-системы не менялись; сборки/fixture-тесты не запускались. Два live вызова
+find подтверждают проблему доступности, а не работоспособность предлагаемой правки.
+
+## Осталось для фактической проверки
+
+1. После штатного восстановления полного Git-статуса владельцем повторить тот же
+   read-only `find` и сравнить canonical URL MR, server/project ID/source branch.
+   Не начинать исправление соседнего сценария или обход guard в №6.
+2. Либо по решению пользователя завершить исследование с документированной
+   недоступностью этого этапа, без утверждения о сквозном успехе.
+3. Development integration, forks, удалённые/merged/closed/draft MR, отсутствие
+   прав и другие негативные случаи разобраны по контрактам/документации, но не
+   воспроизведены на живых специальных примерах. Никаких тестовых MR/задач не создавалось.
+4. Проверить diff и актуальную main, локальный commit и штатный finish после
+   решения о завершении. Только документация — сборка/деплой/браузер не нужны.
+
+## Официальные источники
+
+Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:
+
+- [Jira Server 8.20.28 REST](https://docs.atlassian.com/software/jira/docs/api/REST/8.20.28/)
+- [Atlassian DC: pull requests через dev-status](https://support.atlassian.com/jira/kb/how-to-retrieve-pull-request-and-bitbucket-repo-and-branch-information-from-an-issue-using-rest-api/)
+- [Atlassian DC: internal dev-status](https://support.atlassian.com/jira/kb/access-git-repo-commit-data-via-jira-rest-api-in-development-panel-data/)
+- [Cloud Development Information API](https://developer.atlassian.com/cloud/jira/software/rest/api-group-development-information/)
+- [Cloud issue development private API warning](https://jira.atlassian.com/browse/JSWCLOUD-16901)
+- [GitLab Merge requests API](https://docs.gitlab.com/api/merge_requests/)
