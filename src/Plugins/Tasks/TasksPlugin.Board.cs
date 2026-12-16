@@ -39,7 +39,7 @@ public sealed partial class TasksPlugin
         group.MapPost("/jira/check", async ([FromServices] JiraSettings jira, CancellationToken token) => Results.Json(await jira.Check(null, token), TaskJson.Default.JiraCheck));
         group.MapPost("/jira/setup", async (HttpContext http, [FromServices] JiraSettings jira, [FromServices] JiraSource source, CancellationToken token) => Results.Json(await jira.SaveSetup(null, await Input(http, TaskJson.Default.SaveJiraSetup, token), source, token), TaskJson.Default.TaskReceipt));
         group.MapGet("/jira/monitor", ([FromServices] JiraMonitoring monitor) => Results.Json(monitor.Read(null), TaskJson.Default.MonitorView));
-        group.MapGet("/jira/monitor/page", ([FromServices] JiraBoardPage board, string assignment = "mine", string query = "", string statusId = "", int page = 0, int size = 25) => Results.Json(board.Read(null, assignment, query, statusId, page, size), TaskJson.Default.MonitorPageView));
+        group.MapGet("/jira/monitor/page", (HttpContext http, [FromServices] JiraBoardPage board, string assignment = "mine", string query = "", string statusId = "", int page = 0, int size = 25) => Results.Json(board.Read(null, assignment, query, statusId, page, size, StatusFilter(http)), TaskJson.Default.MonitorPageView));
         group.MapPost("/jira/monitor", async (HttpContext http, [FromServices] JiraMonitoring monitor, CancellationToken token) => Results.Json(monitor.Command(null, await Input(http, TaskJson.Default.MonitorCommand, token)), TaskJson.Default.TaskReceipt));
         group.MapPost("/jira/monitor/reply", async (HttpContext http, [FromServices] JiraMonitoring monitor, CancellationToken token) => Results.Json(await monitor.Reply(null, await Input(http, TaskJson.Default.MonitorReply, token), token), TaskJson.Default.TaskReceipt));
         group.MapGet("/jira/statuses", ([FromServices] JiraStatuses statuses) => Results.Json(statuses.Read(null), TaskJson.Default.JiraStatusSettingsView));
@@ -47,4 +47,5 @@ public sealed partial class TasksPlugin
         group.MapGet("/jira/source/filter", async (string sourceUrl, [FromServices] JiraSource source, CancellationToken token) => Results.Json(await source.Filter(null, sourceUrl, token), TaskJson.Default.JiraFilterPreview));
         group.MapGet("/jira/source/sprints", async (string sourceUrl, int startAt, [FromServices] JiraSource source, CancellationToken token) => Results.Json(await source.Sprints(null, sourceUrl, startAt, token), TaskJson.Default.JiraSprintsPreview));
     }
+    private static string[]? StatusFilter(HttpContext http) => http.Request.Query.TryGetValue("statusIds", out var values) ? values.Select(value => value ?? "").ToArray() : null;
 }

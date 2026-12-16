@@ -9,10 +9,15 @@ internal sealed record MonitorPageView(Guid? ProjectId, JiraMonitorStatus? Monit
 
 internal sealed class JiraBoardPage(TaskStore store, MonitorWork work)
 {
-    internal MonitorPageView Read(Guid? project, string group, string query, string statusId, int page, int size)
+    internal MonitorPageView Read(Guid? project, string group, string query, string statusId, int page, int size, IReadOnlyList<string>? statusIds = null)
     {
         if (group is not ("mine" or "previous") || query.Length > 300 || statusId.Length > 128 || page is < 0 or > 10000 || size is < 1 or > 50)
             throw new ArgumentException("Некорректный фильтр или страница: размер от 1 до 50.");
+        if (statusIds is not null && (statusId.Length > 0 || statusIds.Count > 128 || statusIds.Any(id => id is null || id.Length > 128 || id.Any(char.IsControl)) ||
+            statusIds.Any(string.IsNullOrWhiteSpace) && !(statusIds.Count == 1 && statusIds[0] == "")))
+            throw new ArgumentException("Выберите до 128 статусов. Не смешивайте statusId и statusIds; пустой statusIds означает явное отсутствие выбранных статусов.");
+        var selected = statusIds is null ? statusId.Length == 0 ? null : new HashSet<string>([statusId], StringComparer.Ordinal) :
+            new HashSet<string>(statusIds.Where(id => id.Length > 0), StringComparer.Ordinal);
         return store.Read(project, state =>
         {
             var monitor = state.Monitor; var rules = JiraStatuses.Rules(state); var items = monitor?.Items ?? [];
@@ -32,7 +37,7 @@ internal sealed class JiraBoardPage(TaskStore store, MonitorWork work)
                 cmp = natural.Compare(a.Issue.Key, b.Issue.Key, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
                 return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Issue.Id, b.Issue.Id);
             });
-            var sorted = filtered.Where(row => statusId.Length == 0 || row.Issue.StatusId == statusId).Order(order).ToArray();
+            var sorted = filtered.Where(row => selected is null || selected.Contains(row.Issue.StatusId)).Order(order).ToArray();
             var index = Math.Min(page, Math.Max(0, (sorted.Length - 1) / size));
             var portion = sorted.Skip(index * size).Take(size).ToArray(); var ids = portion.Select(row => row.Issue.Id).ToHashSet(StringComparer.Ordinal);
             var active = work.Active(project);

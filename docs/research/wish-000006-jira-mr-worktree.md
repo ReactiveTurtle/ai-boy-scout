@@ -842,6 +842,69 @@ R002/R003 не подмешивались. Команды повтора и ко
 был показан в завершающем цикле ITR-005, новые концепты не запрашивались и
 не применялись автоматически.
 
+## ITR-007 — чекбоксы статусов показа
+
+Пользователь «ДАвай» принял этап восстановления и разрешил следующийR002.
+Владелец — существующий tasks, тот же monitor/board page API; host/public SDK/
+manifest operations/обязательные зависимости не менялись. R003 не подмешивался.
+Вместо одиночного select — открытая группа checkbox/подписей/цветов/счётчиков;
+видны «Все статусы» и «Снять всё». Выбор работает сразу, сохраняется только в
+этом браузере. Нулевой явный выбор означает none, не all. All включает новые
+статусы; явный subset не включает их сам. Неизвестный сохранённый ID виден;
+ошибка хранения/повреждённая запись имеет путь восстановления, фильтр не зависит
+от успешного сохранения. Нативный checkbox не имеет отдельного компонента в SDK,
+для него не добавлялась библиотека/новый общий эталон. Кнопки — UI-003,
+статусы — прежний statusBadge/semantic typography. Owner-local UI, второго
+конкретного потребителя нет; выделять общий абстрактный selector не требуется.
+
+Private repeated query`statusIds` (до128ID), omitted=all, empty sentinel=none;
+legacy scalar`statusId` сохранён, конфликт/mixedempty отклонён400. Фильтрация
+объединением выбранных ID идёт до pagination, counts не зависят от selection.
+Page/change сбрасывает index, поздний ответ отсечён прежним abort/epoch; один GET
+на monitor, без Jira/Git/network fan-out или изменения worker budgets.
+
+Проверки:
+-20production-source cases: bounds/union/multiple pages/clamp/order/none/all/
+  assignment/query/legacy+nativeproject/unchanged stored files — PASS.
+-10maximized visible Chrome cases с prepared bundle и controlled GET responses:
+  keyboardSpace/focus, partial selection, reload, new status, last-good/error,
+  late response, storage failure/corruption/unknown ID, long labels — PASS.
+-Actual private HTTP: repeated IDs, empty sentinel, legacy parity, conflict400;
+  существующие link/create/MR-recovery/restart/6collections — PASS. Первый
+  harness run остановился на duplicate local test variable; только имя
+  тестовой переменной исправлено, неизменный package повторно использован.
+
+Установлен **tasks0.1.28**, operation
+**a23e1617-499a-456c-86c1-5b7dfacbd6ee**,
+original=`artifacts/wish6-tasks-0127-final/tasks`,
+new=`artifacts/wish6-tasks-0128-final/tasks`: Succeeded/Completed/Running,
+без restart host/других пакетов и без замены originals из installed.
+Actual installed maximized Chrome на настоящей доске выбрал **Review16616 (2)**
+и **INPROGRESS3 (3)**, получил **5из169**. Выбор пережил реальный reload;
+затем All вернул169. Browser writes/errors empty, только GET page плюс local
+browser preference. Кнопки/подписи14px, overflow=false. Все13статусов видны
+без popup/accordion; final actual screenshot
+`artifacts/wish6-status-selection-installed-01/selected-statuses.png` фактически
+просмотрен. Fixture screenshots также просмотрены, геометрия/длинный текст нормальны.
+Команды/скрипты/полные evidence paths — `tests/TasksStatusSelectionSmoke/README.md`.
+
+Непроверенные области: narrow/другие разрешения (не запрашивались), реальная
+порча browser storage (смоделирована), межбраузерная синхронизация (не contract),
+экстремальный4096-status UI. Real Jira writes/link mutation не выполнялись.
+Это не terminal policy: не скрывать остатокR003 (отдельная discovery новых,
+refresh известных и исключение заданных завершающих статусов при сохранении истории).
+
+Завершающий image-cycle R002 выполнен один раз: actualinstalled PNG передан
+настроенному ChatGPT Images runtime `openai/gpt-image-2` после проверки модели,
+prompt строго `Улучши UI`. Получен/реально просмотрен/показан в OpenCode
+`artifacts/wish6-status-selection-concept.png`. Полезная отдельная идея — поставить
+All/None рядом с чекбоксами, сократив высоту фильтра, но оставить подсказку о
+browser-local сохранении видимой. Не переносить исчезновение второго спринта и
+истории, скрытые «…» и полную перекомпоновку строк. Ни одна идея не применялась
+автоматически. После прерывания сверены Git/owner/catalog: live0.1.28available,
+completed tests/update/image не повторялись. ITR-007 ready для human acceptance;
+R003 ещё не начат.
+
 ## Официальные источники
 
 Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:

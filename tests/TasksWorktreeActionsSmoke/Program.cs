@@ -22,7 +22,7 @@ var repos = new Dictionary<Guid, string> { [first] = Path.Combine(output, "repo-
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8)); var token = deadline.Token;
 foreach (var root in repos.Values)
 { Directory.CreateDirectory(root); await Git(root, "init", "--initial-branch=main"); await Git(root, "config", "user.name", "Owned fixture"); await Git(root, "config", "user.email", "fixture@example.invalid"); await File.WriteAllTextAsync(Path.Combine(root, "file.txt"), "fixture\n", token); await Git(root, "add", "file.txt"); await Git(root, "commit", "-m", "Owned fixture baseline"); }
-var settings = new Settings(); var planner = new Planner(); var choices = new ChoicesFixture(); var monitoring = new MonitoringFixture { SprintScenario = true, StatusScenario = false, StatusGeneration = 0, SprintClosed = false };
+var settings = new Settings(); var planner = new Planner(); var choices = new ChoicesFixture(); var monitoring = new MonitoringFixture { SprintScenario = true, StatusScenario = args.Contains("--status-selection"), StatusGeneration = 0, SprintClosed = false };
 const string secret = "owned-worktree-jira-fixture-not-a-credential";
 var jiraBuilder = WebApplication.CreateSlimBuilder(); jiraBuilder.Logging.ClearProviders(); jiraBuilder.WebHost.UseUrls("http://127.0.0.1:0"); await using var jira = jiraBuilder.Build(); monitoring.Map(jira, secret); new SourceFixture().Map(jira, secret);
 jira.MapGet("/jira/rest/api/2/myself", () => new { key = "stable-person", name = "person", displayName = "Fixture user", active = true }); await jira.StartAsync(token);
@@ -45,6 +45,17 @@ for (var round = 0; round < 2; round++)
     await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = 0, action = "start" });
     var monitor = await Until(value => value["monitor"]?["items"]?.AsArray().Count == 51, board + "/jira/monitor");
     Check(monitor["monitor"]!["items"]!.AsArray().All(row => row!["worktree"] is null), "Unrequested auto-link occurred");
+    if (args.Contains("--status-selection"))
+    {
+        var pagePath = board + "/jira/monitor/page";
+        var selected = await Get(pagePath + "?statusIds=3&statusIds=4");
+        Check(selected["page"]!["total"]!.GetValue<int>() == 51 && selected["monitor"]!["items"]!.AsArray().Count == 25, "HTTP repeated statusIds did not select union before page");
+        var single = await Get(pagePath + "?statusIds=4"); var old = await Get(pagePath + "?statusId=4");
+        Check(single["page"]!["total"]!.GetValue<int>() == 25 && old["page"]!["total"]!.GetValue<int>() == 25, "Single old/new query parity changed");
+        var none = await Get(pagePath + "?statusIds=");
+        Check(none["page"]!["total"]!.GetValue<int>() == 0 && none["page"]!["statuses"]!.AsArray().Sum(row => row!["count"]!.GetValue<int>()) == 51, "HTTP empty sentinel silently became all or lost counts");
+        using var invalidSelection = await http.GetAsync(pagePath + "?statusId=3&statusIds=4", token); Check((int)invalidSelection.StatusCode == 400, "Conflicting selection queries not rejected");
+    }
     if (args.Contains("--mr-recovery"))
     {
         var recoveryPath = prefix + "/jira/issues/9001/mr-recovery";
