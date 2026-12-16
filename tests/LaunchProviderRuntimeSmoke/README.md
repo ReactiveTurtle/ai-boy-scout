@@ -33,6 +33,14 @@ Prompt-before-delivery, defer/recheck/close and no native command posts are asse
 Evidence/screenshots: `artifacts/addressed-launch-recovery/<UUID>/chrome/`;
 legacy DLL evidence: `artifacts/legacy-launch-evidence/<UUID>/result.json`.
 The test-owned status projection is explicitly a fixture, not proof of deployed SM status.
+Recovery UI regression also reloads the completed fixture with no saved browser intent,
+reopens the panel and requires the original completed DecisionId without another POST.
+This covers both generic and project elements; a fresh idle status must not hide durable
+recovery history. Before the UI1.3.6 correction, the installed completed-history probe
+reproduced the missing read while the journal remained intact. The UI1.3.7 regression
+also reopens completed history with a controlled unavailable-worktree presentation
+context, preserving the original DecisionId without exposing close or sending another
+command; no real directory is removed or renamed for this case.
 
 For the existing generic popover, build only its UI into a **fresh** output through
 `node scripts/build-plugin-ui.mjs <output> --package src/Plugins/Optional/ApplicationLaunch`

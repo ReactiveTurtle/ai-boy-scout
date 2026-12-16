@@ -5,13 +5,16 @@
 который будет владеть его скриптами, составом и правилами. Мастерская ИИ-разработки —
 отдельный следующий этап. Общий принцип: [разработка плагинов и самоулучшение](plugin-development-and-self-improvement.md).
 
-## Адресная сверка прежнего запуска — ITR-051/052
+## Адресная сверка прежнего запуска — ITR-051–054
 
 Этот срез не возобновляет исторические unaddressed `/decision`/`/recovery`
-workflow ниже. Recovery host и прежняя панель `application-launch1.3.5` установлены
-штатно; ServiceManagement owner остаётся `1.0.7.2`, command-only cutover ещё не выполнен.
-Четыре исходных claims не закрыты; live Check/reply требуют доступного AInbox и
-адресного решения человека, не имитируются fixture. Recovery относится
+workflow ниже. Recovery host установлен; исправление истории прежней панели
+`application-launch1.3.7` установлено штатно и проверено в работающем Chrome;
+ServiceManagement owner остаётся `1.0.7.2`, command-only cutover ещё не выполнен.
+Четыре исходных claims завершены в ITR-053 после явного адресного решения пользователя
+и повторной проверки owner evidence. UUID/история сохранены, native Start/Stop/build
+не исполнялись. Live Check/reply требуют доступного AInbox и адресного решения
+человека, не имитируются fixture. Recovery относится
 только к исходной незавершённой попытке **прежнего runtime**. Она не исполняет Stop,
 не присваивает PID/handle, не повторяет запуск и не является проверкой всех внешних эффектов.
 
@@ -28,7 +31,8 @@ workflow ниже. Recovery host и прежняя панель `application-lau
 - AInbox владеет адресным решением; host сохраняет стабильный draft и показывает
   его содержание до доставки. Локальный `POST .../{operationId}/reply` с
   `{decisionId,expectedRevision,optionId}` отвечает тому же AInbox request, не создаёт
-  локальную копию consent. Агент не отвечает `close` за человека.
+  локальную копию consent. Агент не выбирает `close` за человека: передача возможна
+  только по явному решению пользователя для точно названного обращения.
 - Close разрешён только после свежей сверки тех же owner/version/binding/root/
   evidence и CAS исходной строки. UUID/IntentJson/RuntimeId/Error сохраняются;
   recovery metadata — в этой же строке. Current-owned/build-action/missing evidence
@@ -48,6 +52,15 @@ Installed GET-only proof: `artifacts/recovery-installed-8a3c91-r3/result.json`,
 assessment guard и вертикальный `Floating UI shift(crossAxis:true)`; нет уменьшения
 текста/числового viewport/перезапуска host ради UI. Полный own recovery API/AInbox
 fixture с этим bundle: `artifacts/addressed-launch-recovery/8273ea363efd455f8602d71c52797753`.
+UI1.3.6/1.3.7 также читает историю при явном открытии панели без Unknown/browser intents,
+чтобы завершённые сверки оставались видны после reload. Фоновые чтения закрытых
+панелей не добавлены, новые команды и общие контракты отсутствуют. Regression
+перезагружает actual bundle с собственным host/SQLite/AInbox HTTP fixture и проверяет
+сохранённый Completed DecisionId без дополнительных POST.
+В1.3.7 завершённая история отображается и для недоступной папки; это не снимает
+ограничения Start и не считает отсутствие папки подтверждением остановки ресурсов.
+Installed GET-only proof всех четырёх завершённых обращений:
+`artifacts/live-recovery-itr054-installed-r2/result.json`, скриншоты рядом.
 
 ## Подготовка пакета без установки
 

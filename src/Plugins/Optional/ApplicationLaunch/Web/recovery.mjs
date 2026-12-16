@@ -15,7 +15,7 @@ export class LaunchRecoveryUi {
   current(address) { return this.widget.current(address) && this.widget.recovery === this; }
   async load(explicit = false) {
     const w = this.widget, address = w.address;
-    if (this.reading || !this.entries.length && !w.state?.services.some(service => service.state === 'Unknown') && !Object.keys(w.intent.recoveryChecks ?? {}).length && !Object.keys(w.intent.recoveryReplies ?? {}).length) return;
+    if (this.reading || !explicit && !this.entries.length && !w.state?.services.some(service => service.state === 'Unknown') && !Object.keys(w.intent.recoveryChecks ?? {}).length && !Object.keys(w.intent.recoveryReplies ?? {}).length) return;
     this.reading = true; this.explicitReading = explicit; w.requestUpdate();
     try {
       const entries = await w.request(this.endpoint + '?' + new URLSearchParams({ directory: w.directory }));

@@ -40,11 +40,29 @@ try {
   await widget.getByText('Учёт исходной попытки завершён по адресному решению и повторной сверке. UUID и история сохранены; Start/Stop не выполнялись.', { exact: true }).waitFor();
   await page.waitForFunction(element => document.querySelector(element).state?.services.every(service => service.state !== 'Unknown'), element);
   await page.screenshot({ path: join(out, 'recovery-completed.png') });
+  const completedId = await widget.evaluate(node => node.recovery.entries.find(entry => entry.recovery?.state === 'Completed').recovery.decisionId);
+  const writesBeforeReload = writes.length;
+  await page.reload();
+  await widget.locator('.indicator-group').press('Enter');
+  await widget.getByText('Учёт исходной попытки завершён по адресному решению и повторной сверке. UUID и история сохранены; Start/Stop не выполнялись.', { exact: true }).waitFor();
+  await page.waitForFunction(element => document.querySelector(element).state?.services.every(service => service.state !== 'Unknown'), element);
+  assert.equal(await widget.evaluate(node => node.recovery.entries.find(entry => entry.recovery?.state === 'Completed').recovery.decisionId), completedId);
+  assert.equal(writes.length, writesBeforeReload, 'Reloading closed history must be GET-only, with no new check/reply.');
+  await page.screenshot({ path: join(out, 'recovery-history-after-reload.png') });
+  await page.reload();
+  // Only a controlled presentation context changes: never remove a real folder to test history.
+  await widget.evaluate(node => { node.context = { ...node.context, tree: { ...node.context.tree, exists: false, available: false } }; });
+  await widget.locator('.indicator-group').press('Enter');
+  await widget.getByText('Учёт исходной попытки завершён по адресному решению и повторной сверке. UUID и история сохранены; Start/Stop не выполнялись.', { exact: true }).waitFor();
+  assert.equal(await widget.evaluate(node => node.recovery.entries.find(entry => entry.recovery?.state === 'Completed').recovery.decisionId), completedId);
+  assert.equal(await widget.getByRole('button', { name: 'Завершить учёт старой попытки', exact: true }).count(), 0);
+  assert.equal(writes.length, writesBeforeReload, 'Unavailable worktree history must not replay commands.');
+  await page.screenshot({ path: join(out, 'recovery-history-unavailable-worktree.png') });
   assert(writes.every(path => path.startsWith('/fixture/') || /\/recovery\/[^/]+\/(check|reply)$/.test(path)));
   assert.equal(writes.filter(path => path.endsWith('/check')).length, 2);
   assert.equal(writes.filter(path => path.endsWith('/reply')).length, 2);
   assert.deepEqual(errors, []);
   await writeFile(join(out, 'result.json'), JSON.stringify({ passed: true, actualHostRecoveryAndAInboxHttpFixture: true, visibleChrome: true,
-    viewportNull: true, element, promptVisibleBeforeDelivery: true, deferRetainsClaim: true, explicitRecheckAndClose: true, startStopPosts: 0, productionTouched: false, writes }));
+    viewportNull: true, element, promptVisibleBeforeDelivery: true, deferRetainsClaim: true, explicitRecheckAndClose: true, completedHistoryAfterReload: true, unavailableWorktreeHistoryAfterReload: true, startStopPosts: 0, productionTouched: false, writes }));
   console.log('PASS actual recovery UI / own host and AInbox HTTP fixture / visible maximized Chrome / no native commands: ' + out);
 } finally { await chrome.close(); }

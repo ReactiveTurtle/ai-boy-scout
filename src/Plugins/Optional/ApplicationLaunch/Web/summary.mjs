@@ -155,7 +155,7 @@ class ApplicationLaunchSummary extends PluginWidget {
   controlsToggle(event) {
     this.popoverCycle++; this.popoverCleanup?.(); this.popoverCleanup = null;
     this.controlsOpen = event.newState === 'open';
-    if (this.controlsOpen) void this.recovery.load();
+    if (this.controlsOpen) void this.recovery.load(true);
     if (!this.controlsOpen) return;
     const cycle = this.popoverCycle, popover = event.currentTarget, anchor = this.popoverAnchor;
     this.popoverCleanup = autoUpdate(anchor, popover, () => {

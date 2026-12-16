@@ -13,7 +13,7 @@ export function renderLaunchControls(widget) {
   const reads = summaryReads(widget.state, widget.readError, widget.observations);
   const observationError = reads.errors.length || reads.warnings.length;
   if (unavailable && !processAttention && !widget.reading && !widget.readError && !widget.commandError && !widget.notice && !observationError)
-    return html`<button class="check-processes" @click=${() => widget.load(true)}>${icon('refresh')}Проверить процессы</button>`;
+    return html`<button class="check-processes" @click=${() => widget.load(true)}>${icon('refresh')}Проверить процессы</button>${renderRecovery(widget)}`;
   const names = [...new Set([...(widget.state?.services.map(service => service.name) ?? []), ...observed, ...Object.keys(widget.intent?.componentCommands ?? {})])];
   const initial = !unavailable && !widget.state && !names.length && (widget.reading || reads.pending || !reads.errors.length), commands = widget.componentCommands;
   const components = names.map(name => {
