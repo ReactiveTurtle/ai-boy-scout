@@ -42,7 +42,7 @@ internal sealed class JiraBoardPage(TaskStore store, MonitorWork work)
             var portion = sorted.Skip(index * size).Take(size).ToArray(); var ids = portion.Select(row => row.Issue.Id).ToHashSet(StringComparer.Ordinal);
             var active = work.Active(project);
             return new MonitorPageView(project, monitor is null ? null : new(monitor.Enabled, monitor.Revision, monitor.StartedAt, monitor.Account,
-                portion, monitor.LastReadAt, monitor.LastCycleAt, monitor.Problem is not { } p ? null : new(p.Code, p.Message, p.DecisionId, p.Delivery, p.DeliveryError)),
+                portion, monitor.LastReadAt, monitor.LastCycleAt, monitor.Problem is not { } p ? null : new(p.Code, p.Message, p.DecisionId, p.Delivery, p.DeliveryError), JiraLoading.View(monitor, active)),
                 active, !active && monitor is { Enabled: true, Problem: null } && monitor.NextAt <= DateTimeOffset.UtcNow, rules,
                 (state.Creations ?? []).Where(row => ids.Contains(row.IssueId)).GroupBy(row => row.IssueId).Select(rows => JiraWorktrees.Status(rows.Last())!).ToArray(),
                 new(index, size, sorted.Length, mine, items.Count - mine, options),

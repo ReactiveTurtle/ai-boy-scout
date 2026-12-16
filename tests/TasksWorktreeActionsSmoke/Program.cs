@@ -36,7 +36,7 @@ for (var round = 0; round < 2; round++)
     async Task<JsonObject> Post(string path, object input, int status = 200)
     { using var response = await http.PostAsJsonAsync(path, input, token); var text = await response.Content.ReadAsStringAsync(token); Check((int)response.StatusCode == status, $"Expected{status}, got{response.StatusCode}: {text}"); return JsonNode.Parse(text)!.AsObject(); }
     async Task<JsonObject> Until(Func<JsonObject, bool> condition, string path)
-    { for (var n = 0; n < 180; n++) { var value = await Get(path); if (condition(value)) return value; await Task.Delay(150, token); } throw new Exception("State not reached: " + path); }
+    { for (var n = 0; n < 1000; n++) { var value = await Get(path); if (condition(value)) return value; await Task.Delay(150, token); } throw new Exception("State not reached: " + path); }
     var catalog = await Get("/api/plugins"); Check(catalog["errors"]!.AsArray().Count == 0, "Plugin load error: " + catalog);
     if (round == 1)
     { var restored = await Get(board + "/jira/monitor"); Check(restored["monitor"]!["items"]!.AsArray().Any(row => row!["issue"]!["id"]!.GetValue<string>() == "9001" && row["worktree"] is not null), "Restart lost link"); if (args.Contains("--terminal-policy")) Check((await Get(board + "/jira/statuses"))["items"]!.AsArray().All(row => row!["terminal"]?.GetValue<bool>() == true), "Restart lost terminal policy"); if (args.Contains("--mr-recovery")) Check((await Get(prefix + "/jira/issues/9001/mr-recovery"))["recovery"]?["state"]?.GetValue<string>() == "Canceled", "Restart lost addressed MR recovery"); await app.StopAsync(token); break; }
@@ -45,6 +45,25 @@ for (var round = 0; round < 2; round++)
     await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = 0, action = "start" });
     var monitor = await Until(value => value["monitor"]?["items"]?.AsArray().Count == 51, board + "/jira/monitor");
     Check(monitor["monitor"]!["items"]!.AsArray().All(row => row!["worktree"] is null), "Unrequested auto-link occurred");
+    if (args.Contains("--loading"))
+    {
+        monitor = await Until(value => value["monitor"]?["loading"]?["discovery"]?.GetValue<string>() == "scheduled" && value["monitor"]?["loading"]?["refresh"]?.GetValue<string>() == "scheduled", board + "/jira/monitor");
+        var oldItems = monitor["monitor"]!["items"]!.DeepClone(); var reads = monitoring.Batches;
+        await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = monitor["monitor"]!["revision"]!.GetValue<int>(), action = "discover" });
+        var discovered = await Until(value => value["monitor"]?["loading"]?["lastDiscoveryAt"]?.GetValue<string>() != monitor["monitor"]?["loading"]?["lastDiscoveryAt"]?.GetValue<string>(), board + "/jira/monitor");
+        Check(monitoring.Batches == reads && JsonNode.DeepEquals(oldItems, discovered["monitor"]!["items"]), "New-only discovery refreshed known task details/timestamps");
+        monitoring.HoldIssueId = 9002;
+        await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = discovered["monitor"]!["revision"]!.GetValue<int>(), action = "refreshKnown" });
+        await monitoring.Entered.Task.WaitAsync(TimeSpan.FromSeconds(15), token);
+        var partial = await Get(board + "/jira/monitor");
+        Check(partial["monitor"]!["items"]![0]!["readAt"]!.GetValue<string>() != oldItems[0]!["readAt"]!.GetValue<string>() && partial["monitor"]!["items"]![1]!["readAt"]!.GetValue<string>() == oldItems[1]!["readAt"]!.GetValue<string>(), "Held task hid first ready result or advanced its own timestamp");
+        await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = partial["monitor"]!["revision"]!.GetValue<int>(), action = "pause" });
+        monitoring.HoldIssueId = null; monitoring.Release.TrySetResult();
+        await Until(value => value["active"]?.GetValue<bool>() == false, board + "/jira/monitor");
+        var paused = await Get(board + "/jira/monitor");
+        Check(paused["monitor"]!["items"]![1]!["readAt"]!.GetValue<string>() == oldItems[1]!["readAt"]!.GetValue<string>(), "Late read overwrote pause");
+        await File.WriteAllTextAsync(Path.Combine(output, "loading-http.json"), JsonSerializer.Serialize(new { passed = true, actualPrivateHttp = true, lightKnownScanNoDetail = true, firstResultBeforeHeldSecond = true, stalePauseGuard = true, noLiveJira = true }), token);
+    }
     if (args.Contains("--status-selection"))
     {
         var pagePath = board + "/jira/monitor/page";

@@ -58,7 +58,7 @@ internal sealed class JiraStatuses(TaskStore store)
             var preferences = new JiraStatusPreferences(input.ExpectedRevision + 1, rules);
             var policyChanged = !rules.Where(row => row.Terminal).Select(row => row.Id).ToHashSet(StringComparer.Ordinal).SetEquals(known.Values.Where(row => row.Terminal).Select(row => row.Id));
             var monitor = state.Monitor;
-            if (policyChanged && monitor is not null) monitor = monitor with { Revision = monitor.Revision + 1, Phase = "discover", Cursor = 0,
+            if (policyChanged && monitor is not null) monitor = monitor with { Revision = monitor.Revision + 1, Phase = "discover", Cursor = 0, Loading = null,
                 NextAt = monitor.Enabled && monitor.Problem is null ? DateTimeOffset.UtcNow : monitor.NextAt, CycleStartedAt = DateTimeOffset.UtcNow };
             var receipt = new Receipt(input.RequestId, "statuses", digest, null, null, null, preferences.Revision);
             return (state with { Statuses = preferences, Monitor = monitor, Receipts = [.. state.Receipts, receipt] }, TaskStore.View(receipt));

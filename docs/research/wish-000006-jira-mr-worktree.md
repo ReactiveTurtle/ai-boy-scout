@@ -1,5 +1,70 @@
 # Пожелание №6: Jira → GitLab MR → worktree
 
+## ITR-010 — new-only discovery и раздельный refresh, tasks0.1.30
+
+ITR-009 принят пользователем «Да». Следующий согласованный срез реализован
+в том же owner `tasks`, без host/SDK/dependency/agent-tool изменений. Discovery
+читает только ID/key/status/assignee (`fields=status,assignee`, page50); полный
+Issue read получают только новые IDs. Ранее известные не перечитываются, их
+ReadAt/ошибки/история/связи не заменяются discovery-ответом. Старый вновь назначенный
+ID не пропускается, high-water/огромного NOT IN списка известных IDs нет.
+
+Отдельный refresh читает сохранённые по одной задаче. Независимые durable cursors
+и due times (раз в час каждый), bounded pending<=50, прежний admission1/Jira1;
+при одновременной готовности направления чередуются. Каждый результат сохраняется
+сразу. Terminal policy и replay/CAS/поздние ответы защищены;404сохраняет данные и
+локальную ошибку. Прежние snapshots/commands/receipts читаются без eager rewrite.
+UI: две обнаружимые кнопки, независимые состояния и подтверждённые времена.
+
+Проверки:
+- Real Jira read-only probe:169назначений; minimal page2вернул только
+  `assignee,status`, root ID/key и stable assignee/status IDs. Без токенов в evidence.
+- `artifacts/wish6-loading-source-final`: PASS35source checks.
+- `wish6-loading-terminal-final`16, `wish6-loading-search-final`15групп,
+  `wish6-loading-selection-final`20 и `wish6-loading-reader-final`loopback reader PASS.
+- `wish6-loading-private-final`: PASSprivate HTTP/DLL/real temporary Git,
+  new-only trace/partial result/held next task/pause/restart/6collections.
+- Final package `artifacts/wish6-tasks-0130-final2/tasks`; backend SHA совпал с
+  приватно проверенным final. Actual final UI: `wish6-loading-browser-final`5,
+  `wish6-loading-selection-browser-final`10, `wish6-loading-policy-browser-final`6 PASS.
+- Scoped Update `0bc5e501-665b-44cd-a310-0ef0892f2c07`: Succeeded/Completed,
+  tasks0.1.29→0.1.30, host/другие пакеты не перезапускались. Original —
+  `artifacts/wish6-tasks-0129-final/tasks`.
+- `artifacts/wish6-loading-installed-final3`: PASSactual installed maximized Chrome,
+  кнопка Find new → подтверждённый новый UI timestamp → reload.176known rows и их
+  ReadAt/данные/связи неизменны, terminal policy неизменна, исходная связь сохранена.
+  Только одна локальная monitor/discover команда за final прогон; Jira/Git writes нет.
+  Screenshot: `installed-independent-loading.png`; replay —
+  `tests/TasksLoadingSmoke/README.md`.
+
+Визуальная оценка final: раздельные кнопки, состояния и времена видимы без раскрытий;
+таблица/filters доступны при работе, шрифт действий14px, горизонтальных обрезаний нет.
+Sequential full refresh может занимать дольше прежнего batch50; цель — независимость
+и ранняя публикация, не обещание ускорения всего обхода. Live known refresh/реальный
+LLM/wall-clock час не запускались; known refresh проверен privately с задержкой.
+
+История проверки: первый installed report рано снял queued screenshot. Усиленное
+ожидание обнаружило ошибку самого теста: `waitForFunction(async()=>false)` в доступном
+runtime возвращает false без timeout. Воспроизведено диагностикой04; диагностика03
+подтвердила UI обновление через штатный poll и ту же DOM identity. Final test ждёт
+синхронно именно UI completion, не backend ACK; runtime не менялся ради PASS.
+Неполные прогоны сохранены, не объявляются проверкой финального скриншота.
+
+Этап ожидает принятия; UI-концепты предыдущих этапов не применялись. Push не выполнялся.
+
+Final ChatGPT image cycle выполнен с actual installed screenshot,
+`openai/gpt-image-2`, exact prompt `Улучши UI`; models/Images runtime проверены,
+концепт `artifacts/wish6-loading-concept.png` показан нативным read. Не переносить
+декоративный фон/новые тени, меню«…» и зелёную галочку возле неподтверждённого
+чтения: они не улучшают текущий сценарий, последняя создаёт ложное подтверждение.
+Полезная потенциальная доработка затронутого UI — компактнее представить выбор
+множества статусов, сохранив состояния/счётчики и все действия. Пользователь спросил
+«Может мультиселект сделать?». Предложено одно подписанное поле с числом выбранных,
+поиском и checkbox options/Все/Снять всё внутри обычного выбора. Это относится
+только к display filter, не terminal policy. В ITR-010 не реализовано, ждёт
+согласования отдельного UI-среза; согласие на следующий loading этап не трактуется
+как согласие на концепт-redesign.
+
 ## ITR-009 — завершающие статусы, tasks0.1.29 (16.12.2026)
 
 После принятого ITR-008 реализована owner-local политика `tasks`: отдельные

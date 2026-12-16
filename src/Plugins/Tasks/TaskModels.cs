@@ -32,12 +32,14 @@ internal sealed record JiraCreationUiView(JiraCreationStatus? Creation, JiraCrea
 internal sealed record MonitorProblem(string Code, string Message, string ExternalId, long? DecisionId = null, string Delivery = "Publishing", string? DeliveryError = null);
 internal sealed record JiraMonitor(bool Enabled, int Revision, DateTimeOffset StartedAt, JiraAccount? Account, List<ObservedJiraTask> Items,
     string Phase, int Cursor, DateTimeOffset NextAt, DateTimeOffset CycleStartedAt, DateTimeOffset? LastReadAt = null,
-    DateTimeOffset? LastCycleAt = null, MonitorProblem? Problem = null);
+    DateTimeOffset? LastCycleAt = null, MonitorProblem? Problem = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JiraLoading? Loading = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record MonitorCommand(Guid RequestId, int ExpectedRevision, string Action);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record MonitorReply(Guid RequestId, int ExpectedRevision, long DecisionId, string OptionId);
 internal sealed record MonitorProblemView(string Code, string Message, long? DecisionId, string Delivery, string? DeliveryError);
 internal sealed record JiraMonitorStatus(bool Enabled, int Revision, DateTimeOffset StartedAt, JiraAccount? Account,
-    IReadOnlyList<ObservedJiraTask> Items, DateTimeOffset? LastReadAt, DateTimeOffset? LastCycleAt, MonitorProblemView? Problem);
+    IReadOnlyList<ObservedJiraTask> Items, DateTimeOffset? LastReadAt, DateTimeOffset? LastCycleAt, MonitorProblemView? Problem,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JiraLoadingStatus? Loading = null);
 internal sealed record MonitorView(Guid? ProjectId, JiraMonitorStatus? Monitor, bool Active, bool Queued, IReadOnlyList<JiraStatusRule> Statuses, IReadOnlyList<JiraCreationStatus>? Creations = null);
 internal sealed record JiraStatusRule(string Id, string Name, string Color, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Terminal = false);
 internal sealed record JiraStatusPreferences(int Revision, List<JiraStatusRule> Rules);

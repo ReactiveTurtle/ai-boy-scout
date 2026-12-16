@@ -143,7 +143,7 @@ class JiraMonitor extends PluginWidget {
   pendingAction() {
     const body = this.pending?.body;
     if (this.pending?.path?.endsWith('/reply')) return ({ retry: 'продолжение обновления', defer: 'приостановку обновления', cancel: 'остановку обновления' })[body?.optionId] ?? 'действие';
-    return ({ start: 'запуск обновления', resume: 'продолжение обновления', refresh: 'обновление задач', pause: 'приостановку обновления', publish: 'восстановление обновления' })[body?.action] ?? 'действие';
+    return ({ start: 'запуск обновления', resume: 'продолжение обновления', refresh: 'обновление задач', discover: 'поиск новых задач', refreshKnown: 'обновление сохранённых задач', pause: 'приостановку обновления', publish: 'восстановление обновления' })[body?.action] ?? 'действие';
   }
   openSettings() { this.dispatchEvent(new CustomEvent('monitor-settings', { bubbles: true, composed: true })); }
   recoveryView() {
@@ -198,6 +198,9 @@ class JiraMonitor extends PluginWidget {
   }
   render() {
     const monitor = this.snapshot?.monitor, problem = monitor?.problem;
+    const loading = monitor?.loading;
+    const laneState = state => ({ paused: 'приостановлено', running: 'выполняется', queued: 'в очереди', scheduled: 'раз в час' })[state] ?? 'состояние пока не подтверждено';
+    const laneBusy = state => state === 'queued' || state === 'running';
     const blocked = this.busy || !!this.pending;
     const portion = this.snapshot?.page, ready = this.snapshotKey === this.filterKey;
     const rules = this.snapshot?.statuses ?? [], colors = new Map(rules.map(rule => [rule.id, rule.color]));
@@ -206,14 +209,15 @@ class JiraMonitor extends PluginWidget {
     const rows = ready ? monitor?.items ?? [] : [], page = portion?.index ?? 0;
     return html`<section class="monitor-panel" aria-label="Наблюдение Jira" aria-busy=${this.snapshot === null && this.reading ? 'true' : 'false'}>
       <div class="toolbar monitor-heading"><div class="monitor-title"><h2>${icon('view_kanban')}Задачи Jira</h2>
-        ${monitor ? html`<p class="hint">${monitor.account?.displayName ?? 'Аккаунт пока не подтверждён'} · Обновлено: ${date(monitor.lastReadAt)} · ${problem || !monitor.enabled ? 'Автообновление приостановлено' : this.snapshot.active ? 'Обновляем задачи…' : this.snapshot.queued ? 'Обновление в очереди' : 'Раз в час'}</p>` : nothing}</div>
+         ${monitor ? html`<p class="hint">${monitor.account?.displayName ?? 'Аккаунт пока не подтверждён'} · ${problem || !monitor.enabled ? 'Автообновление приостановлено' : 'Поиск новых и обновление сохранённых — раз в час'}</p>` : nothing}</div>
         <div class="actions">${this.snapshot ? !monitor ? uiButton({ label: 'Начать наблюдение', icon: 'play_arrow', disabled: blocked, compact: true, onClick: () => this.act('start') }) : html`
-          ${!problem ? uiButton({ label: monitor.enabled ? 'Обновить Jira' : 'Продолжить наблюдение', icon: monitor.enabled ? 'refresh' : 'play_arrow', variant: 'outlined', color: 'gray', compact: true, disabled: blocked, onClick: () => this.act(monitor.enabled ? 'refresh' : 'resume') }) : nothing}
+           ${!problem ? monitor.enabled ? html`${uiButton({ label: 'Найти новые задачи', icon: 'search', variant: 'outlined', color: 'gray', compact: true, disabled: blocked || laneBusy(loading?.discovery), onClick: () => this.act('discover') })}${uiButton({ label: 'Обновить сохранённые', icon: 'refresh', variant: 'outlined', color: 'gray', compact: true, disabled: blocked || laneBusy(loading?.refresh), onClick: () => this.act('refreshKnown') })}` : uiButton({ label: 'Продолжить наблюдение', icon: 'play_arrow', variant: 'outlined', color: 'gray', compact: true, disabled: blocked, onClick: () => this.act('resume') }) : nothing}
           ${monitor.enabled && !problem && !this.pending ? uiButton({ label: 'Пауза', icon: 'pause', variant: 'outlined', color: 'gray', compact: true, disabled: blocked, onClick: () => this.act('pause') }) : nothing}` : nothing}
         </div></div>
       ${this.snapshot === null && this.reading ? html`<span class="preloader" role="status" aria-label="Загрузка наблюдения">Загрузка наблюдения</span>` : nothing}
-      ${this.recoveryView()}
-      ${this.snapshot && !monitor ? html`<p class="monitor-intro">Начните наблюдение один раз: плагин найдёт ваши назначения и продолжит обновлять их после переназначения. Опрос работает в фоне, даже при закрытой вкладке. Jira не изменяется.</p>` : nothing}
+       ${this.recoveryView()}
+       ${monitor && loading ? html`<div class="monitor-loading" aria-label="Загрузка задач Jira"><p class="hint"><strong>Поиск новых:</strong> ${laneState(loading.discovery)} · Последняя проверка: ${date(loading.lastDiscoveryAt)}${loading.pendingNew > 0 ? html` · Ожидают загрузки: ${loading.pendingNew}` : nothing}</p><p class="hint"><strong>Сохранённые:</strong> ${laneState(loading.refresh)}${laneBusy(loading.refresh) && loading.refreshTotal != null ? html` · Обработано ${loading.refreshDone} из ${loading.refreshTotal}` : nothing} · Последнее успешное чтение: ${date(loading.lastRefreshAt)}</p></div>` : nothing}
+       ${this.snapshot && !monitor ? html`<p class="monitor-intro">Начните наблюдение один раз: плагин найдёт новые назначения, затем будет отдельно обновлять сохранённые задачи по одной. Каждый результат появляется сразу, даже при закрытой вкладке. Завершающие статусы исключаются по вашим настройкам. Jira не изменяется.</p>` : nothing}
       ${monitor ? html`<div class="monitor-filters">
         <nav class="view-nav" aria-label="Назначения Jira">${[['mine', 'На мне', 'person', portion?.mine], ['previous', 'Ранее на мне', 'history', portion?.previous]].map(([group, label, glyph, count]) => uiButton({ label: `${label} · ${count}`, icon: glyph, variant: this.group === group ? 'fill-outlined' : 'outlined', color: this.group === group ? 'green' : 'gray', compact: true, onClick: () => this.filter('group', group) }))}</nav>
         <label class="monitor-search">Поиск задач Jira<input type="search" maxlength="300" .value=${this.query} @input=${event => this.filter('query', event.target.value, 250)} placeholder="Ключ, название или исполнитель" /></label>

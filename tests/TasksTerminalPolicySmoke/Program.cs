@@ -53,9 +53,9 @@ Check(true, "upstream ignoring status predicate rejected, not a confirmed empty 
 using var services = new ServiceCollection().BuildServiceProvider(); var work = new MonitorWork();
 var board = new BoardLifecycle(store, new BoardApi(), null!, null!, null!, work);
 var monitoring = new JiraMonitoring(store, settings, jira, work, null!, null!, null!, null!, services, board);
-void Refresh() => store.Change(null, s => (s with { Monitor = s.Monitor! with { Phase = "refresh", Cursor = 0, NextAt = DateTimeOffset.UtcNow.AddSeconds(-1) } }, true));
+void Refresh() => store.Change(null, s => (s with { Monitor = s.Monitor! with { Phase = "refresh", Cursor = 0, NextAt = DateTimeOffset.UtcNow.AddSeconds(-1), Loading = new(0, [], null, DateTimeOffset.UtcNow.AddHours(1), 0, null, DateTimeOffset.UtcNow.AddSeconds(-1)) } }, true));
 Refresh(); await monitoring.Tick(null, token);
-Check(handler.Searches.Last() == "id in (2) ORDER BY id ASC", "refresh skips known terminal task but reads active task once");
+Check(handler.Reads.Last() == "2", "refresh skips known terminal task but reads active task once");
 Check(store.Read(null, s => s.Monitor!.Items[0] == rows[0] && s.Monitor.Items[1].Issue.StatusId == "3" && s.Monitor.Items[1].ReadAt > now), "active to terminal transition observed while terminal history/timestamp retained");
 calls = handler.Calls; Refresh(); await monitoring.Tick(null, token);
 Check(handler.Calls == calls && store.Read(null, s => s.Monitor!.Items.Count == 2), "subsequent terminal-only refresh does no Jira work and retains both tasks");
@@ -78,6 +78,7 @@ sealed class BoardApi : IPluginPublicApi
 sealed class JiraFixture : HttpMessageHandler
 {
     internal readonly List<string> Searches = []; internal int Calls; internal bool ReturnExcluded, Hold;
+    internal readonly List<string> Reads = [];
     internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
@@ -92,6 +93,12 @@ sealed class JiraFixture : HttpMessageHandler
             var tracked = jql.StartsWith("id in (");
             object[] issues = !tracked && !ReturnExcluded ? [] : [new { id = tracked ? "2" : "1", key = tracked ? "TASK-2" : "TASK-1", fields = new { summary = "Returned terminal", status = new { id = "3", name = "Done" }, assignee = new { key = "me", name = "me", displayName = "Fixture" }, updated = "2026-12-15T12:00:00Z" } }];
             body = new { startAt = 0, maxResults = 50, total = issues.Length, issues };
+        }
+        else if (request.RequestUri.AbsolutePath.StartsWith("/rest/api/2/issue/"))
+        {
+            var id = request.RequestUri.Segments.Last(); Reads.Add(id);
+            if (Hold) { Entered.TrySetResult(); await Release.Task.WaitAsync(token); }
+            body = new { id, key = "TASK-" + id, fields = new { summary = "Returned terminal", status = new { id = "3", name = "Done" }, assignee = new { key = "me", name = "me", displayName = "Fixture" }, updated = "2026-12-15T12:00:00Z" } };
         }
         else throw new Exception("Unexpected URL " + request.RequestUri.AbsolutePath);
         return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json") };

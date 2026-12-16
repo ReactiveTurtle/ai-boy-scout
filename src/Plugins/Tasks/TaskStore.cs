@@ -71,6 +71,7 @@ internal sealed class TaskStore
                 state.MrRecoveries is { } recoveries && (recoveries.Count > 128 || recoveries.Any(row => row is null || row.RequestId == Guid.Empty || row.ProjectId == Guid.Empty || string.IsNullOrWhiteSpace(row.IssueId) || row.Target is null || row.Account is null || row.ExpectedRevision < 0 || row.Message is null || row.Message.Length > 4096 || row.Target.Stage is not ("links" or "candidates" or "verify") || row.State is not ("WaitingDecision" or "Ready" or "Deferred" or "Canceled" or "Blocked")) || recoveries.Select(row => row.RequestId).Distinct().Count() != recoveries.Count) ||
                 state.Monitor is { } monitor && (monitor.Revision < 1 || monitor.Items is null || monitor.Items.Count > 2000 ||
                     monitor.Phase is not ("discover" or "refresh") || monitor.Cursor < 0 || monitor.Cursor > 10050 ||
+                    monitor.Loading is { } loading && !JiraLoading.Valid(loading) ||
                     monitor.Items.Any(item => item is null || item.Issue is null || string.IsNullOrWhiteSpace(item.Issue.Id) || item.WorktreeRevision < 0 ||
                         item.Issue.Sprints is { } sprints && (sprints.Items is null || sprints.Items.Count > 64 || sprints.Error?.Length > 512 ||
                             sprints.Items.Any(sprint => sprint is null || sprint.Id <= 0 || string.IsNullOrWhiteSpace(sprint.Name) || sprint.Name.Length > 512 || sprint.State is not ("active" or "future" or "closed")) ||
