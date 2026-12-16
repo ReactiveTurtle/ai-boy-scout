@@ -112,3 +112,24 @@ plugin host, настоящий CLI/Git в own fixture, caller-bound bridge с �
 обойти защиту managed ServiceManagement неадресным restart. Постоянную supervision
 можно подключить отдельно, не останавливая TodoGraph; установку UI согласовать
 после выбора безопасного продолжения перехода SM либо отдельной доработки updater.
+
+## Локальное подключение supervision — 16Dec2026
+
+Source checkpoint `010607e` сохранён и fast-forward интегрирован в чистую main.
+Установлено задание `TodoGraph.WishPool.12FF4943075B` для `D:/Projects/boy-scout`:
+graceful Stop временного dispatcher → Install -NoStart → явный Start.
+Новый scheduled owner PID31836, свежий heartbeat, реальный lock, включённые
+recovery policies и неизменность всех записей задач подтверждены.
+Временный PID105892 завершился штатно; процессы сессий не останавливались,
+TodoGraph не перезапускался, health до/после — ok.
+Evidence основной копии: `artifacts/wishes-production-handoff/528a6a022f6b4f5f948d34f09636c523`.
+Настоящая авария проверялась только на owned scheduled-task fixture, не production.
+Перезагрузка Windows/повторный login не выполнялись.
+
+Плагин **не установлен**. Private package `artifacts/wishes-package-r2/wishes`
+и screenshots находятся в worktree `D:/Projects/boy-scout-wishes-supervision`;
+итоговый private HTTP/Chrome proof — `artifacts/wishes-plugin/30b121a12da84243a228888e93f32cb9`.
+Кириллица, независимая загрузка, local retry, сохранение last-good/time, пустой
+фильтр, native keyboard activation и размеры16/14/16px проверены. Скриншоты
+ключевых состояний просмотрены; установленный UI и реальные SessionManagement
+previews этим fixture не доказаны. Не выдавать сохранённый пакет за публикацию.
