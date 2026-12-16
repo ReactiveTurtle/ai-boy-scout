@@ -40,11 +40,11 @@ internal sealed class IsolatedPluginSlot(PluginCatalog catalog, PluginManifest m
         State("Running");
     }
 
-    private IsolatedPluginGeneration? Acquire()
+    private IsolatedPluginGeneration? Acquire(Guid? expectedGeneration = null)
     {
         lock (sync)
         {
-            if (Status.State != "Running" || generation is null) return null;
+            if (Status.State != "Running" || generation is null || expectedGeneration is { } id && generation.Id != id) return null;
             if (requests++ == 0) drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
             return generation;
         }
@@ -66,9 +66,11 @@ internal sealed class IsolatedPluginSlot(PluginCatalog catalog, PluginManifest m
     internal bool LaunchProviderSupportsIndependentComponents { get { lock (sync) return Status.State == "Running" && generation?.LaunchProviderSupportsIndependentComponents == true; } }
     internal IReadOnlyList<ApplicationComponentAction> LaunchProviderComponentActions
     { get { lock (sync) return Status.State == "Running" ? generation?.LaunchProviderComponentActions ?? [] : []; } }
-    internal async Task<IsolatedExportLease> AcquireExportAsync(Guid projectId, CancellationToken token)
+    internal async Task<IsolatedExportLease> AcquireExportAsync(Guid projectId, CancellationToken token, Guid? expectedGeneration = null)
     {
-        var current = Acquire() ?? throw new InvalidOperationException("Плагин обслуживается или не загружен; новые действия не принимаются. Повторите после восстановления.");
+        var current = Acquire(expectedGeneration) ?? throw new InvalidOperationException(expectedGeneration.HasValue
+            ? "Плагин обслуживается, не загружен или поколение вызывающего import устарело; новые действия не принимаются. Перечитайте состояние без автоматического повтора mutation."
+            : "Плагин обслуживается или не загружен; новые действия не принимаются. Повторите после восстановления.");
         try
         {
             await DemandExportProjectAsync(projectId, token);
@@ -124,6 +126,7 @@ internal sealed class IsolatedPluginSlot(PluginCatalog catalog, PluginManifest m
                 error = Status.Message ?? "Плагин ожидает завершения обслуживания; другие возможности доступны." }, statusCode: 503).ExecuteAsync(http);
             return;
         }
+        IDisposable? commandAdmission = null;
         try
         {
             http.Features.Set<PluginPublicCommandContext>(null);
@@ -132,22 +135,24 @@ internal sealed class IsolatedPluginSlot(PluginCatalog catalog, PluginManifest m
                 PluginPublicApiDeclaration.RequiresCommandAdmission(Manifest, http.Request))
             {
                 await using var admissionScope = hostScopes.CreateAsyncScope();
-                await catalog.DemandPublicCallAsync(Manifest.Id, Manifest, http, admissionScope.ServiceProvider.GetRequiredService<IPluginProjectSettings>());
+                commandAdmission = await catalog.DemandPublicCallAsync(Manifest.Id, Manifest, http, admissionScope.ServiceProvider);
             }
         }
         catch (Exception error) when (error is UnauthorizedAccessException or ArgumentException or InvalidOperationException or KeyNotFoundException)
         {
-            current = null; Release();
+            try { commandAdmission?.Dispose(); } finally { current = null; Release(); }
             await Results.Json(new { code = "PluginPublicApiUnavailable", pluginId = Manifest.Id, error = error.Message },
                 statusCode: error is UnauthorizedAccessException ? 403 : error is ArgumentException ? 400 : error is KeyNotFoundException ? 404 : 409).ExecuteAsync(http);
             return;
         }
-        catch { current = null; Release(); throw; }
-        var scope = current.Services.CreateAsyncScope();
+        catch { try { commandAdmission?.Dispose(); } finally { current = null; Release(); } throw; }
+        AsyncServiceScope scope;
+        try { scope = current.Services.CreateAsyncScope(); }
+        catch { try { commandAdmission?.Dispose(); } finally { current = null; Release(); } throw; }
         // Register before plugin callbacks: ASP.NET invokes OnCompleted in reverse order. Keep the
         // generation and scopes alive until plugin response callbacks finish, not just the handler.
-        try { http.Response.OnCompleted(async () => { try { await scope.DisposeAsync(); } finally { Release(); } }); }
-        catch { try { await scope.DisposeAsync(); } finally { Release(); } throw; }
+        try { http.Response.OnCompleted(async () => { try { await scope.DisposeAsync(); } finally { try { commandAdmission?.Dispose(); } finally { Release(); } } }); }
+        catch { try { await scope.DisposeAsync(); } finally { try { commandAdmission?.Dispose(); } finally { Release(); } } throw; }
         var services = http.RequestServices; var endpoint = http.GetEndpoint();
         var values = http.Request.RouteValues; var path = http.Request.Path; var pathBase = http.Request.PathBase;
         var prefix = new PathString("/api/plugins/" + Manifest.Id);

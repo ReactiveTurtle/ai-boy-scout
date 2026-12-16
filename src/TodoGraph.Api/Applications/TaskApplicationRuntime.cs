@@ -65,6 +65,7 @@ public sealed partial class TaskApplicationRuntime(ApplicationProfileStore profi
 
     private void EnsureProjectStopped(Guid projectId)
     {
+        DemandNoCommandDispatch(projectId);
         if (instances.Values.Any(instance => instance.ProjectId == projectId && HoldsAdmission(instance)))
             throw new ApplicationInstancesRunningException(projectId);
         if (attempts?.HasActive(projectId) == true)

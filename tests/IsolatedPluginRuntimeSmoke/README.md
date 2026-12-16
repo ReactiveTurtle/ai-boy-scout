@@ -1,5 +1,60 @@
 # Real PluginCatalog isolated lifecycle
 
+## Coordinated retirement startup/recovery — source ITR-057/058
+
+`run-retirement-startup.ps1 -Output <fresh>` under invoke-verify publishes exactly six
+owned generic DLL fixtures, then tests no evidence, unresolved pair/dependents, malformed
+claim, unattributed root entry and ordinary-update UUID refusal. Constructor logs/slots/
+routes verify refusal before private code execution; healthy neighbors remain callable.
+
+`--retirement-artifacts <owned-PS-proof>` checks exact production-helper pending/audit
+artifacts from PluginPackageUpdateSmoke with the actual host evidence reader. It does
+not execute those inert filesystem fixture DLLs or clear their pending evidence.
+
+`--retirement-recovery-restart <prepared-binary-root>` uses two actual hosts and the
+CurrentUserOnly maintenance pipe. The first produces a real original RestartPrepared
+receipt; after its shutdown, the second tests addressed recovery under two own held
+Exclusive fixture leases. Missing evidence, a live generation, malformed claim, new
+UUID/version and missing leases must refuse. Recovery/cancel may neither activate the
+fenced pair nor clear pending evidence. This internal administrative seam is not an SDK
+grant or an application Stop/rollback command. It does not initialize production data.
+
+## Consumer generation/worker mutation — ITR-045
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'pwsh -NoProfile -File tests/IsolatedPluginRuntimeSmoke/run-consumer-mutation.ps1'
+```
+
+Own actual DLL/API/worker + controlled host-only policy. Missing policy refuses
+callback; selected guard is required before first durable pin; missing/disabled/
+dependency/malformed context/changed policy fail before effects. Delayed private
+acquisition, callback/finally, guard cleanup and policy cleanup pin both generations;
+mixed1worker+3API fills shared4active/0waiting before policy. Caller cancellation
+does not release early. Six consumer and six owner collections with retained
+tasks/errors; old generation import cannot enter replacement. Full shutdown signals
+mutation cancellation while worker stoppingToken is still live, waits gated finally,
+and refuses new mutation without Stop. Test-only reflection reads host generation
+identity, never modifies it or private framework caches.
+Evidence: `artifacts/consumer-worktree-mutation/<UUID>/proof-<UUID>/result.json`.
+This is NOT production SQLite/binding/Git/ProcessRun policy, removal integration,
+canonical kit proof, an offline verifier profile or installation.
+
+## Owner mutation guard — ITR-042
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'pwsh -NoProfile -File tests/IsolatedPluginRuntimeSmoke/run-mutation-guards.ps1'
+```
+
+Собственные private DLL/host/DI/HTTP, без установки: strict scoped export/metadata,
+missing/disabled/dependency/ownership, повтор availability после held acquisition,
+host callback под FileStream guard, cancellation без раннего release, held callback/
+async disposal блокируют reload, общий предел4active/0waiting, retained Tasks/errors
+и6actual owner collections, shutdown ждёт callback без process Stop.
+Результат: `artifacts/isolated-worktree-mutation/<UUID>/proof-<UUID>/result.json`.
+Не тестирует consumer import ITR-045/durable binding ITR-043/actual removal,
+не подключает canonical kit или настоящие SM ресурсы. Workshop offline verifier
+не получает новый runtime profile от этого native proof.
+
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<your-session-id>' -Command 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/IsolatedPluginRuntimeSmoke/run.ps1'
 ```
@@ -162,3 +217,15 @@ matches its original to the preserved before and its next snapshot to the explic
 package/installed files, then verifies the other seven and all preferences/markers/binding.
 Evidence: `artifacts/host-cutover-installed-82a4d1f6/`, details in ITR-031.
 Do not use this historical operation as a generic bypass for later changes.
+# Адресная проверка membership import — ITR-030
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'pwsh -NoProfile -File tests/IsolatedPluginRuntimeSmoke/run-membership-imports.ps1'
+```
+
+Публикует только две собственные fixture DLL в новый output, затем actual private
+HTTP/DI проверяет IGitWorktreeMembershipReader import, отказ без capability,
+project ownership/disabled и6collected generations при сохранённых completed tasks.
+SDK service здесь controlled fixture, не native Git: настоящий Git/метаданные/лимиты
+проверяются отдельно `tests/WorktreeCatalogSmoke -- --membership`. Ничего не
+устанавливает в рабочее приложение и не запускает ServiceManagement.

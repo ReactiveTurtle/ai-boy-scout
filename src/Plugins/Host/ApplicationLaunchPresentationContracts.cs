@@ -26,7 +26,7 @@ internal static class ApplicationLaunchPresentationContracts
     internal static IReadOnlyList<ApplicationLaunchPresentationEntry> Snapshot(PluginManifest manifest)
     {
         if (manifest.LaunchPresentation is null) return [];
-        if (manifest.LaunchPresentation.Count > 32 || !manifest.Exports.Contains("application-launch-provider", StringComparer.Ordinal))
+        if (manifest.LaunchPresentation.Count > 32 || manifest.LaunchCommands is null && !manifest.Exports.Contains("application-launch-provider", StringComparer.Ordinal))
             throw new InvalidDataException("launchPresentation доступен только объявленному launch-провайдеру, до32 компонентов.");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var result = new List<ApplicationLaunchPresentationEntry>();

@@ -18,6 +18,7 @@ public static class GitWorkspacesModule
         services.AddSingleton<GitWorktreeReader>();
         services.AddSingleton<IGitWorktreeReader>(provider => provider.GetRequiredService<GitWorktreeReader>());
         services.AddSingleton<IGitWorktreeIdentityReader, GitWorktreeIdentityReader>();
+        services.AddSingleton<IGitWorktreeMembershipReader, GitWorktreeMembershipReader>();
         services.AddSingleton<IGitParentDiffReader>(provider => provider.GetRequiredService<GitWorktreeReader>());
         services.AddSingleton<IGitParentMetadataReader, GitParentMetadataReader>();
         services.AddSingleton<IGitFileContextReader>(provider => provider.GetRequiredService<GitWorktreeReader>());

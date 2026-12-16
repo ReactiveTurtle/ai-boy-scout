@@ -12,12 +12,14 @@ internal sealed class ObservationOwner : IAsyncDisposable
     private readonly string pipeName;
     private readonly object gate = new();
     private readonly JsonObject state;
+    private readonly Func<CancellationToken, Task>? beforeResponse;
     private int requests;
     public int Requests => Volatile.Read(ref requests);
     public Guid Id { get; } = Guid.NewGuid();
     public string Manifest { get; }
-    public ObservationOwner(string repository, string worktree, Guid project, Guid owner, string component = "ExtranetApi")
+    public ObservationOwner(string repository, string worktree, Guid project, Guid owner, string component = "ExtranetApi", Func<CancellationToken, Task>? beforeResponse = null)
     {
+        this.beforeResponse = beforeResponse;
         var key = Key(worktree);
         pipeName = "sm-local-launch-" + key + Id.ToString("N");
         Manifest = Path.Combine(repository, "artifacts", "local-launch", key, "runs", Id.ToString("N"), "run.json");
@@ -63,6 +65,7 @@ internal sealed class ObservationOwner : IAsyncDisposable
                     var command = await reader.ReadLineAsync(deadline.Token);
                     if (command != "status") throw new InvalidOperationException("Fixture must never receive Start/Stop.");
                     Interlocked.Increment(ref requests);
+                    if (beforeResponse is not null) await beforeResponse(deadline.Token);
                     string json; lock (gate) json = state.ToJsonString();
                     await writer.WriteLineAsync(json.AsMemory(), deadline.Token);
                 }

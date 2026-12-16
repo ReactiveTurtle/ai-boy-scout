@@ -1,0 +1,19 @@
+{
+  "id": "wishes",
+  "name": "Пожелания",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "runtimeMode": "isolated-v1",
+  "assembly": "TodoGraph.Wishes.Plugin.dll",
+  "dependencies": [],
+  "contributions": [
+    { "slot": "project.tab", "entry": "ui/main.js", "element": "tg-wishes", "title": "Пожелания", "order": 45 }
+  ],
+  "api": {
+    "contractVersion": "1.0",
+    "description": "Чтение существующей очереди пожеланий и состояния её исполнителей. Команды агентам не отправляются.",
+    "operations": [
+      { "id": "queue.status", "description": "Состояние диспетчера, слотов и страница существующей очереди", "method": "GET", "path": "/projects/{projectId}/queue", "context": "project", "readOnly": true, "parameters": [], "responseSchema": { "type": "object" }, "permissions": [] }
+    ]
+  }
+}

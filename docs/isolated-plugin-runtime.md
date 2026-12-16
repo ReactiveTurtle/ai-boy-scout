@@ -1,5 +1,42 @@
 # Isolated lifecycle пакета (первый host-срез)
 
+Source ITR-048: `launchCommands/application-launch-commands-v1` — inert command-only
+режим прежнего launch catalog/binding. Нужны isolated-v1/owner guard/presentation и
+точные admitted POST/read-only GET API refs; managed provider/engine exports и engine
+import этому owner не предоставляются. Actual source selection/catalog не создают
+process handles или native attempts. Старые managed dispatch пути отказывают до
+новой reservation; история не переписывается. Command-mode metadata change требует
+полного host/package пути; unchanged mode допускает scoped update. Это не установленный
+SM/UI cutover, не native permission или дополнительный bounded runtime profile.
+
+Source ITR-042: `worktree-mutation-guard-v1` — отдельный scoped owner export,
+не process handle/import. Host-only executor держит private guard и generation lease
+через callback, async cleanup и scope disposal. Cancellation не освобождает scope
+пока действие реально не закончено; reload/shutdown ждут drain без Stop приложений.
+4active/0waiting на runtime, ошибки private кода санитизируются до release.
+Source ITR-045 добавляет `IPluginWorktreeMutations`: импорт закреплён за identity
+поколения consumer; host удерживает consumer+owner до callback/finally и cleanup,
+общий budget4/0 включает policy/acquisition. Full shutdown посылает mutation
+cancellation до slot drain, не Stop приложения и не ранний release. Host-only
+`IWorktreeMutationAdmission` не импортируется: отсутствие реализации отказывает до
+callback. ITR-045 private worker fixture использует controlled policy; source ITR-046
+подключает API policy и actual removal отдельно (не установленный SM cutover).
+Callback использует полученный token, не только
+worker stoppingToken; scoped reload не отменяет mutation ради публикации.
+Source ITR-043 добавляет durable owner requirement/binding/root. Отсутствие
+guard нельзя выдавать за idle. Контракт — [плагины](todograph-plugins.md).
+
+Source ITR-038: controlled project POST с `hostAdmission: application-command-v1`
+получает обязательный host-only application admission после one-use caller ticket
+и проверки body/current declaration. Короткий scope удерживается до завершения
+plugin response callbacks и scoped disposal вместе с generation lease, не выдаётся
+автору как импортируемое разрешение. Отказ/отсутствие capability не вызывает handler;
+после отмены/ошибки освобождение не отправляет Stop. Это не process ownership,
+idempotency store или lifecycle долгой native activity после ACK/restart. Marker
+не разрешает установку/исполнение, не обновляет старые пакеты автоматически.
+Контракт и ограничения — [плагины](todograph-plugins.md), фактическая проверка —
+unified-service-management-launch/ITR-038; installed cutover не выполнен.
+
 Статус foundation: ITR-007; миграции/independent publisher/verifier и удаления backend
 legacy: `.agent-work/tasks/plugin-scoped-deployment/ITR-027-cutover-host-publication.md`, ITR-030/031.
 Foundation и поддержка подготовленных пакетов отделены от установки произвольного
@@ -144,6 +181,17 @@ root/common/registration/HEAD/branch без status/diff/fetch и без cached a
 сохраняет project/settings/path/runtime guards; старый host этот import не обещает.
 После compatible host update engine1.2.7 использует его вместо полного Git-status;
 обновление engine выполняется отдельно штатным scoped publisher.
+
+Подготовка source ITR-030 unified-service-management-launch добавляет явный import
+`IGitWorktreeMembershipReader`: общий read-only snapshot регистраций с проверкой
+двусторонних Git metadata pointers, без status/diff/fetch и без full HEAD/branch
+identity. Один singleton ограничивает совместную нагрузку до1активного/16ожидающих
+repository reads; одинаковые выполняющиеся чтения объединяются, готовые не кэшируются.
+Consumer сохраняет ownership/disabled/freshness и полные управляющие guards; отсутствие
+capability не разрешает shell/provider fallback. Старый host этот import не обещает.
+Контракт поставляется мастерской в paginated owner_rules до правок и при восстановлении;
+это не новый native agent tool, разрешение на запуск или расширение offline verifier.
+Проверки/публикация отражаются отдельно в ITR-030, не следуют из декларации SDK.
 
 Замена импортов и неподдержанный экспорт
 ModuleContracts сервисов запрещены host-проверкой. ITR-015 добавляет минимальный

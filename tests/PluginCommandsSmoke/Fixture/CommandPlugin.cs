@@ -10,9 +10,38 @@ using ModuleContracts.Plugins;
 
 public sealed class CommandPlugin : ITodoGraphPlugin
 {
-    public void ConfigureServices(IServiceCollection services) { }
+    public void ConfigureServices(IServiceCollection services)
+    {
+#if EXPORT_WORKTREE_GUARD
+        services.AddScoped<IPluginWorktreeMutationGuard, CommandWorktreeGuard>();
+#endif
+    }
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapPost("/projects/{projectId:guid}/admitted", async (Guid projectId, HttpContext http, [FromServices] IConfiguration configuration, CancellationToken token) =>
+        {
+            // Намеренно permissive: отказ обязан произойти в host до этого эффекта.
+            using var input = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: token);
+            var value = input.RootElement; var id = value.GetProperty("requestId").GetGuid();
+            var file = FileName(http, configuration, id); Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.AppendAllTextAsync(file + ".effects", "own admitted fixture effect\n", token);
+            var result = new JsonObject { ["requestId"] = id.ToString(), ["hostAdmission"] = http.Features.Get<PluginPublicCommandContext>()?.HostAdmission };
+            await File.WriteAllTextAsync(file, result.ToJsonString(), token);
+            var mode = value.TryGetProperty("mode", out var requested) ? requested.GetString() : "normal";
+            if (mode == "hold")
+            {
+                await File.WriteAllTextAsync(file + ".entered", "own fixture", token);
+                while (!File.Exists(file + ".release")) await Task.Delay(20, token);
+            }
+            if (mode == "on-completed") http.Response.OnCompleted(async () =>
+            {
+                await File.WriteAllTextAsync(file + ".completion-entered", "own callback");
+                using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                while (!File.Exists(file + ".release")) await Task.Delay(20, budget.Token);
+            });
+            if (mode == "throw") throw new InvalidOperationException("Own fixture post-effect error");
+            return Json(result);
+        });
         endpoints.MapPost("/projects/{projectId:guid}/commands", async (Guid projectId, HttpContext http, [FromServices] IConfiguration configuration, CancellationToken token) =>
         {
             var attribution = http.Features.Get<PluginPublicCommandContext>();

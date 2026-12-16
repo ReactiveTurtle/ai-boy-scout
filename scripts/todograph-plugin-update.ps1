@@ -153,9 +153,18 @@ function Install-TodoGraphPreparedPluginUpdate($Prepared) {
 }
 
 function Restore-TodoGraphPluginUpdate {
-    param([string]$JournalPath, [switch]$CheckOnly, [switch]$ConfirmDataCompatible)
+    param([string]$JournalPath, [switch]$CheckOnly, [switch]$ConfirmDataCompatible, [string]$CoordinatedRetirementJournal)
     if (-not $env:BOY_SCOUT_VERIFY_SESSION) { throw 'Use the protected standard updater.' }
     Assert-TodoGraphPlainPluginPath $JournalPath
+    $pairJournal = Join-Path ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($JournalPath))) 'retirement-state.json'
+    if ([IO.File]::Exists($pairJournal) -or $CoordinatedRetirementJournal) {
+        if (-not $CoordinatedRetirementJournal -or [IO.Path]::GetFullPath($CoordinatedRetirementJournal) -cne $pairJournal) { throw 'This replacement belongs to a coordinated retirement. Use its pair journal; single-package recovery cannot restore half of the operation.' }
+        Assert-TodoGraphPlainPluginPath $pairJournal
+        if (-not [IO.File]::Exists($pairJournal) -or (Get-Item -LiteralPath $pairJournal).Length -gt 262144) { throw 'Missing/oversized coordinated retirement journal.' }
+        $pair = [IO.File]::ReadAllText($pairJournal) | ConvertFrom-Json
+        if ($pair.Kind -cne 'TodoGraphCoordinatedRetirementV1' -or $pair.Journal -cne $pairJournal -or
+            $pair.Replacement.Journal -cne [IO.Path]::GetFullPath($JournalPath) -or $pair.ExecutionPossible -or $pair.Replacement.ExecutionPossible) { throw 'Coordinated retirement does not permit this pre-execution child recovery.' }
+    }
     if (-not [IO.File]::Exists($JournalPath) -or (Get-Item -LiteralPath $JournalPath).Length -gt 65536) { throw 'Missing or oversized update journal.' }
     $prepared = [IO.File]::ReadAllText($JournalPath) | ConvertFrom-Json
     if ($prepared.Kind -ne 'TodoGraphPluginUpdateV1' -or $prepared.Id -cnotmatch '^[a-z][a-z0-9-]{1,63}$' -or

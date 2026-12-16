@@ -22,6 +22,7 @@ internal sealed class ApplicationLaunchAttemptConfiguration : IEntityTypeConfigu
         builder.Property(item => item.ProfileVersion).IsRequired();
         builder.Property(item => item.WorktreePath).IsRequired();
         builder.Property(item => item.IntentJson).IsRequired();
+        builder.Property(item => item.RecoveryJson).HasMaxLength(32768);
         builder.Property(item => item.State).IsRequired().HasMaxLength(32);
         builder.Property(item => item.Revision).IsConcurrencyToken();
         builder.HasIndex(item => new { item.ProjectId, item.TaskId, item.ComponentKey }).IsUnique()

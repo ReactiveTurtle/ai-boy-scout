@@ -1,9 +1,10 @@
 #requires -Version 7.5
 param(
-    [ValidateSet('list','add','claim','bind','wait','resume','finish','review')][string]$Action='list',
+    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review')][string]$Action='list',
     [string]$Reservation,
     [int]$Id, [string]$Title, [string]$Description, [string]$Status,
-    [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID
+    [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID,
+    [switch]$Json, [ValidateRange(1,100)][int]$Limit=20, [ValidateRange(0,100000)][int]$Offset=0
 )
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/workspace-lock.ps1"
@@ -15,6 +16,16 @@ function GitAt($dir) {
 $root = [IO.Path]::GetFullPath((Split-Path (GitAt $PSScriptRoot rev-parse --path-format=absolute --git-common-dir)))
 $queue = Join-Path $root '.agent-work/wishes'
 [void][IO.Directory]::CreateDirectory($queue)
+if ($Json -and $Action -notin @('list','status')) { throw 'JSON projection supports only read-only list/status.' }
+if ($Json) { [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } # Stable CLI transport, independent of the inherited Windows console code page.
+if ($Action -eq 'status') {
+    # Release the existing registry lock before process/Task Scheduler reads.
+    $snapshot=@(& $PSCommandPath list)
+    . (Join-Path $PSScriptRoot 'wish-pool-status.ps1')
+    $view=Get-WishPoolStatus -Root $root -Items $snapshot -Limit $Limit -Offset $Offset -Status $Status -Id $Id
+    if ($Json) { ConvertTo-Json -InputObject $view -Depth 8 -Compress } else { $view }
+    return
+}
 function SaveWish($item, $state) {
     $slug = ($item.Title -replace '[^\p{L}\p{Nd}]+','-').Trim('-')
     $name = '{0:D6}-{1}-{2}.json' -f $item.Id,$state,$slug.Substring(0,[Math]::Min(48,$slug.Length))
@@ -52,8 +63,9 @@ try {
     })
     if ($items | Group-Object Id | Where-Object Count -gt 1) { throw 'Duplicate wish ID' }
     if ($Action -eq 'list') {
-        $items | Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Agent -or $_.Agent -eq $Agent) -and (!$Id -or $_.Id -eq $Id) } |
-            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,File
+        $rows=@($items | Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Agent -or $_.Agent -eq $Agent) -and (!$Id -or $_.Id -eq $Id) } |
+            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,File)
+        if ($Json) { ConvertTo-Json -InputObject $rows -Depth 6 -Compress } else { $rows }
         return
     }
     if ($Action -eq 'add') {

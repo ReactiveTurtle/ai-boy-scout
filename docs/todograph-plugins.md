@@ -1,5 +1,233 @@
 # Плагины TodoGraph (ABI v1)
 
+## Командный режим существующего каталога запуска — source ITR-048
+
+Необязательный manifest `launchCommands` объявляет owner в **том же**
+`IApplicationLaunchProviders.ReadAsync`/project selection/binding, без managed engine
+или process handle. Это inert metadata, не исполнение/установка/consent и не второй
+реестр native runs. Нужны explicit isolated-v1 backend, scoped
+`worktree-mutation-guard-v1`, непустой ordered `launchPresentation` и собственный API.
+Смешивать этот режим с exports `application-launch-provider`/`application-launch-engine`
+нельзя; старый managed режим остаётся неизменным для прежних потребителей/истории.
+
+```json
+"launchCommands": {
+  "contract": "application-launch-commands-v1",
+  "apiContractVersion": "1.0",
+  "resultContract": "owner-control-v1",
+  "start": "launch.start",
+  "stop": "launch.stop",
+  "status": "launch.status",
+  "observations": "launch.observations",
+  "actions": [{
+    "id": "build", "component": "Web", "title": "Пересобрать UI",
+    "description": "Только явно запрошенная сборка, без перезапуска",
+    "contract": "owner-build-v1", "command": "launch.build", "status": "launch.build-status"
+  }]
+}
+```
+
+Все ссылки — уникальные operation IDs ЭТОГО owner; имена/версии/структура проверяются
+до исполнения DLL, не угадываются по package ID. `apiContractVersion` точно совпадает
+с declared api.contractVersion. Start/Stop/action — project POST, readOnly=false,
+`hostAdmission: application-command-v1`, required typed body `requestId` UUID,
+`directory` string, `component` string, `expectedProfileVersion` string,
+`expectedBindingRevision` integer. Status — worktree GET с required query strings
+`directory/component/runId`; observations — `directory`; action status —
+`directory/component/operationId`. Дополнительных URI bindings нет, кроме host
+projectId; permissions должны быть пустыми (поддержка permissions не расширена).
+До32 actions, только components из presentation; описание/название bounded. Actions
+имеют собственный исходный operation UUID; Stop адресует lifetime UUID компонента,
+не отменяет отдельную build operation и не запускается из Dispose.
+
+`ApplicationLaunchProviderInfo.Commands` содержит detached metadata; для managed
+режима поле отсутствует в JSON. Discovery проверяет actual Running/ownership/
+disabled/dependencies, но не вызывает owner command callback. Public API Describe
+тоже возвращает `launchCommands`; `limits.launchCommandContracts` сообщает поддержку
+протокола, не наличие/доступность конкретного owner или разрешение на действие.
+
+Команды вызываются прежним installed caller-bound `IPluginPublicApi.CommandAsync`;
+root/model/raw HTTP не получают обход. Владелец проверяет UUID/input/context и хранит
+native receipts; transport/admission не заменяют consent/idempotency. `resultContract`
+позволяет потребителю сверить owner controlContract; договорённые адресные поля —
+worktree/component/runId (для действия operationId), state/outcome. Native состояние
+и его смысл принадлежат owner. Unknown/not-found/unreachable не означают stopped и
+не разрешают повтор. Сначала сохраняется намерение/UUID, затем одна передача; при
+потере ответа читается только исходная receipt/status, без повторного POST.
+
+Old managed Start/component/action endpoints отказывают command-only owner ДО
+создания новой managed attempt/instance; история и read-only original receipts не
+переписываются. Нельзя реализовать «совместимость» фиктивным engine/handle или
+Supported=true для старого интерфейса. Selection сохраняет прежний PluginId/Revision;
+отключение/потеря пакета не очищает binding/durable guard requirement.
+
+Изменение command-mode декларации — общий contract change: scoped publisher/installer
+отказывают, применяется отдельно согласованный полный host/package путь. Та же
+декларация с новой версией пакета допускает existing scoped path после проверки.
+Canonical offline metadata preflight знает схему, но нового business-runtime profile
+не получает: guard/dependencies без dedicated fixture остаются Partial/Blocked.
+Это source catalog/selection этап, ещё не установленный SM adapter/UI/cutover.
+
+## Consumer mutation lifetime — source ITR-045
+
+`IPluginWorktreeMutations.ExecuteAsync(expected, callback, token)` — отдельный
+caller-generation-bound import для **фактической awaited mutation**, не enqueue.
+Expected содержит исходные ProjectId/RequestId/Repository/Directory. Host подтверждает
+адрес, сам выбирает owner по host-only admission; потребитель не передаёт ownerId,
+callerId или contract и не получает освобождаемый native guard. Это не consent,
+journal, sandbox, permission на установку или право повтора неизвестного исхода.
+Импорт привязан к immutable identity конкретного private поколения, а не только ID
+пакета: Starting/Draining/Stopping/устаревшая identity отказываются до callback.
+
+`IWorktreeMutationAdmission` и `IWorktreeMutationAdmissionScope` — host-only contracts,
+**не импорты плагина**. Policy держит project/repository admission, возвращает исходный
+подтверждённый context, выбранный binding owner и durable required contract, повторно
+проверяет их после acquisition. Отсутствие policy — отказ до callback без fallback.
+Runtime требует доступность выбранного owner даже до первого pin; если текущий owner
+объявляет guard, он вызывается и при ещё-null durable requirement. Pinned requirement
+не исчезает от missing export/owner/disabled; неизвестный contract отказывается.
+
+Один host budget 4 active/0 waiting общий для прежнего owner seam и нового import,
+API и workers; слот занят от admission до окончания async cleanup. Consumer и owner
+generation leases удерживаются через callback/finally, guard/admission/DI cleanup.
+После awaited acquisition повторяются policy/ownership/disabled/dependency/root
+checks. Private exceptions передаются только как shared host errors без private
+Type/inner exception; завершённый host task не должен удерживать private delegate.
+
+Callback использует **переданный ему token** для вложенной работы. Full shutdown
+сначала отменяет mutation token/закрывает новые admissions, затем выполняет прежний
+последовательный slot drain: worker не должен ждать собственного stoppingToken,
+который будет отменён только после drain. Отмена не освобождает guard раньше реального
+callback/finally и async cleanup; нет WaitAsync(token) вокруг callback, process Stop
+или принудительного завершения. Scoped reload ждёт completion или отказывает по
+deadline без публикации, а не отменяет mutation ради выгрузки пакета.
+
+ITR-046 подключает source production policy `WorktreeMutationAdmission`: прежняя
+binding/root, ProcessRun idle observation, current targeted Git registration и общий
+repository lease + project runtime admission. Normal/permanent/archive/missing
+удаление вызывает import на actual execution, не enqueue. Host владеет единственным
+repository lease; прежние incarnation/HEAD/content/absence/consent/journal checks
+остаются у git-worktrees. Unknown/недоступный каталог не разрешает удаление: mode-specific
+проверки обязательны. Чтение существующей normal receipt остаётся read-only и работает
+после удаления регистрации, не запускает callback повторно.
+Изолированная ITR-045 worker fixture с controlled policy сама по себе не доказывает
+production admission; actual ITR-046 proof и deployment фиксируются отдельно. Это
+ещё не установленный safe cutover SM. ProcessRun idle read не является атомарным
+межсервисным start lock. Не возвращать второй PluginGit.Lease внутрь guarded callback.
+Нет нового workshop tool/native grant/verifier profile/установки этого среза.
+
+## Обязательная защита в launch binding — source ITR-043
+
+Для declared `application-command-v1` host берёт guard contract из **текущего
+manifest export**, не из input. Если owner объявляет `worktree-mutation-guard-v1`,
+host до callback durable закрепляет в прежней project launch binding contract и
+нормализованный repository root. Start здесь не захватывает exclusive mutation
+guard (это запретило бы сам запуск): сохраняется только обязательность будущей
+проверки. Native runs/UUID/state/cleanup остаются у canonical owner, второй таблицы
+или launch registry не появляется. Это не installation/activation/consent.
+
+Добавлены два nullable поля `WorktreeGuardContract`/`WorktreeGuardRepository`.
+Upgrade старых строк сохраняет прежний PluginId/Revision и оставляет поля null:
+просмотр каталога или старая история не фабрикуют requirement. Pin не меняет revision
+пользовательского выбора; CAS Bind дополнительно сравнивает safety-поля, чтобы
+параллельная старая запись не затёрла первый pin. Ошибка записи отказывает до callback.
+Pin остаётся даже после отмены/ошибки ответа после dispatch, не доказывая native effect.
+
+Requirement переживает restart/disable/missing package и удаление export из нового
+пакета. Missing export на следующей команде — отказ, не legacy fallback/no activity.
+Неподдержанный contract/повреждённая половина pin/несовпадающий persisted root —
+ошибка без очистки requirement. Другого launch owner выбрать нельзя до отдельного
+проверенного перехода/quiescence. В read selection возвращается причина ограничения;
+автоматического clear/rebind/recovery, нового разрешения и workflow AInbox не добавлено.
+Корень Project сейчас не имеет supported setter/update endpoint; несовпадение,
+например после внешнего изменения БД, блокирует чтение binding/dispatch/rebind,
+а не перепривязывает защиту к новому репозиторию. Это не защита от админского удаления БД.
+
+Host-only `IApplicationCommandAdmission` имеет совместимый overload с manifest
+contract: default старой реализации отвергает non-null требование, а прежний
+null-contract путь сохраняет прежний API. Existing constructor binding не изменён.
+Клиент не выбирает contract через body и не получает новый native scope.
+
+ITR-045 добавляет consumer worker import/lifetime, ITR-046 — source production
+policy и actual normal/permanent/archive/missing removal. SM export/
+safe legacy cutover и установка остаются отдельными проверяемыми срезами. Обычная
+смена owner/root при pin не поддерживается, согласие не делает recovery реализованным.
+Не удалять/переписывать requirement или старые receipts вручную ради разблокировки.
+
+## Guard владельца worktree — source ITR-042
+
+Новый explicit isolated-v1 export `worktree-mutation-guard-v1` требует ровно одну
+обычную scoped регистрацию `IPluginWorktreeMutationGuard`, matching PluginId и
+Contract=`worktree-mutation-guard-v1`. Missing/undeclared/duplicate/keyed/singleton
+регистрация, неверные metadata и неизвестные exports отказываются до старта workers.
+Старый host/installer не объявляется совместимым; marker не разрешает установку.
+
+`EnterAsync(WorktreeMutationContext, token)` возвращает private IAsyncDisposable.
+Это НЕ plugin import/root service/public HTTP/model tool и не process handle.
+Текущий source содержит host-internal execution seam: host выбирает owner,
+проверяет ownership/disabled/dependencies и текущий repository, удерживает
+IsolatedExportLease и guard до полного окончания awaited callback, guard.DisposeAsync
+и private scope cleanup. После acquisition повторяет availability/repository checks.
+Один host runtime допускает4active scope, очередь0, общий budget для будущих API/
+worker. Переполнение отказывает до входа в private guard; это не автоматический retry.
+
+Отмена не доказывает окончания callback/finally: раннего WaitAsync(token)/release
+нет. После Enter отказ/cancellation освобождает guard без callback; после начала
+действия результат не считается rollback. Ошибки private guard/callback/cleanup
+выходят только как shared host error без private Type/stack/inner references.
+Reload и full shutdown ждут tracked scopes; Dispose никогда не должен посылать Stop.
+Не отдавать guard потребителю для добровольной проверки/раннего release и не
+подменять этим authorization, Git identity, consent или mutation journal.
+
+ITR-043 добавляет durable binding/root pin (см. выше); этот lifetime proof сам по себе
+не доказывает consumer worker import ITR-045, repository mutation lock, реальное удаление или canonical SM adapter. Context содержит project/исходный
+RequestId/абсолютные repository и directory, но сам по себе не подтверждает право
+изменения. Host-only primitive не является законченной policy безопасного удаления.
+Lifetime и durable requirement не заменяют будущую policy actual worker mutation.
+
+Workshop получает SDK и ограничения в owner_rules до работы/при continuation/recovery;
+native fixture не равна bounded offline verifier. Новый export без dedicated offline
+profile остаётся compile-only Partial/Blocked, без shell/provider fallback или
+удаления declarations ради PASS. Нет автоматического исполнения найденного source.
+Проверки/границы/состояние публикации — unified-service-management-launch/ITR-042.
+
+## Host admission независимой команды — source ITR-038
+
+Публичная project POST operation может объявить
+`"hostAdmission": "application-command-v1"`. Только controlled command с
+`readOnly:false`/requestSchema; дополнительно обязательны input-поля `directory`
+(string), `expectedProfileVersion` (string), `expectedBindingRevision` (integer)
+и прежний `requestId` (string, format uuid). Маркер на GET/global/без этих полей,
+неизвестное значение или иной регистр имени отвергаются до исполнения пакета.
+Старый host этот source-контракт не поддерживает и не должен его молча игнорировать.
+
+Используется прежний caller-bound `IPluginPublicApi.CommandAsync`, не новый агентский
+инструмент и не raw HTTP. Host после проверки one-use ticket/body/current declaration
+сам вызывает host-only `IApplicationCommandAdmission`; плагинам этот интерфейс не
+импортируется. Отсутствие реализации — отказ до callback, без direct/shell/engine
+fallback. `limits.hostAdmissionContracts` описывает поддержку parser/enforcement,
+не наличие реализации, разрешение или доступность конкретного проекта.
+
+Реализация TodoGraph проверяет текущий project/linked Git worktree, архивированный
+RepositoryWorkspace, process idle, ожидаемый профиль/привязку и старый journal,
+включая Unknown. Короткий scope использует прежний project admission и общий
+`PluginGit.Lease`, удерживается самим host до завершения response callbacks/private
+scope. Конкурентный profile/binding/legacy dispatch и Git mutation не обходят его.
+После ожидания host повторяет caller/target availability. Текущая граница project-wide
+консервативна: до32проектов, одна короткая передача на проект, явный отказ без очереди.
+
+`PluginPublicCommandContext.HostAdmission` — только host feature, не значение из body.
+Он подтверждает применённую проверку, не user consent, native ownership, завершение
+команды или откат. Даже явный HTTP409 может прийти после эффекта; исходный UUID/input
+сохраняются, автоматического replay нет. Native receipts принадлежат исполнителю.
+Release scope никогда не вызывает Stop. После ACK scope не владеет долгой activity:
+защита продолжающегося приложения/сборки и removal после host restart — отдельная
+ещё не подключённая граница, не свойство этого marker.
+
+Это source/fixtures этап, не installed cutover ServiceManagement. Старые engine/
+provider/UUID/history и UI ещё не переключены. Полная постановка/проверки/ограничения:
+`.agent-work/tasks/unified-service-management-launch/ITR-038-mandatory-command-boundary.md`.
+
 ## Необязательная информация в строке worktree — source ITR-041/042
 
 В manifest UI contribution может объявить `"optionalInformation": true` только

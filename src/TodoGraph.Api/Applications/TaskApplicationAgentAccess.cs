@@ -72,9 +72,14 @@ public static class TaskApplicationAgentAccess
         Pending starts also reserve the owner/profile/composition/preset: do not repeat POSTs to speed them up.
         A missing/disabled provider never enables the legacy launcher, direct SDK calls, scripts or shell fallback.
         If a saved attempt has an uncertain result (including after restart), inspect startDisabledReason,
-        the exact operation receipt and services[].state/error. Launch has no AInbox request/reply/recovery workflow.
-        The old /decision, /recovery and /application-launch-provider/request endpoints have been removed.
-        Do not call them, create a launch appeal through another channel, clear the journal or change binding to bypass Unknown.
+        the exact operation receipt and services[].state/error. For a prior runtime's abandoned launch, GET the worktree
+        application URL + /recovery?directory=<original-directory>. Only when separately authorized to diagnose that exact
+        attempt, save a UUID requestId then POST /recovery/{operationId}/check with requestId and expectedRevision from GET.
+        This never stops/restarts resources or releases the claim. Reconcile only by GET after a lost response.
+        Closing needs the human's addressed AInbox decision and fresh owner evidence; agents MUST NOT answer close on behalf
+        of the human. Unknown build actions remain unsupported. Missing evidence/capability means restore context, not absence.
+        The old /decision, unaddressed /recovery and /application-launch-provider/request endpoints remain removed.
+        Do not call retired APIs, clear the journal, fabricate a decision or change binding to bypass Unknown.
         Read the original operation after a lost response. New Start requires fresh authority and canStart=true.
         Stop cancels remaining callbacks and cleans returned handles; it does not prove unknown external effects stopped.
         A human can inspect/select the provider in Project settings → Launch provider. Task agents must not
@@ -123,6 +128,7 @@ public static class TaskApplicationAgentAccess
             Project: Invoke-RestMethod -Method Get -Uri '{projectUrl}'
             Worktree application (independent components): '{new Uri(local.Uri, $"/api/projects/{projectId}/worktree/application").AbsoluteUri}'
               GET with URL-encoded directory=status.worktreePath. Exact /components/start, /components/stop and /components/operations/<operationId> contracts are above.
+            Read-only addressed recovery: '{new Uri(local.Uri, $"/api/projects/{projectId}/worktree/application/recovery").AbsoluteUri}?directory=<encoded-original-directory>'. No automatic check or human reply.
             Status: Invoke-RestMethod -Method Get -Uri '{url}'
             Start (legacy profile): Invoke-RestMethod -Method Post -Uri '{url}/start'
              Start (profile with startComponents): Invoke-RestMethod -Method Post -Uri '{url}/start' -ContentType 'application/json' -Body ($approvedSelection | ConvertTo-Json -Compress)

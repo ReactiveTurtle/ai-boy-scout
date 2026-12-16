@@ -74,7 +74,12 @@ public sealed partial class WorkshopFileTools(WorkshopPluginCatalog catalog, str
             if (!sdkRead && platform.Directory is { } sdk)
                 foreach (var relative in new[] { "docs/todograph-plugins.md", "docs/plugin-development-and-self-improvement.md", "src/Modules/Contracts/Plugins/ITodoGraphPlugin.cs",
                     "src/Modules/Contracts/Plugins/IPluginPackageScripts.cs", "src/Modules/Contracts/Plugins/IDevelopmentDialog.cs", "src/Modules/Contracts/Sessions/IExternalChatSessions.cs", "src/Modules/Contracts/Applications/IApplicationLaunchEngine.cs",
-                    "src/Modules/Contracts/Applications/ApplicationProcessRequest.cs", "src/Modules/Contracts/Applications/IManagedApplicationProcess.cs",
+                     "src/Modules/Contracts/Applications/ApplicationProcessRequest.cs", "src/Modules/Contracts/Applications/IManagedApplicationProcess.cs",
+                     "src/Modules/Contracts/Applications/ApplicationLaunchCommands.cs", "src/Modules/Contracts/Applications/ApplicationLaunchProviderInfo.cs", "src/Modules/Contracts/Applications/IApplicationLaunchProviders.cs",
+                     "src/Modules/Contracts/Applications/ApplicationLaunchRecoveryCheck.cs",
+                     "src/Modules/Contracts/GitWorkspaces/IGitWorktreeMembershipReader.cs",
+                     "src/Modules/Contracts/Plugins/IPluginWorktreeMutationGuard.cs", "src/Modules/Contracts/Plugins/WorktreeMutationContext.cs",
+                     "src/Modules/Contracts/Plugins/IPluginWorktreeMutations.cs", "src/Modules/Contracts/Applications/IWorktreeMutationAdmission.cs",
                      "src/Plugins/UI/sdk.mjs", "src/TodoGraph.WebApp/src/app/tokens.scss", "src/ui/_typography.scss", "src/ui/_code-syntax.scss" })
                 {
                     var file = Path.Combine(sdk, relative); PluginGit.DemandPlain(file);

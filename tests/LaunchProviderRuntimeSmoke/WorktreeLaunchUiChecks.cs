@@ -25,7 +25,7 @@ using TodoGraph.Plugins.Host;
 
 internal static class WorktreeLaunchUiChecks
 {
-    internal static async Task RunAsync(bool progress = false, bool components = false, bool componentBrowser = false, bool recovery = false, bool actions = false, bool actionRecovery = false, bool actionShutdown = false,
+    internal static async Task RunAsync(bool progress = false, bool components = false, bool componentBrowser = false, bool recovery = false, bool actions = false, bool actionRecovery = false, bool actionShutdown = false, bool fastIndicators = false,
         bool stoppedConfirmation = false, bool shortOldReply = false, bool identityOnly = false, bool decisionRace = false, bool linksBrowser = false, bool quiescentRecovery = false, bool quiescentBrowser = false, bool summaryBrowser = false, bool summaryActionsBrowser = false, bool observationsBrowser = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(7)); var token = deadline.Token;
@@ -39,6 +39,8 @@ internal static class WorktreeLaunchUiChecks
         await File.WriteAllTextAsync(Path.Combine(root, "user.txt"), "preserved\n", token); await Git(root, "add", "."); await Git(root, "commit", "-m", "owned baseline");
         var directory = Path.Combine(output, "worktree с пробелами"); await Git(root, "-c", "branch.autoSetupMerge=false", "worktree", "add", "--no-track", "-b", "feature/launch-ui", directory, "main");
         var head = await Git(directory, "rev-parse", "HEAD");
+        if (fastIndicators)
+            for (int i = 1; i < 9; i++) await Git(root, "worktree", "add", "--detach", directory + "-" + i, "HEAD");
         var originalUserBytes = await File.ReadAllBytesAsync(Path.Combine(directory, "user.txt"), token);
         var profiles = new ApplicationProfileStore(Path.Combine(output, "legacy")); var project = Project.Create("Запуск worktree без задачи", root);
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
@@ -180,6 +182,16 @@ internal static class WorktreeLaunchUiChecks
             await File.WriteAllTextAsync(Path.Combine(directory, "recovery.fixture"), "clear-browser", token);
         }
         await app.StartAsync(token);
+        if (fastIndicators)
+        {
+            var startInfo = new ProcessStartInfo("node") { UseShellExecute = false };
+            foreach (var arg in new[] { "tests/LaunchProviderRuntimeSmoke/fast-indicators.mjs", app.Urls.Single(), project.Id.ToString(), directory, output }) startInfo.ArgumentList.Add(arg);
+            using var child = Process.Start(startInfo)!;
+            await child.WaitForExitAsync(token);
+            await app.StopAsync(token);
+            if (child.ExitCode != 0) throw new Exception("Indicator check failed: " + output);
+            return;
+        }
         if (decisionRace)
         {
             await ActionDecisionRaceChecks.RunAsync(app.Urls.Single(), project.Id, directory, output, inbox, token);

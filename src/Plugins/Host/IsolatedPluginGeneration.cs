@@ -15,6 +15,7 @@ namespace TodoGraph.Plugins.Host;
 
 internal sealed class IsolatedPluginGeneration : IAsyncDisposable
 {
+    internal Guid Id { get; } = Guid.NewGuid();
     private PluginLoader? loader;
     private IHost? host;
     private Task? shutdown;
@@ -56,7 +57,7 @@ internal sealed class IsolatedPluginGeneration : IAsyncDisposable
             services.AddScoped<IPluginProjectSettings, IsolatedProjectSettings>();
             services.AddSingleton<IPluginProjectScope>(new IsolatedProjectScope(catalog));
             services.AddScoped<IPluginProjectAvailability, IsolatedProjectAvailability>();
-            IsolatedHostImports.Add(services, !manifest.Exports.Contains(IsolatedExports.LaunchEngine, StringComparer.Ordinal), hostScopes, manifest.Id, directory);
+            IsolatedHostImports.Add(services, manifest.LaunchCommands is null && !manifest.Exports.Contains(IsolatedExports.LaunchEngine, StringComparer.Ordinal), hostScopes, manifest.Id, directory, generation.Id);
             using (var scope = hostScopes.CreateScope())
             {
                 if (scope.ServiceProvider.GetService<IConfiguration>() is { } configuration)
@@ -70,7 +71,7 @@ internal sealed class IsolatedPluginGeneration : IAsyncDisposable
             // Mandatory registration boundary: do not let a package replace imported capabilities or
             // export services consumed by the root host without a separately supported proxy/lease path.
             if (imported.Any(item => services.Count(candidate => ReferenceEquals(candidate, item)) != 1) ||
-                added.Any(item => item.ServiceType.Assembly == typeof(ITodoGraphPlugin).Assembly && item.ServiceType != typeof(IRepositoryCommentReviews) && item.ServiceType != typeof(IPluginAssignmentGuard) && item.ServiceType != typeof(IApplicationLaunchEngine) && item.ServiceType != typeof(IApplicationLaunchProvider) && item.ServiceType != typeof(IDevelopmentChatFeature) ||
+                added.Any(item => item.ServiceType.Assembly == typeof(ITodoGraphPlugin).Assembly && item.ServiceType != typeof(IRepositoryCommentReviews) && item.ServiceType != typeof(IPluginAssignmentGuard) && item.ServiceType != typeof(IApplicationLaunchEngine) && item.ServiceType != typeof(IApplicationLaunchProvider) && item.ServiceType != typeof(IDevelopmentChatFeature) && item.ServiceType != typeof(IPluginWorktreeMutationGuard) ||
                     item.ServiceType == typeof(IConfiguration) ||
                     item.ServiceType == typeof(IHostApplicationLifetime) || item.ServiceType == typeof(IHostLifetime) || item.ServiceType == typeof(IHost)))
                 throw new InvalidOperationException("isolated-v1 не заменяет host capabilities; ModuleContracts exports требуют поддержанного явного proxy/lifetime контракта.");
@@ -93,6 +94,11 @@ internal sealed class IsolatedPluginGeneration : IAsyncDisposable
 
     internal async Task StartAsync(PluginManifest manifest, CancellationToken token)
     {
+        if (manifest.Exports.Contains(IsolatedExports.WorktreeMutationGuard, StringComparer.Ordinal))
+        {
+            await using var scope = Services.CreateAsyncScope();
+            IsolatedExports.DemandMutationGuard(scope.ServiceProvider.GetRequiredService<IPluginWorktreeMutationGuard>(), manifest.Id);
+        }
         if (manifest.Exports.Contains(IsolatedExports.AssignmentGuard, StringComparer.Ordinal))
         {
             await using var scope = Services.CreateAsyncScope();

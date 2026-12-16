@@ -13,6 +13,7 @@ using TodoGraph.Plugins.Host;
 
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERIFY_SESSION"))) throw new Exception("Use invoke-verify.ps1.");
 if (args is ["--retirement-evidence"]) { RetirementEvidenceScenario.Run(); return; }
+if (args is ["--retirement-artifacts", var retirementArtifacts]) { RetirementEvidenceScenario.VerifyUpdaterArtifacts(retirementArtifacts); return; }
 if (args is ["--retirement-startup", var retirementRoot]) { await DurableRuntimeScenario.RunRetirementFenceAsync(retirementRoot); return; }
 if (args is ["--maintenance", var maintenanceRoot]) { await MaintenanceScenario.RunAsync(maintenanceRoot); return; }
 if (args is ["--maintenance-host", var hostRoot]) { await MaintenanceScenario.ServeAsync(hostRoot); return; }
@@ -21,7 +22,11 @@ if (args is ["--transaction", var transactionRoot]) { await DurableRuntimeScenar
 if (args is ["--guards", var guardRoot]) { await AssignmentGuardScenario.RunAsync(guardRoot); return; }
 if (args is ["--engines", var engineRoot]) { await LaunchEngineScenario.RunAsync(engineRoot); return; }
 if (args is ["--restart-admission", var restartRoot]) { await RestartAdmissionScenario.RunAsync(restartRoot); return; }
+if (args is ["--retirement-recovery-restart", var retirementRecoveryRoot]) { await RetirementRecoveryRestartScenario.RunAsync(retirementRecoveryRoot); return; }
 if (args is ["--imports", var importsRoot]) { await HostImportScenario.RunAsync(importsRoot); return; }
+if (args is ["--membership-imports", var membershipRoot]) { await HostImportScenario.RunMembershipAsync(membershipRoot); return; }
+if (args is ["--mutation-guards", var mutationRoot]) { await WorktreeMutationScenario.RunAsync(mutationRoot); return; }
+if (args is ["--consumer-mutation", var consumerMutationRoot]) { await ConsumerMutationScenario.RunAsync(consumerMutationRoot); return; }
 if (args is ["--providers", var providersRoot]) { await LaunchProviderScenario.RunAsync(providersRoot); return; }
 if (args is ["--transaction-child", var childRoot]) { await DurableRuntimeScenario.RunInterruptedChildAsync(childRoot); return; }
 if (args is not [var fixtureRoot]) throw new Exception("Pass the owned fixture root.");

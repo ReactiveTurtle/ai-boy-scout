@@ -43,7 +43,7 @@ internal static class PluginPublicApiDeclaration
         foreach (var property in document.RootElement.EnumerateObject().Where(property => property.Name.Equals("icon", StringComparison.OrdinalIgnoreCase)))
             if (property.Name != "icon" || property.Value.ValueKind != JsonValueKind.String || property.Value.GetString() is not { } icon || !Regex.IsMatch(icon, "\\A[a-z][a-z0-9_]{0,63}\\z", RegexOptions.CultureInvariant))
                 throw Invalid("icon must be a lowercase local Material Symbols name up to 64 characters, not a URL or HTML.");
-        if (!document.RootElement.TryGetProperty("api", out var api)) return;
+        if (!document.RootElement.TryGetProperty("api", out var api)) { ApplicationLaunchCommandContracts.ValidateJson(document.RootElement); return; }
         Fields(api, ["contractVersion", "description", "operations"]);
         if (!Version.TryParse(Text(api, "contractVersion", 32), out _)) throw Invalid("api.contractVersion must be an explicit numeric version (for example 1.0).");
         Text(api, "description", 4000);
@@ -52,7 +52,7 @@ internal static class PluginPublicApiDeclaration
         var routes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var operation in operations.EnumerateArray())
         {
-            Fields(operation, ["id", "description", "method", "path", "context", "readOnly", "parameters", "requestSchema", "responseSchema", "permissions", "largeRead"]);
+            Fields(operation, ["id", "description", "method", "path", "context", "readOnly", "parameters", "requestSchema", "responseSchema", "permissions", "largeRead", "hostAdmission"]);
             var id = Text(operation, "id", 80);
             if (!Identifier.IsMatch(id) || !ids.Add(id)) throw Invalid("Invalid or duplicate operation id.");
             Text(operation, "description", 4000);
@@ -97,11 +97,23 @@ internal static class PluginPublicApiDeclaration
                     !requestSchema.TryGetProperty("required", out var required) || !required.EnumerateArray().Any(item => item.GetString() == "requestId"))
                     throw Invalid("Command requestSchema requires a project/worktree POST with readOnly=false and required string requestId (format uuid).");
             }
+            if (operation.TryGetProperty("hostAdmission", out var admission))
+            {
+                if (admission.ValueKind != JsonValueKind.String || admission.GetString() != "application-command-v1" ||
+                    method != "POST" || readOnly.GetBoolean() || context != "project" || requestSchema.ValueKind != JsonValueKind.Object)
+                    throw Invalid("hostAdmission requires application-command-v1 on a controlled project POST.");
+                var properties = requestSchema.GetProperty("properties");
+                var required = requestSchema.GetProperty("required").EnumerateArray().Select(value => value.GetString()).ToHashSet(StringComparer.Ordinal);
+                foreach (var (name, type) in new[] { ("directory", "string"), ("expectedProfileVersion", "string"), ("expectedBindingRevision", "integer") })
+                    if (!required.Contains(name) || !properties.TryGetProperty(name, out var property) || property.GetProperty("type").GetString() != type)
+                        throw Invalid("Application admission requires directory/profile/binding fields with explicit types.");
+            }
             var permissions = Array(operation, "permissions", 16); var permissionIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var permission in permissions.EnumerateArray())
                 if (permission.ValueKind != JsonValueKind.String || permission.GetString() is not { Length: > 0 and <= 128 } permissionId ||
                     !Identifier.IsMatch(permissionId) || !permissionIds.Add(permissionId)) throw Invalid("Invalid or duplicate permission id.");
         }
+        ApplicationLaunchCommandContracts.ValidateJson(document.RootElement);
     }
 
     // Schemas are useful descriptions using this exact subset, not executable validators.

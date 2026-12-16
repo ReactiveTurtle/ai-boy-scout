@@ -58,6 +58,7 @@ public sealed partial class PluginCatalog : IDisposable, IPluginProjectScope
                     throw new InvalidDataException("Неподдерживаемый runtimeMode: backend требует isolated-v1 с DLL; default startup допустим только без backend.");
                 IsolatedExports.Validate(manifest);
                 _ = ApplicationLaunchPresentationContracts.Snapshot(manifest);
+                _ = ApplicationLaunchCommandContracts.Snapshot(manifest);
                 if (!seen.Add(manifest.Id)) throw new InvalidDataException("Повторный ID плагина.");
                 var installation = PluginInstallation.Read(folder);
                 catalog.installed.Add(manifest.Id, folder);
@@ -267,9 +268,11 @@ public sealed partial class PluginCatalog : IDisposable, IPluginProjectScope
         var next = JsonSerializer.Deserialize<PluginManifest>(manifestJson, Json) ?? throw new InvalidDataException("Пустой manifest.");
         IsolatedExports.Validate(next);
         _ = ApplicationLaunchPresentationContracts.Snapshot(next);
+        _ = ApplicationLaunchCommandContracts.Snapshot(next);
         if (next.Id != before.Id || next.ApiVersion != 1 || next.RuntimeMode != "isolated-v1" || next.Assembly != before.Assembly ||
             !Version.TryParse(next.Version, out var version) || version <= Version.Parse(before.Version) || string.IsNullOrWhiteSpace(next.Name) ||
-            !(next.Dependencies ?? []).SequenceEqual(before.Dependencies ?? []) || !next.Exports.SequenceEqual(before.Exports) || !PluginUiSlots.SameContributions(next.Contributions, before.Contributions))
+            !(next.Dependencies ?? []).SequenceEqual(before.Dependencies ?? []) || !next.Exports.SequenceEqual(before.Exports) ||
+            !ApplicationLaunchCommandContracts.Same(next.LaunchCommands, before.LaunchCommands) || !PluginUiSlots.SameContributions(next.Contributions, before.Contributions))
             throw new InvalidOperationException("Isolated maintenance требует более новую версию того же ID/ABI/assembly/зависимостей/UI contributions. Для изменения контракта используйте полную выкладку.");
         foreach (var ui in next.Contributions ?? []) if (!File.Exists(Child(directory, ui.Entry))) throw new InvalidDataException("Отсутствует UI entry.");
         return next;

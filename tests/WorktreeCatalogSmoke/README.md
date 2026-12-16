@@ -1,5 +1,21 @@
 # Каталог worktree: регрессия и профиль загрузки
 
+## Общая проверка принадлежности — SDK, ITR-030
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'dotnet run --project tests/WorktreeCatalogSmoke -- --membership'
+```
+
+Собственные локальные Git fixtures: dirty/Unicode/spaces, detached, main, missing,
+foreign/nested, изменённые .git/commondir/backlink и oversized metadata, восстановление,
+сохранность index/config/пользовательских файлов. Девять одинаковых наблюдателей делят
+один native read: Git TRACE2 проверяет ровно3общие команды, без status/diff/fetch.
+Controlled lease singleton limiter задерживает работу для проверки общей очереди16,
+явного overflow, отмены читателя и shutdown; данные членства по-прежнему даёт настоящий
+Git/файловые метаданные. Evidence: `artifacts/worktree-membership/<UUID>/result.json`.
+Без настоящих SM-команд, удаления пользовательских Git-ресурсов или установки пакета.
+Это SDK proof, не проверка скорости установленных индикаторов или интеграции observer.
+
 ## Чип изменённых файлов и копирование ветки —2.3.6 / ITR-025/026
 
 Статический контурный attention-chip с `edit_note`, «1 файл»/«2 файла»/«5 файлов»

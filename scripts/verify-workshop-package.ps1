@@ -106,7 +106,7 @@ try {
     }
     $exports = @()
     if ('exports' -cin @($manifest.PSObject.Properties.Name)) {
-        if ($manifest.exports -isnot [Array] -or @($manifest.exports | Where-Object { $_ -isnot [string] -or $_ -cnotin @('assignment-guard','application-launch-engine','application-launch-provider','development-chat-feature') }).Count -or
+        if ($manifest.exports -isnot [Array] -or @($manifest.exports | Where-Object { $_ -isnot [string] -or $_ -cnotin @('assignment-guard','application-launch-engine','application-launch-provider','development-chat-feature','worktree-mutation-guard-v1') }).Count -or
             @($manifest.exports | Select-Object -Unique).Count -ne $manifest.exports.Count) { throw 'Invalid exports: use unique supported capability IDs.' }
         $exports = @($manifest.exports)
         if (-not $isIsolated -and $exports.Count) { throw 'Unsupported project input: nonempty exports require isolated-v1; startup exports are not supported.' }
@@ -145,8 +145,9 @@ try {
     $validator = Join-Path $PSScriptRoot '../src/Plugins/Host/PluginPublicApiDeclaration.cs'
     $slotsValidator = Join-Path $PSScriptRoot '../src/Plugins/Host/PluginUiSlots.cs'
     $launchPresentationValidator = Join-Path $PSScriptRoot '../src/Plugins/Host/ApplicationLaunchPresentationContracts.cs'
+    $launchCommandsValidator = Join-Path $PSScriptRoot '../src/Plugins/Host/ApplicationLaunchCommandContracts.cs'
     $releaseMetadataValidator = Join-Path $PSScriptRoot '../src/Plugins/Host/PluginReleaseMetadata.cs'
-    $metadataSources = @($validator, $slotsValidator, $launchPresentationValidator, $releaseMetadataValidator) | ForEach-Object { '"' + $_ + '"' }
+    $metadataSources = @($validator, $slotsValidator, $launchPresentationValidator, $launchCommandsValidator, $releaseMetadataValidator) | ForEach-Object { '"' + $_ + '"' }
     $fixtureParser = Join-Path $PSScriptRoot '../src/TodoGraph.Api/Workshop/WorkshopPublicReadFixture.cs'
     $guardParser = Join-Path $PSScriptRoot '../src/TodoGraph.Api/Workshop/WorkshopAssignmentGuardFixture.cs'
     Copy-Item -LiteralPath $Contracts -Destination (Join-Path $Output 'ModuleContracts.dll')

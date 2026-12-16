@@ -95,6 +95,25 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
     public async Task<ArchiveRemovalResult> Run(QueuedRemoval job, CancellationToken token)
     {
         if (job.Request.ArchiveOnly) return await RunBackup(job, token);
+        ArchiveRemovalResult? result = null; var entered = false;
+        try
+        {
+            await services.GetRequiredService<IPluginWorktreeMutations>().ExecuteAsync(
+                new(job.ProjectId, job.Request.RequestId, job.Repository, job.Request.Directory), async ct =>
+                { entered = true; result = await RunGuarded(job, ct); }, token);
+            return result ?? throw new InvalidOperationException("Host не подтвердил выполнение callback удаления.");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or KeyNotFoundException or OperationCanceledException)
+        {
+            if (entered) return new("Unknown", "Исход защищённой операции требует проверки по прежней квитанции; повтор не выполнялся. " + error.Message);
+            if (error.Message.StartsWith("В репозитории уже выполняется", StringComparison.Ordinal)) return new("Waiting", error.Message);
+            return await Pause(Current(job.Request.RequestId), "repair", "Удаление не началось: " + error.Message, CancellationToken.None);
+        }
+    }
+
+    private async Task<ArchiveRemovalResult> RunGuarded(QueuedRemoval job, CancellationToken token)
+    {
         if (job.Request.Permanent) return await RunPermanent(job, token);
         var armed = false; var outerToken = token;
         try
@@ -103,7 +122,7 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
             await DemandCurrent(job, token);
             var root = await projects.RepositoryAsync(job.ProjectId, token);
             if (!PluginGit.Same(root, job.Repository) || !PluginGit.Same(await PluginGit.Required(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"], token), job.Common)) throw new InvalidOperationException("Репозиторий проекта изменился; прежнее согласие не относится к новому адресу.");
-            using var lease = PluginGit.Lease(job.Common);
+            // Host mutation admission owns the repository lease and canonical owner guard.
             await projects.DemandIdleAsync(job.ProjectId, job.Request.Directory, token);
             var snapshot = await UnavailableWorktree.Capture(root, job.Common, job.Request, store.DataDirectory, token);
             if (snapshot.Identity != job.Identity) throw new InvalidOperationException("Папка или регистрация пересозданы; прежнее согласие не разрешает их удаление. Отмените запрос и выберите нужную копию заново.");
@@ -219,7 +238,7 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(outerToken); deadline.CancelAfter(TimeSpan.FromMinutes(30)); var token = deadline.Token;
             await DemandCurrent(job, token);
-            using var lease = PluginGit.Lease(job.Common);
+            // Same host-owned lease as normal/archive/missing execution; never reacquire it.
             if (DeleteBranchRequested(job)) await DemandBranchDeletion(job, true, token);
             await projects.DemandIdleAsync(job.ProjectId, job.Request.Directory, token);
             // DemandAbsent distinguishes a genuinely missing folder from inaccessible

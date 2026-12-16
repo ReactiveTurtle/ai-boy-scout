@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1.');
+const [origin, out, element = 'tg-service-management-launch-summary'] = process.argv.slice(2); await mkdir(out, { recursive: true });
+const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE ?? join(process.env.LOCALAPPDATA, 'npm-cache/_npx/86170c4cd1c5da32/node_modules/playwright/index.mjs')));
+const chrome = await chromium.launchPersistentContext(join(out, 'chrome-profile'), { channel: 'chrome', headless: false, viewport: null, args: ['--start-maximized'] });
+const page = chrome.pages()[0], errors = [], writes = [];
+try {
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => { if (request.method() !== 'GET') writes.push(new URL(request.url()).pathname); });
+  await page.goto(origin + '/fixture/recovery');
+  const widget = page.locator(element);
+  const clickAndWait = async (button, suffix) => {
+    const response = page.waitForResponse(reply => reply.request().method() === 'POST' && reply.url().endsWith(suffix));
+    await button.click(); await response;
+  };
+  await widget.locator('.indicator-group').press('Enter');
+  const check = widget.getByRole('button', { name: 'Сверить старый запуск', exact: true }); await check.waitFor();
+  assert.equal(await widget.evaluate(node => node.recovery.error), '', 'A not-yet-created recovery must be a normal initial state.');
+  assert.equal(writes.length, 0); await clickAndWait(check, '/check');
+  const close = widget.getByRole('button', { name: 'Завершить учёт старой попытки', exact: true }); await close.waitFor();
+  assert.equal(await close.isDisabled(), true);
+  await page.screenshot({ path: join(out, 'recovery-before-delivery.png') });
+  await page.request.post(origin + '/fixture/synchronize');
+  await widget.getByRole('button', { name: 'Проверить сверку', exact: true }).click();
+  await clickAndWait(widget.getByRole('button', { name: 'Отложить', exact: true }), '/reply');
+  await page.request.post(origin + '/fixture/synchronize'); await page.request.post(origin + '/fixture/synchronize');
+  await widget.getByRole('button', { name: 'Проверить сверку', exact: true }).click();
+  await check.waitFor(); await clickAndWait(check, '/check');
+  await page.request.post(origin + '/fixture/synchronize');
+  await widget.getByRole('button', { name: 'Проверить сверку', exact: true }).click();
+  await page.waitForFunction(element => document.querySelector(element).recovery.entries.some(entry => entry.recovery?.inboxId) && !document.querySelector(element).recovery.reading, element);
+  await page.screenshot({ path: join(out, 'recovery-decision.png') });
+  const answer = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/reply'));
+  await close.click(); await answer;
+  await page.request.post(origin + '/fixture/synchronize'); await page.request.post(origin + '/fixture/synchronize');
+  await widget.getByRole('button', { name: 'Проверить сверку', exact: true }).click();
+  await widget.getByText('Учёт исходной попытки завершён по адресному решению и повторной сверке. UUID и история сохранены; Start/Stop не выполнялись.', { exact: true }).waitFor();
+  await page.waitForFunction(element => document.querySelector(element).state?.services.every(service => service.state !== 'Unknown'), element);
+  await page.screenshot({ path: join(out, 'recovery-completed.png') });
+  const completedId = await widget.evaluate(node => node.recovery.entries.find(entry => entry.recovery?.state === 'Completed').recovery.decisionId);
+  const writesBeforeReload = writes.length;
+  await page.reload();
+  await widget.locator('.indicator-group').press('Enter');
+  await widget.getByText('Учёт исходной попытки завершён по адресному решению и повторной сверке. UUID и история сохранены; Start/Stop не выполнялись.', { exact: true }).waitFor();
+  await page.waitForFunction(element => document.querySelector(element).state?.services.every(service => service.state !== 'Unknown'), element);
+  assert.equal(await widget.evaluate(node => node.recovery.entries.find(entry => entry.recovery?.state === 'Completed').recovery.decisionId), completedId);
+  assert.equal(writes.length, writesBeforeReload, 'Reloading closed history must be GET-only, with no new check/reply.');
+  await page.screenshot({ path: join(out, 'recovery-history-after-reload.png') });
+  await page.reload();
+  // Only a controlled presentation context changes: never remove a real folder to test history.
+  await widget.evaluate(node => { node.context = { ...node.context, tree: { ...node.context.tree, exists: false, available: false } }; });
+  await widget.locator('.indicator-group').press('Enter');
+  await widget.getByText('Учёт исходной попытки завершён по адресному решению и повторной сверке. UUID и история сохранены; Start/Stop не выполнялись.', { exact: true }).waitFor();
+  assert.equal(await widget.evaluate(node => node.recovery.entries.find(entry => entry.recovery?.state === 'Completed').recovery.decisionId), completedId);
+  assert.equal(await widget.getByRole('button', { name: 'Завершить учёт старой попытки', exact: true }).count(), 0);
+  assert.equal(writes.length, writesBeforeReload, 'Unavailable worktree history must not replay commands.');
+  await page.screenshot({ path: join(out, 'recovery-history-unavailable-worktree.png') });
+  assert(writes.every(path => path.startsWith('/fixture/') || /\/recovery\/[^/]+\/(check|reply)$/.test(path)));
+  assert.equal(writes.filter(path => path.endsWith('/check')).length, 2);
+  assert.equal(writes.filter(path => path.endsWith('/reply')).length, 2);
+  assert.deepEqual(errors, []);
+  await writeFile(join(out, 'result.json'), JSON.stringify({ passed: true, actualHostRecoveryAndAInboxHttpFixture: true, visibleChrome: true,
+    viewportNull: true, element, promptVisibleBeforeDelivery: true, deferRetainsClaim: true, explicitRecheckAndClose: true, completedHistoryAfterReload: true, unavailableWorktreeHistoryAfterReload: true, startStopPosts: 0, productionTouched: false, writes }));
+  console.log('PASS actual recovery UI / own host and AInbox HTTP fixture / visible maximized Chrome / no native commands: ' + out);
+} finally { await chrome.close(); }

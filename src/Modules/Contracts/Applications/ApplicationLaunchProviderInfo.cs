@@ -6,4 +6,6 @@ public sealed record ApplicationLaunchProviderInfo(string PluginId, string Name,
     public bool SupportsIndependentComponents { get; init; }
     public IReadOnlyList<ApplicationComponentAction> ComponentActions { get; init; } = Array.Empty<ApplicationComponentAction>();
     public IReadOnlyList<ApplicationLaunchPresentationEntry> LaunchPresentation { get; init; } = Array.Empty<ApplicationLaunchPresentationEntry>();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ApplicationLaunchCommands? Commands { get; init; }
 }

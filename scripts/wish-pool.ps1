@@ -7,7 +7,9 @@ $dir=Join-Path $root '.agent-work/wishes'
 if ([IO.Path]::GetFullPath((git -C $root rev-parse --path-format=absolute --git-common-dir)) -ne (Join-Path $root '.git')) { throw 'Запуск из основной копии' }
 [void][IO.Directory]::CreateDirectory($dir)
 $stopFile=Join-Path $dir 'pool.stop'
-if ($Stop) { [IO.File]::WriteAllText($stopFile,'stop'); return }
+$pausedFile=Join-Path $dir 'pool.paused'
+if ($Stop) { [IO.File]::WriteAllText($pausedFile,'explicit pause'); [IO.File]::WriteAllText($stopFile,'stop'); return }
+if ((Test-Path -LiteralPath $pausedFile) -or (Test-Path -LiteralPath $stopFile)) { return } # Only explicit Start clears a pause.
 function Api($route,$body) {
     $argsList=if ($body) { 'post',$route,'--data',($body | ConvertTo-Json -Compress -Depth 6) } else { 'get',$route }
     $raw=opencode api @argsList
@@ -57,10 +59,16 @@ function WatchWish($job) {
     [IO.File]::WriteAllText($receipt,$idle.id)
     Api "$path/prompt" @{text='Автоматическое напоминание. Проверь состояние задачи и продолжи незавершённую работу. Это не ответ на вопрос и не разрешение. Если нужно решение человека, перейди в wait.'} | Out-Null
 }
-$lock=[IO.File]::Open("$dir/pool.lock",'OpenOrCreate','ReadWrite','None')
+$lock=$null
+try { $lock=[IO.File]::Open("$dir/pool.lock",'OpenOrCreate','ReadWrite','None') }
+catch [IO.IOException] {
+    if (($_.Exception.HResult -band 0xffff) -in @(32,33)) { return } # Another canonical owner already runs.
+    throw
+}
 try {
-    [IO.File]::Delete($stopFile)
+    if ((Test-Path -LiteralPath $pausedFile) -or (Test-Path -LiteralPath $stopFile)) { return }
     do {
+        if ((Test-Path -LiteralPath $pausedFile) -or (Test-Path -LiteralPath $stopFile)) { break }
         $issues=@()
         try {
             foreach ($job in (& $cli list -Status active)) {

@@ -66,6 +66,10 @@ public sealed record PluginManifest(string Id, string Name, string Version, int 
     /// <summary>Необязательный упорядоченный список индикаторов launch-провайдера; до32 уникальных компонентов. Декларация не разрешает исполнение.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ModuleContracts.Applications.ApplicationLaunchPresentationEntry>? LaunchPresentation { get; init; }
+    /// <summary>Command-only mode of the same launch catalog/binding. No engine/provider handle export.
+    /// References are validated against this manifest's public API before code executes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ModuleContracts.Applications.ApplicationLaunchCommands? LaunchCommands { get; init; }
     /// <summary>Optional local Material Symbols name for menu/catalog presentation. No URLs, HTML or permission semantics.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Icon { get; init; }
