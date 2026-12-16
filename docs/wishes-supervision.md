@@ -3,17 +3,16 @@
 ## Текущее локальное состояние —17Dec2026
 
 Постоянный dispatcher работает независимо от TodoGraph, PID31836; очередь/сессии
-сохранены. Плагин `wishes`1.0.0 установлен и прошёл installed API/Chrome, но **сейчас
-его runtime Blocked** после неуспешной попытки scoped update на1.0.1. Обновлённый
-пакет не опубликован/не загружен, journal остался `Prepared`. Это не готовый релиз1.0.1.
+сохранены. После согласованного Recover и штатного host restart плагин `wishes`1.0.0
+**восстановлен**, API и основной installed Chrome сценарий проверены. Исходная
+операция `62309aa4-1b6b-4faf-8fcb-0195e70e68b9` завершена как Recovered/Abandoned
+до публикации. Не повторять старый Update и не снимать collection guard.
 
-Исходная операция: `62309aa4-1b6b-4faf-8fcb-0195e70e68b9`. Status подтвердил удержание
-старой assembly в памяти; точный владелец ссылки не установлен. Не повторять Update,
-не снимать collection guard и не заменять DLL. Следующий шаг требует решения:
-адресный Recover исходной операции и отдельно штатный restart для восстановления
-1.0.0; либо после согласования узкая диагностика reload и проверенный repair.
-Сам Recover не запускает API. Ни recovery, ни дополнительный restart пока не выполнены.
-Host `/api/health` остаётся ok; SM-пакет остаётся локальным2.0.0.
+Подготовлена, но **не установлена**1.0.2: explicit DI binding исправляет локально
+воспроизведённое удержание;6collections и private HTTP/Chrome прошли. Её установка
+требует отдельного согласия на штатный addressed restart repair с исходным recovered
+UUID; не гоняться за scoped Update сразу после restart.1.0.1 не устанавливалась.
+Host `/api/health` ok; SM-пакет остаётся локальным2.0.0.
 
 ## Владельцы и ограничения
 
@@ -196,3 +195,48 @@ Installed1.0.1 и исправленная компоновка на production 
 Он принимает ожидаемую версию; после восстановления/обновления запускать через
 invoke-verify с новым output. Версия1.0.0 не проходит новую регрессию переноса label.
 Перезагрузка/login Windows и настоящий crash production dispatcher не проверялись.
+
+## Восстановление1.0.0 и диагностика1.0.2 —17Dec2026
+
+Пользователь подтвердил адресный Recover и штатный restart для восстановления1.0.0,
+затем отдельную диагностику. Recover исходного UUID завершился Recovered; journal
+Abandoned, originalHash/deploymentHash null. После повторной проверки отсутствия
+managed launch owners штатный **host-only** updater выполнен из clean main23c822f,
+без PluginPackagePath/повторного Update. API1.0.0 вернулся, dispatcherPID31836 и все
+queue rows совпали. Restoration intent/proof:
+`.agent-work/tasks/wishes-supervision/wishes-runtime-restore-state.json`.
+
+Installed Chrome proof `artifacts/wishes-restored-r3/result.json` — основной owner
+сценарий, real queue/previews, failure/retry/filter/keyboard и foreign API403.
+PNG `wishes-final.png` просмотрен в OpenCode. `filterLabelLines=2` — известный
+неисправленный на1.0.0 перенос, не PASS новой компоновки. Foreign UI повторно не
+подтверждён: r2 остановился на пустом host-экране «Плагины недоступны», причина не
+расследовалась в wishes; r3 явно ограничен `--restore-only`, `foreignUiDenied:null`.
+Первый restore runner также попал в гонку last-good timestamp с уже идущим poll;
+после interception он теперь дожидается завершения допущенного чтения до сравнения.
+
+Диагностика — только own fixture, без новых реальных сессий или повторного maintenance
+installed пакета. Old1.0.0 cold collector PASS `bbc75e8782324fbab302c8fbdc8595d3`.
+После первого missing-route404 он Blocked `37a627242f9944f48938de1270569667`; malformed
+query400 до handler `edd148ac17f54db5821ed93ead599d5e`, invalid limit до CLI
+`0b82d0d9babb4bc09a7ea209b4266d3a`, queue `add0c5194b054889a89dc90f3df8e070` и session
+`153eceb464dd44a9b6e89587d6bdc71d` воспроизвели тот же отказ. CLI/SessionManagement
+для воспроизведения не требуются. Первый matrix runner failed при подготовке5fixture
+wait records с File.Move AccessDenied; это не результат reload. Для диагностики
+оставлена одна задача без ненужного wait, original full fixture по-прежнему проверяет5.
+
+В `WishesPlugin.cs` private DI параметры не имели explicit `[FromServices]`, требуемого
+`docs/isolated-plugin-runtime.md` (HTTP/JSON/collection). Owner-local коррекция только
+аннотаций, не host cache clearing/обход. Candidate1.0.2 включает и прежнюю коррекцию
+фильтра. Все missing/binding/invalid/queue/session после правки прошли collection;
+session6последовательных поколений PASS `08493ce85b3f4b29985430f4e2323059`.
+Private HTTP/CLI/budgets/Chrome PASS `e850ff3da0a142968127fabdc35bd6cf`.
+Это контролируемая A/B-локализация implicit binding, не dump-доказательство конкретной
+цепочки GC roots. Новых библиотек/общих контрактов нет.
+
+Готовый immutable candidate:
+`D:/Projects/boy-scout-wishes-supervision/artifacts/wishes-package-1.0.2/wishes`.
+Original1.0.0 остаётся r2. Не заменять этими исходниками installed файлы вручную.
+Рабочая1.0.0 и source/candidate1.0.2 различаются намеренно; до отдельной установки
+не объявлять исправление доступным пользователю. Исходники/доказательства сохраняются
+локально в features/wishes-supervision; push не разрешён.

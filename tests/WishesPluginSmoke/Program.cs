@@ -15,7 +15,7 @@ using ModuleContracts.Sessions;
 using TodoGraph.Plugins.Host;
 
 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BOY_SCOUT_VERIFY_SESSION"))) throw new Exception("Use invoke-verify.ps1.");
-if (args.Length != 1) throw new ArgumentException("Supply the prepared wishes package.");
+if (args.Length is < 1 or > 2 || args.Length == 2 && args[1] is not ("--reload=cold" or "--reload=missing" or "--reload=binding" or "--reload=invalid" or "--reload=queue" or "--reload=session")) throw new ArgumentException("Supply the prepared wishes package and optional --reload=cold|missing|binding|invalid|queue|session probe.");
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4)); var token = deadline.Token;
 var source = Directory.GetCurrentDirectory();
 var output = Path.GetFullPath("artifacts/wishes-plugin/" + Guid.NewGuid().ToString("N"));
@@ -26,11 +26,12 @@ await Git("init", "--initial-branch=main"); await Git("config", "user.name", "Ow
 await Git("add", "."); await Git("commit", "-m", "owned fixture only");
 var addresses = new Dictionary<string, string>(StringComparer.Ordinal);
 const string longTitle = "Сохранить длительную фоновую проверку и показать понятную причину ожидания ответа пользователя без потери исходной рабочей копии";
-for (var index = 1; index <= 5; index++)
+var fixtureCount = args.Length == 2 ? 1 : 5;
+for (var index = 1; index <= fixtureCount; index++)
 {
     await Cli("add", "-Title", index == 1 ? longTitle : "Own fixture " + index, "-Description", "No native agent is created");
     await Cli("claim", "-Id", index.ToString(), "-Agent", "pool-1", "-Session", "ses_fixture" + index);
-    await Cli("wait", "-Id", index.ToString(), "-Session", "ses_fixture" + index);
+    if (args.Length == 1) await Cli("wait", "-Id", index.ToString(), "-Session", "ses_fixture" + index);
     addresses.Add("ses_fixture" + index, repository + "-wish-" + index.ToString("D6"));
 }
 var queue = Path.Combine(repository, ".agent-work", "wishes");
@@ -50,6 +51,12 @@ app.MapGet("/fonts/material-symbols-rounded-10ecc147.woff2", () => Microsoft.Asp
 await app.StartAsync(token);
 using var http = new HttpClient { BaseAddress = new(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(60) };
 var endpoint = $"/api/plugins/wishes/projects/{project}/queue";
+if (args.Length == 2)
+{
+    await ReloadProbe.RunAsync(app, http, endpoint, package, args[1][9..], output, token);
+    await app.StopAsync(token);
+    return;
+}
 var view = JsonNode.Parse(await http.GetStringAsync(endpoint, token))!.AsObject();
 Check(view["contract"]!.GetValue<string>() == "wish-queue-status-v1" && view["tasks"]!.AsArray().Count == 5, "Actual owner CLI page was not returned");
 Check(view["tasks"]!.AsArray().Single(row => row!["id"]!.GetValue<int>() == 1)!["title"]!.GetValue<string>() == longTitle, "Owner CLI damaged the original Cyrillic title");

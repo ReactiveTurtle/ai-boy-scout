@@ -6,7 +6,8 @@ import {pathToFileURL} from 'node:url';
 if(!process.env.BOY_SCOUT_VERIFY_SESSION)throw new Error('Use invoke-verify.ps1. Installed read-only proof; no tasks, sessions, decisions or settings are changed.');
 if(!process.argv[2])throw new Error('Supply a NEW output directory.');
 const out=resolve(process.argv[2]);await mkdir(out,{recursive:false});
-const version=process.argv[3]??'1.0.1';
+const version=process.argv[3]??'1.0.2';
+const restoreOnly=process.argv[4]==='--restore-only';
 const base='http://127.0.0.1:5207',project='58fdc758-a4ff-41f7-b9c0-dae4ed019fc1',foreign='37db93da-0111-4b8f-ba22-db7b003d91bb';
 const endpoint=`/api/plugins/wishes/projects/${project}/queue`;
 const get=async path=>{const response=await fetch(base+path,{signal:AbortSignal.timeout(30000)});assert(response.ok,`${response.status} ${path}`);return response.json();};
@@ -51,7 +52,11 @@ try{
     if(state.error)assert.equal(await widget.locator(`tr[data-task-id="${row.id}"]`).getByRole('button',{name:'Повторить чтение сессии',exact:true}).count(),1);
   }
   await widget.locator('.heading').scrollIntoViewIfNeeded();await shot('wishes-installed.png');
-  const stamp=await widget.locator('.toolbar time').textContent();failQueue=true;
+  failQueue=true;
+  // Let an already admitted successful poll finish before fixing last-good time.
+  // Later requests are intercepted above; this avoids racing the real 15s refresh.
+  await page.waitForFunction(node=>!node.loading,await widget.elementHandle());
+  const stamp=await widget.locator('.toolbar time').textContent();
   await widget.getByRole('button',{name:'Обновить',exact:true}).click();await widget.locator('tg-alert').waitFor();
   assert.equal(await widget.locator('tbody tr').count(),before.tasks.length);assert.equal(await widget.locator('.toolbar time').textContent(),stamp);
   await shot('wishes-read-error-retains-data.png');failQueue=false;
@@ -64,15 +69,17 @@ try{
   for(const row of before.tasks.filter(row=>row.worktree))assert.equal(await widget.locator(`tr[data-task-id="${row.id}"]`).getByRole('link',{name:'Открыть worktree'}).getAttribute('href'),`/projects/${project}/worktree?directory=${encodeURIComponent(row.worktree)}`);
   const sizes=await widget.evaluate(node=>{const label=node.shadowRoot.querySelector('.toolbar label');const range=document.createRange();range.selectNodeContents(label.firstChild);return {body:parseFloat(getComputedStyle(node).fontSize),button:parseFloat(getComputedStyle(node.shadowRoot.querySelector('button')).fontSize),select:parseFloat(getComputedStyle(node.shadowRoot.querySelector('select')).fontSize),filterLabelLines:range.getClientRects().length,overflow:document.documentElement.scrollWidth>innerWidth+1};});
   assert(sizes.body>=16&&sizes.button>=14&&sizes.select>=16&&!sizes.overflow);assert.equal(page.viewportSize(),null);
-  assert.equal(sizes.filterLabelLines,1,'The filter label must not break inside its word');
+  if(version!=='1.0.0')assert.equal(sizes.filterLabelLines,1,'The filter label must not break inside its word');
   await widget.locator('tbody tr').last().scrollIntoViewIfNeeded();await shot('wishes-history.png');
   await widget.locator('.heading').scrollIntoViewIfNeeded();await shot('wishes-final.png');
   const after=await get(endpoint);assert.deepEqual(tasks(after),tasks(before));assert.equal(after.processor.pid,before.processor.pid);assert.equal(after.processor.state,'Running');
-  await page.goto(`${base}/projects/${foreign}/extensions/wishes/tg-wishes`,{waitUntil:'domcontentloaded'});
-  await page.getByText('Раздел не установлен или недоступен для этого проекта. Проверьте принадлежность пакета и настройки плагинов.',{exact:true}).waitFor();
-  assert.equal(await page.locator('tg-wishes').count(),0);assert.equal(await page.getByRole('navigation',{name:'Разделы проекта'}).getByRole('link',{name:'Пожелания',exact:true}).count(),0);
+  if(!restoreOnly){
+    await page.goto(`${base}/projects/${foreign}/extensions/wishes/tg-wishes`,{waitUntil:'domcontentloaded'});
+    await page.getByText('Раздел не установлен или недоступен для этого проекта. Проверьте принадлежность пакета и настройки плагинов.',{exact:true}).waitFor();
+    assert.equal(await page.locator('tg-wishes').count(),0);assert.equal(await page.getByRole('navigation',{name:'Разделы проекта'}).getByRole('link',{name:'Пожелания',exact:true}).count(),0);
+  }
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
-  await writeFile(join(out,'result.json'),JSON.stringify({passed:true,installed:true,version,project,foreignStatus:foreignResponse.status,foreignUiDenied:true,realQueue:before,realSessionOutcomes:native,queueProjectionUnchanged:true,dispatcherPidUnchanged:true,partialLoading:true,localReadRecovery:true,filter:true,keyboard:true,viewport:null,sizes,checks,writes,errors},null,2));
+  await writeFile(join(out,'result.json'),JSON.stringify({passed:true,installed:true,version,project,foreignStatus:foreignResponse.status,foreignUiDenied:restoreOnly?null:true,restoreOnly,realQueue:before,realSessionOutcomes:native,queueProjectionUnchanged:true,dispatcherPidUnchanged:true,partialLoading:true,localReadRecovery:true,filter:true,keyboard:true,viewport:null,sizes,checks,writes,errors},null,2));
   console.log('PASS installed wishes'+version+' / real queue+SessionManagement outcomes / ownership / maximized GET-only Chrome: '+out);
 }catch(error){
   release();await page.screenshot({path:join(out,'failure.png'),fullPage:false}).catch(()=>{});

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ModuleContracts.Plugins;
@@ -14,9 +15,9 @@ public sealed class WishesPlugin : ITodoGraphPlugin
     public void ConfigureServices(IServiceCollection services) { services.AddSingleton<QueueReader>(); services.AddSingleton<SessionBudget>(); }
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/projects/{projectId:guid}/queue", async (Guid projectId, int? limit, int? offset, string? status, IPluginProjectContext projects, QueueReader reader, CancellationToken token) =>
+        endpoints.MapGet("/projects/{projectId:guid}/queue", async (Guid projectId, int? limit, int? offset, string? status, [FromServices] IPluginProjectContext projects, [FromServices] QueueReader reader, CancellationToken token) =>
             await Read(async () => await reader.ReadAsync(await projects.RepositoryAsync(projectId, token), limit ?? 20, offset ?? 0, status, 0, token)));
-        endpoints.MapGet("/projects/{projectId:guid}/queue/{id:int}/session", async (Guid projectId, int id, IPluginProjectContext projects, QueueReader reader, IExternalChatSessions sessions, SessionBudget budget, CancellationToken token) =>
+        endpoints.MapGet("/projects/{projectId:guid}/queue/{id:int}/session", async (Guid projectId, int id, [FromServices] IPluginProjectContext projects, [FromServices] QueueReader reader, [FromServices] IExternalChatSessions sessions, [FromServices] SessionBudget budget, CancellationToken token) =>
             await Read(async () =>
             {
                 if (id <= 0) throw new ArgumentException("Укажите положительный номер пожелания.");
