@@ -18,4 +18,5 @@ try {
         }
     }
 } finally { Pop-Location }
-Write-Host ('Prepared wishes1.0.0 only, not installed: '+$target)
+$version=(Get-Content (Join-Path $PSScriptRoot 'plugin.json') -Raw|ConvertFrom-Json).version
+Write-Host ('Prepared wishes'+$version+' only, not installed: '+$target)

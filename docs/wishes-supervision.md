@@ -1,5 +1,20 @@
 # Диспетчер пожеланий: восстановление и наблюдение
 
+## Текущее локальное состояние —17Dec2026
+
+Постоянный dispatcher работает независимо от TodoGraph, PID31836; очередь/сессии
+сохранены. Плагин `wishes`1.0.0 установлен и прошёл installed API/Chrome, но **сейчас
+его runtime Blocked** после неуспешной попытки scoped update на1.0.1. Обновлённый
+пакет не опубликован/не загружен, journal остался `Prepared`. Это не готовый релиз1.0.1.
+
+Исходная операция: `62309aa4-1b6b-4faf-8fcb-0195e70e68b9`. Status подтвердил удержание
+старой assembly в памяти; точный владелец ссылки не установлен. Не повторять Update,
+не снимать collection guard и не заменять DLL. Следующий шаг требует решения:
+адресный Recover исходной операции и отдельно штатный restart для восстановления
+1.0.0; либо после согласования узкая диагностика reload и проверенный repair.
+Сам Recover не запускает API. Ни recovery, ни дополнительный restart пока не выполнены.
+Host `/api/health` остаётся ok; SM-пакет остаётся локальным2.0.0.
+
 ## Владельцы и ограничения
 
 `scripts/wishes.ps1` владеет общей очередью основной копии; `wish-pool.ps1` —
@@ -106,12 +121,10 @@ plugin host, настоящий CLI/Git в own fixture, caller-bound bridge с �
 `wishes-plugin/<id>/chrome`; реальные сессии не создаются и пользовательские worktree
 не удаляются. Это не проверка установленного плагина или перезагрузки Windows.
 
-На момент подготовки документа плагин проверен только в private fixture.
-Установка нового ID штатным updater требует restart host. Совмещение нового пакета
-с exact pair restart admission пока запрещено параметрами установщика; нельзя
-обойти защиту managed ServiceManagement неадресным restart. Постоянную supervision
-можно подключить отдельно, не останавливая TodoGraph; установку UI согласовать
-после выбора безопасного продолжения перехода SM либо отдельной доработки updater.
+При первоначальной подготовке установка нового ID была заблокирована managed SM
+pair: нельзя было обойти exact restart admission неадресным restart ради стороннего
+пакета. Пользователь выбрал сначала SM переход. После его проверенного завершения
+и вывода старого engine из каталога blocker снят; подробности ниже.
 
 ## Локальное подключение supervision — 16Dec2026
 
@@ -126,10 +139,60 @@ Evidence основной копии: `artifacts/wishes-production-handoff/528a6
 Настоящая авария проверялась только на owned scheduled-task fixture, не production.
 Перезагрузка Windows/повторный login не выполнялись.
 
-Плагин **не установлен**. Private package `artifacts/wishes-package-r2/wishes`
+На16Dec плагин ещё не был установлен. Private package `artifacts/wishes-package-r2/wishes`
 и screenshots находятся в worktree `D:/Projects/boy-scout-wishes-supervision`;
 итоговый private HTTP/Chrome proof — `artifacts/wishes-plugin/30b121a12da84243a228888e93f32cb9`.
 Кириллица, независимая загрузка, local retry, сохранение last-good/time, пустой
 фильтр, native keyboard activation и размеры16/14/16px проверены. Скриншоты
 ключевых состояний просмотрены; установленный UI и реальные SessionManagement
 previews этим fixture не доказаны. Не выдавать сохранённый пакет за публикацию.
+
+## Установка и проверка1.0.0 —17Dec2026
+
+Владелец source — этот репозиторий проекта TodoGraph, `.todograph/plugins/wishes`.
+Source1.0.0 сохранён в `010607e491b6e71983b2405a235e48293fcc63ae`.
+После FF current main23c822f пакет r2 проверен с актуальным host:
+`artifacts/wishes-plugin/4436c288636443969cc0f5daf2822cce`, staging
+`artifacts/wishes-compatibility/93f403a2a0a24fc7b3f009cfd4d9d69e`.
+Original r2: `D:/Projects/boy-scout-wishes-supervision/artifacts/wishes-package-r2/wishes`,
+fingerprint `4b671eae08bfdfe160defa892a2f562c6fd89f371d8f2d9b2511fad7c268ebaf`.
+
+Штатный updater нового ID выполнен один раз для owner
+`58fdc758-a4ff-41f7-b9c0-dae4ed019fc1`. Intent
+`a701b676-fafc-4a66-95be-17e16962c33f`. Прежние пакеты/ownership и очередь не изменились;
+PID31836 пережил host restart. Первое административное сравнение CLI/HTTP ложно
+отказало из-за inherited OEM-декодирования native CLI в runner; отдельное read-only
+чтение с `ProcessStartInfo.StandardOutputEncoding=UTF8` подтвердило точное совпадение.
+Установку не повторяли и production transport не меняли.
+
+Installed maximized Chrome1.0.0 PASS `artifacts/wishes-installed-r3/result.json`.
+Проверены настоящая вкладка/навигация, real queue, независимая задержанная строка,
+локальный read retry с last-good/time, фильтр, Enter,16/14/16px, отказ foreign API/UI.
+SessionManagement: №4 Running, №3 Idle; №5–8 честно недоступны после удаления старых
+worktree, №1/2 не previewed без рабочей копии. Сессии/решения не создавались/не отправлялись.
+Скриншоты просмотрены: `wishes-final.png`, `wishes-history.png` в том же каталоге.
+Они отражают состояние **до** последующего Blocked, не нынешнюю доступность API.
+Повреждённые названия3/4 уже возвращает owner CLI; отдельный отчёт
+`BSR-4b83e1bd29a737e3c09a60f7aa590d12`, данные не переписывались.
+
+## Незавершённая коррекция фильтра1.0.1
+
+Саморевью выявило перенос слова «Задачи» из-за inherited `select width:100%` в flex
+label. Только локальные auto width/no shrinking/nowrap, без нового общего UI-контракта,
+зависимостей, host-правок или рефакторинга. Повторное использование UI-003 сохранено;
+выделять компонент для одного native select не требуется.
+Новый immutable package: `artifacts/wishes-package-1.0.1/wishes`.
+Private HTTP/CLI/SessionManagement budget + maximized Chrome PASS
+`artifacts/wishes-plugin/8bd19ff8111e477d8fe78bae6a37afda`.
+
+Scoped updater Info Available, затем original operation выше: Failed, runtime
+Blocked1.0.0, phase Prepared. Journal:
+`D:/Projects/boy-scout/artifacts/.todograph-plugin-updates/AB784D7C3CB60EF63837322216AE5B1AF9BEC04E796579094D29FC3F98F9BD34/wishes/62309aa41b6b4faf8fcb0195e70e68b9/update-state.json`.
+Новый package hash `35FAC4F26B2C6BA0F98E788E54C03F076A85027A8C04ED40B84FF015EED0AB47`.
+Нет повторного Update, Recover, ручного swap, обхода guards или restart после отказа.
+Installed1.0.1 и исправленная компоновка на production ещё не проверены.
+
+Повторяемый installed runner и ограничения — `tests/WishesPluginSmoke/README.md`.
+Он принимает ожидаемую версию; после восстановления/обновления запускать через
+invoke-verify с новым output. Версия1.0.0 не проходит новую регрессию переноса label.
+Перезагрузка/login Windows и настоящий crash production dispatcher не проверялись.
