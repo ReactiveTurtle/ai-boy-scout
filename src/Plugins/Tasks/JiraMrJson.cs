@@ -6,4 +6,6 @@ namespace TodoGraph.TasksPlugin;
 [JsonSerializable(typeof(JiraMrLinks))]
 [JsonSerializable(typeof(JiraMrCandidates))]
 [JsonSerializable(typeof(JiraMrVerification))]
+[JsonSerializable(typeof(StartJiraMrRecovery))]
+[JsonSerializable(typeof(JiraMrRecoveryView))]
 internal partial class JiraMrJson : JsonSerializerContext;

@@ -55,6 +55,7 @@ Check(before.SequenceEqual(File.ReadAllBytes(Path.Combine(store.Root, "jira-boar
 Check(handler.Paths.All(path => path is "/rest/api/2/myself" or "/rest/api/2/issue/42/remotelink") && handler.Methods.All(method => method == "GET"), "only selected-issue read and account pinning; no whole import or writes");
 await File.WriteAllTextAsync(Path.Combine(output, "checks.json"), System.Text.Json.JsonSerializer.Serialize(checks));
 Console.WriteLine("PASS Tasks MR-link production-source fixtures: " + checks.Count);
+await RecoveryTests.Run(Path.Combine(output, "recovery"));
 
 sealed class JiraFixture : HttpMessageHandler
 {
@@ -72,7 +73,7 @@ sealed class OwnerFixture : IPluginPublicApi
 {
     public const string Url = "https://git.example/target/repo/-/merge_requests/1", Other = "https://git.example/target/repo/-/merge_requests/2";
     public string SourceStatus = "Available"; public bool Available = true, ChangeRevision, Hold;
-    public Action? OnFind; private int active; public int Maximum;
+    public Action? OnFind; private int active; public int Maximum; public int Reads;
     public TaskCompletionSource First = new(TaskCreationOptions.RunContinuationsAsynchronously), Second = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static JsonObject Json(string text) => JsonNode.Parse(text)!.AsObject();
     public Task<JsonObject> CatalogAsync(Guid? project, CancellationToken token) => Task.FromResult(Json("""{"plugins":[{"id":"fixture-worktrees","available":true,"contributionSlots":["repository.content"]},{"id":"fixture-mr","available":true,"contributionSlots":[]}]}"""));
@@ -85,6 +86,7 @@ sealed class OwnerFixture : IPluginPublicApi
     }
     public async Task<JsonObject> ReadAsync(string id, string operation, string version, Guid? project, JsonObject arguments, CancellationToken token)
     {
+        Reads++;
         if (operation == "lookup")
         {
             if (Hold)

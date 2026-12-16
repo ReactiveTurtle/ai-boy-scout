@@ -6,7 +6,7 @@ public sealed record WorktreeLink(string PluginId, string Directory, string? Bra
 public sealed record TaskItem(Guid Id, string Title, string Description, WorktreeLink? Worktree, int Revision, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 internal sealed record JiraConfig(string BaseUrl, string? ProtectedToken, int Revision, bool SetupCompleted = false, string? SourceUrl = null);
 internal sealed record Receipt(Guid RequestId, string Kind, string Digest, TaskItem? Task, int? SettingsRevision, int? MonitorRevision = null, int? StatusRevision = null, JiraWorktreeLink? JiraWorktree = null, Guid? NativeProjectId = null);
-internal sealed record ProjectState(List<TaskItem> Items, JiraConfig? Jira, List<Receipt> Receipts, JiraMonitor? Monitor = null, JiraStatusPreferences? Statuses = null, List<JiraCreation>? Creations = null, Guid? MigrationSourceProjectId = null, List<WorktreeSearch>? Searches = null);
+internal sealed record ProjectState(List<TaskItem> Items, JiraConfig? Jira, List<Receipt> Receipts, JiraMonitor? Monitor = null, JiraStatusPreferences? Statuses = null, List<JiraCreation>? Creations = null, Guid? MigrationSourceProjectId = null, List<WorktreeSearch>? Searches = null, List<JiraMrRecovery>? MrRecoveries = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record CreateTask(Guid RequestId, string Title, string Description, WorktreeLink? Worktree);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record LinkTask(Guid RequestId, int ExpectedRevision, WorktreeLink? Worktree);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record SaveJira(Guid RequestId, int ExpectedRevision, string BaseUrl, string? Token);

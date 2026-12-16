@@ -5,6 +5,33 @@
 
 ## Текущий срез
 
+## Адресное восстановление MR-чтения (0.1.26)
+
+При ошибке inline-поиска можно создать обращение для текущих project/issue/
+этапа/URL/worktree. Tasks сохраняет только контекст workflow/ответа, не вторую
+копию Jira/GitLab или Inbox. AInbox через существующий IInboxChoiceRequests
+владеет обращением и адресным ответом. Содержание/последствия видны до доставки;
+без подтверждённого AInbox ответа локальное согласие не принимается.
+Retry перечитывает только исходный контекст, rechecks account/link revision;
+defer/cancel не возобновляются автоматически. Неизвестные publish/reply/resolve
+сохраняют original ID. Ответ другого канала замечается worker и UI.
+Это не право включить/установить плагин, сменить token или связать worktree.
+
+Лимит восстановления:1active/0queue на generation, общий для API и worker;
+worker обрабатывает один адрес за tick, bounded128 durable workflows, stop
+завершает scopes/tasks и освобождает admission. Прежние MR2/Jira1 сохраняются.
+Чтение status не создаёт обращений. Свои private UI POST не являются новым
+agent API. Нет изменения host/dependencies/public API/SessionManagement.
+
+Установлена0.1.26, operation `c8eb8109-9b72-493b-a39f-742976a10366`:
+Succeeded/Completed/Running.19matching+26recovery source fixtures,11Chrome
+fixtures, actual private HTTP/worker/restart/6collections PASS. Installed
+read-only TRAVELLINE-35160→MR1023→existing exact link PASS, recovery GET loaded,
+saved request absent, no real POST. Реальный AInbox/Telegram failure намеренно
+не создавался: negative paths проверены на addressed fixtures. Повтор —
+`tests/TasksMrLinkSmoke/README.md`. Разбор дополнительных пограничных входов
+продолжается в ITR-006; это ещё не human acceptance всей итерации.
+
 ## Поиск по связанным MR (0.1.25)
 
 На строке Jira — «Найти по MR», явный проект, remote links выбранной задачи,

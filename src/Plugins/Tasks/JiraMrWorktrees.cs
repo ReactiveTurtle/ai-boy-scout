@@ -22,13 +22,13 @@ internal sealed record JiraMrVerification(bool Matches, WorktreeLink? Worktree, 
 
 internal sealed class JiraMrWorktrees(JiraRegistry registry, JiraSource jira, TaskService tasks, IPluginPublicApi api, JiraMrAdmission admission)
 {
-    private (JiraAccount Account, int Revision) Snapshot(Guid project, string issue) => registry.Read(project, state =>
+    internal (JiraAccount Account, int Revision) Snapshot(Guid project, string issue) => registry.Read(project, state =>
     {
         var monitor = state.Monitor ?? throw new InvalidOperationException("Сначала подключите наблюдение Jira.");
         var row = monitor.Items.SingleOrDefault(row => row.Issue.Id == issue) ?? throw new KeyNotFoundException("Задача не найдена в сохранённой доске Jira.");
         return (monitor.Account ?? throw new InvalidOperationException("Аккаунт Jira не подтверждён."), row.WorktreeRevision);
     });
-    private void Recheck(Guid project, string issue, (JiraAccount Account, int Revision) expected)
+    internal void Recheck(Guid project, string issue, (JiraAccount Account, int Revision) expected)
     {
         var now = Snapshot(project, issue);
         if (now.Account.Key != expected.Account.Key || now.Account.BaseUrl != expected.Account.BaseUrl || now.Revision != expected.Revision)

@@ -36,6 +36,7 @@ try {
   }
   await row.scrollIntoViewIfNeeded();
   const widget = row.locator('tg-jira-worktree');
+  let recovery = null;
   if (!before) {
     await widget.getByRole('button', { name: 'Найти по MR', exact: true }).click();
     const project = widget.getByRole('combobox', { name: 'Проект для worktree' });
@@ -48,6 +49,12 @@ try {
     await matches.getByRole('button', { name: 'Найти worktree', exact: true }).first().click();
     await matches.getByRole('link', { name: /!1023/ }).waitFor();
     await matches.getByText(/Проверено по репозиторию и ветке/).waitFor();
+    const restored = matches.locator('tg-jira-mr-recovery');
+    if (await restored.count()) {
+      await page.waitForFunction(node => node.loaded, await restored.elementHandle());
+      recovery = await restored.evaluate(node => ({ loaded: node.loaded, hasSavedRequest: !!node.result, readError: node.readError }));
+      assert.equal(recovery.readError, '');
+    }
     await matches.scrollIntoViewIfNeeded();
   }
   const cdp = await context.newCDPSession(page), { windowId } = await cdp.send('Browser.getWindowForTarget');
@@ -59,7 +66,7 @@ try {
     fields: [...node.shadowRoot.querySelectorAll('input,select,textarea')].map(item => getComputedStyle(item).fontSize) }));
   assert.equal(sizes.overflow, false); assert(sizes.fields.every(size => size === '16px'));
   assert.deepEqual(errors, []); assert.deepEqual(writes, []);
-  await writeFile(join(output, 'result.json'), JSON.stringify({ passed: true, before, readOnly: true, sizes, writes, errors }, null, 2));
+  await writeFile(join(output, 'result.json'), JSON.stringify({ passed: true, before, readOnly: true, recovery, sizes, writes, errors }, null, 2));
   console.log('PASS visible maximized Chrome Jira MR worktree surface, no writes. ' + output);
 } catch (error) {
   await writeFile(join(output, 'failure.json'), JSON.stringify({ message: error.message, errors, writes }, null, 2));

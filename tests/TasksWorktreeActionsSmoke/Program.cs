@@ -39,12 +39,27 @@ for (var round = 0; round < 2; round++)
     { for (var n = 0; n < 180; n++) { var value = await Get(path); if (condition(value)) return value; await Task.Delay(150, token); } throw new Exception("State not reached: " + path); }
     var catalog = await Get("/api/plugins"); Check(catalog["errors"]!.AsArray().Count == 0, "Plugin load error: " + catalog);
     if (round == 1)
-    { var restored = await Get(board + "/jira/monitor"); Check(restored["monitor"]!["items"]!.AsArray().Any(row => row!["issue"]!["id"]!.GetValue<string>() == "9001" && row["worktree"] is not null), "Restart lost link"); await app.StopAsync(token); break; }
+    { var restored = await Get(board + "/jira/monitor"); Check(restored["monitor"]!["items"]!.AsArray().Any(row => row!["issue"]!["id"]!.GetValue<string>() == "9001" && row["worktree"] is not null), "Restart lost link"); if (args.Contains("--mr-recovery")) Check((await Get(prefix + "/jira/issues/9001/mr-recovery"))["recovery"]?["state"]?.GetValue<string>() == "Canceled", "Restart lost addressed MR recovery"); await app.StopAsync(token); break; }
     await Until(value => value["ready"]?.GetValue<bool>() == true, board + "/status");
     await Post(board + "/jira/setup", new { requestId = Guid.NewGuid(), expectedRevision = 0, sourceUrl = jiraUrl + "/secure/RapidBoard.jspa?rapidView=58&quickFilter=3451" });
     await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = 0, action = "start" });
     var monitor = await Until(value => value["monitor"]?["items"]?.AsArray().Count == 51, board + "/jira/monitor");
     Check(monitor["monitor"]!["items"]!.AsArray().All(row => row!["worktree"] is null), "Unrequested auto-link occurred");
+    if (args.Contains("--mr-recovery"))
+    {
+        var recoveryPath = prefix + "/jira/issues/9001/mr-recovery";
+        var recoveryInput = new { requestId = Guid.NewGuid(), expectedRevision = 0, target = new { stage = "candidates", url = "https://git.example/group/repo/-/merge_requests/12" } };
+        var recovery = await Post(recoveryPath, recoveryInput);
+        Check(recovery["recovery"]?["state"]?.GetValue<string>() == "WaitingDecision", "Missing MR owner did not preserve addressed context");
+        var replay = await Post(recoveryPath, recoveryInput);
+        Check(replay["recovery"]?["requestId"]?.GetValue<string>() == recoveryInput.requestId.ToString(), "Replay created another MR recovery");
+        await Post($"/api/plugins/tasks/projects/{second}/jira/issues/9001/mr-recovery", recoveryInput, 403);
+        recovery = await Until(value => value["recovery"]?["problem"]?["decisionId"] is not null, recoveryPath);
+        await Post(recoveryPath + "/" + recoveryInput.requestId + "/reply", new { requestId = Guid.NewGuid(), decisionId = recovery["recovery"]!["problem"]!["decisionId"]!.GetValue<long>(), optionId = "cancel" });
+        await Until(value => value["recovery"]?["state"]?.GetValue<string>() == "Canceled", recoveryPath);
+        var after = await Get(board + "/jira/monitor");
+        Check(after["monitor"]!["items"]!.AsArray().Single(row => row!["issue"]!["id"]!.GetValue<string>() == "9001")!["worktree"] is null, "MR recovery changed link without user link action");
+    }
     var trees = await Until(value => value["loaded"]?.GetValue<bool>() == true, prefix + "/worktrees");
     var tree = trees["items"]![0]!; var link = new { pluginId = trees["pluginId"]!.GetValue<string>(), directory = tree["directory"]!.GetValue<string>(), branch = tree["branch"]?.GetValue<string>() };
     var linkInput = new { requestId = Guid.NewGuid(), expectedRevision = 0, worktree = link };

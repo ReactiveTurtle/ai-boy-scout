@@ -54,5 +54,38 @@ Verified release evidence (16Dec2026):
 
 Not proved live: creating/replacing the user's real link, a live fork or access
 failure. Missing optional sources show a local recovery message/settings link;
-the new read surface does not yet have durable addressed AInbox recovery. That
-gap is explicitly retained in ITR-005, not reported as full negative-path readiness.
+0.1.25 did not have durable recovery.0.1.26 adds explicit scoped addressed recovery
+through the existing host Inbox capability; no live failure/real Inbox request
+was manufactured for acceptance.
+
+### Addressed recovery checks (0.1.26)
+
+The source command above also runs `RecoveryTests.cs`:26 checks for before-delivery
+question visibility/durable context, same UUID/multiple tabs, offline/delivery
+retry, cross-project and wrong decision, external answer after recreated service,
+cancel/defer/recheck, lost reply/Resolve ACK, stale link, disabled worker,
+shared recovery admission/cancellation, and before-publication context check.
+The UI command has11 checks including held POST/full question, undelivered retry,
+reopen without duplicate, lost reply ACK and refusal from another channel.
+All Inbox writes are simulated; no real Telegram message is sent.
+
+Actual isolated HTTP/worker/restart check:
+
+```powershell
+./scripts/invoke-verify.ps1 -SessionId $session -Command 'dotnet run --project tests/TasksWorktreeActionsSmoke/TasksWorktreeActionsSmoke.csproj -- artifacts/mr-link-package-NEW/tasks D:/Projects/boy-scout/artifacts/todo-graph/plugins/git-worktrees artifacts/mr-link-private-NEW --mr-recovery'
+```
+
+This uses the already-installed trusted Git-worktree package only as a regression
+fixture input, **not an updater original**. The private fixture needs generated
+host `wwwroot` (`npm.cmd run build:todo-graph` through invoke-verify, no deploy).
+Its Inbox is fake; private tasks worker/HTTP/owner context and collection checks
+are real. It proves missing owner→durable request→addressed cancel, cross-project
+rejection, unchanged link, and persistence after host restart.
+
+Evidence: `artifacts/wish6-mr-recovery-source-02/recovery/checks.json`,
+`artifacts/wish6-mr-recovery-ui-final/fixture-recovery-{publishing,undelivered,canceled}.png`,
+`artifacts/wish6-mr-recovery-private-final`,
+`artifacts/wish6-mr-recovery-installed-final/mr-worktree.png` and `result.json`.
+Screenshots actually viewed: pending request contents/disabled consent/retry are
+readable; canceled state is neutral rather than a persistent warning. Installed
+Chrome remains unmodified and read-only; loaded recovery has no saved request.

@@ -770,6 +770,46 @@ Happy path установлен и проверен; вся задача/ITR н�
 отдельное периодическое обновление известных, настраиваемые завершающие статусы
 для исключения загрузки/автопоиска при сохранении истории.
 
+## ITR-006 — адресное восстановление MR-чтения
+
+Пользователь принял UI-этап ITR-005 явным «Да». Оставшаяся частьR001 выполняется
+отдельно, без смешиванияR002/R003: существующий tasks сохраняет исходные
+project/issue/account/link-revision/stage/URL/directory и originalUUID. Явная
+кнопка создаёт адресное обращение через прежний IInboxChoiceRequests/HTTP AInbox.
+Полный текст/объект/последствия и continue/defer/cancel видны до ACK доставки;
+без AInbox нет второго локального согласия. Worker обслуживает один durable
+context за tick,API/worker делят admission1/0queue, история ограничена128.
+Повторяет stable externalId, сохраняет ReplyIntent и ограждает уже замеченный
+ответ от замены. Resolve поддерживает только applied/rejected. Retry проверяет
+account/link и прежнее read действие; defer/cancel не запускают чтение. При
+устаревшем контексте до первой публикации внешнего обращения нет; после unknown
+publish сначала reconcile того же адреса. Повтор/ответ не включает/не ставит код,
+не меняет credentials и не записывает связь. MR2/Jira1/ownership/disabled прежние.
+
+Новые owner UI endpoints private; host/public contract/dependencies неизменны.
+Данные workflow — additive MrRecoveries в собственном ProjectState, не sharedDB.
+Общий UI SDK переиспользован, recovery-компонент owner-local (другого конкретного
+потребителя с тем же contract нет, обобщение не нужно).
+
+Установлена tasks**0.1.26**, operation**c8eb8109-9b72-493b-a39f-742976a10366**,
+original=`artifacts/wish6-tasks-0125-01/tasks`, new=`artifacts/wish6-tasks-0126-final/tasks`.
+Scoped updater Succeeded/Completed/Running без restart host/других плагинов.
+Production-source matching19+recovery26 PASS; maximized visible Chrome fixtures11
+PASS; actual private HTTP/worker/missing-owner/cancel/cross-project/restart/
+6collections PASS. Evidence и команды — `tests/TasksMrLinkSmoke/README.md`.
+Final installed readonly Chrome: issue35160→MR1023→exact existing worktreePASS,
+recoveryGET loaded=true/hasSavedRequest=false/readError="", browser writes=[]/
+errors=[]. Actual final screenshot `artifacts/wish6-mr-recovery-installed-final/mr-worktree.png`
+реально просмотрен. Negative UI screenshots также просмотрены; canceled summary
+не выглядит активной warning. Реальный fault/Telegram/request не создавался,
+externalHTTP transport до настоящего AInbox этой итерацией отдельно не доказан.
+
+Итерация пока verifying, не accepted. Дополнительная проверка невалидных/исчезнувших
+MR-ссылок продолжается; не считать один happy-path или fixtures полным доказательством
+любых upstream данных. Финальный image-cycle ITR-005 не повторялся бесконечно:
+концепт уже показан, идеи не применялись без согласия. Скриншот актуального UI снят
+после0.1.26. R002/R003 ещё не начаты.
+
 ## Официальные источники
 
 Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:

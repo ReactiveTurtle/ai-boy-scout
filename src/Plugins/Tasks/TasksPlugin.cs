@@ -35,6 +35,7 @@ public sealed partial class TasksPlugin : ITodoGraphPlugin
         services.AddScoped<JiraBoardPage>();
         services.AddScoped<JiraWorktreeTags>();
         services.AddSingleton<JiraMrAdmission>(); services.AddScoped<JiraMrWorktrees>();
+        services.AddSingleton<JiraMrRecoveryAdmission>(); services.AddScoped<JiraMrRecoveryService>(); services.AddHostedService<JiraMrRecoveryWorker>();
     }
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
@@ -78,6 +79,10 @@ public sealed partial class TasksPlugin : ITodoGraphPlugin
         group.MapGet("/jira/monitor/page", (Guid projectId, [FromServices] JiraBoardPage board, string assignment = "mine", string query = "", string statusId = "", int page = 0, int size = 25) => Results.Json(board.Read(projectId, assignment, query, statusId, page, size), TaskJson.Default.MonitorPageView));
         group.MapPost("/jira/issues/{issueId}/worktree", async (Guid projectId, string issueId, HttpContext http, [FromServices] JiraWorktrees trees, CancellationToken token) => Results.Json(await trees.Link(projectId, issueId, await Input(http, TaskJson.Default.LinkTask, token), token), TaskJson.Default.TaskReceipt));
         group.MapGet("/jira/issues/{issueId}/mr-links", async (Guid projectId, string issueId, [FromServices] JiraMrWorktrees mr, CancellationToken token) => Results.Json(await mr.Links(projectId, issueId, token), JiraMrJson.Default.JiraMrLinks));
+        group.MapGet("/jira/issues/{issueId}/mr-recovery", (Guid projectId, string issueId, [FromServices] JiraMrRecoveryService recovery) => Results.Json(recovery.Read(projectId, issueId), JiraMrJson.Default.JiraMrRecoveryView));
+        group.MapPost("/jira/issues/{issueId}/mr-recovery", async (Guid projectId, string issueId, HttpContext http, [FromServices] JiraMrRecoveryService recovery, CancellationToken token) => Results.Json(await recovery.Start(projectId, issueId, await Input(http, JiraMrJson.Default.StartJiraMrRecovery, token), token), JiraMrJson.Default.JiraMrRecoveryView));
+        group.MapPost("/jira/issues/{issueId}/mr-recovery/{original:guid}/command", async (Guid projectId, string issueId, Guid original, HttpContext http, [FromServices] JiraMrRecoveryService recovery, CancellationToken token) => Results.Json(await recovery.Command(projectId, issueId, original, await Input(http, TaskJson.Default.SearchCommand, token), token), JiraMrJson.Default.JiraMrRecoveryView));
+        group.MapPost("/jira/issues/{issueId}/mr-recovery/{original:guid}/reply", async (Guid projectId, string issueId, Guid original, HttpContext http, [FromServices] JiraMrRecoveryService recovery, CancellationToken token) => Results.Json(await recovery.Reply(projectId, issueId, original, await Input(http, TaskJson.Default.SearchReply, token), token), JiraMrJson.Default.JiraMrRecoveryView));
         group.MapGet("/jira/issues/{issueId}/mr-worktrees", async (Guid projectId, string issueId, string url, [FromServices] JiraMrWorktrees mr, CancellationToken token) => Results.Json(await mr.Candidates(projectId, issueId, url, token), JiraMrJson.Default.JiraMrCandidates));
         group.MapGet("/jira/issues/{issueId}/mr-worktrees/verify", async (Guid projectId, string issueId, string url, string directory, [FromServices] JiraMrWorktrees mr, CancellationToken token) => Results.Json(await mr.Verify(projectId, issueId, url, directory, token), JiraMrJson.Default.JiraMrVerification));
         group.MapGet("/jira/issues/{issueId}/search", (Guid projectId, string issueId, [FromServices] WorktreeSearchService search) => Results.Json(search.Read(projectId, issueId), TaskJson.Default.WorktreeSearchView));
