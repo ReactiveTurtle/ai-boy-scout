@@ -3,6 +3,7 @@ param(
     [Guid]$ProjectId = '37db93da-0111-4b8f-ba22-db7b003d91bb',
     [string]$Directory = 'C:\projects\service-management\.worktrees\feature-TRAVELLINE-35160-handle-invalid-public-availability-requests',
     [string]$IssueKey = 'TRAVELLINE-35160',
+    [switch]$Lookup,
     [string]$Output = 'artifacts/wish6-installed-find.json'
 )
 $ErrorActionPreference = 'Stop'
@@ -30,12 +31,16 @@ try {
 $catalog = Invoke-RestMethod ($BaseUrl.TrimEnd('/') + '/api/plugin-catalog/gitlab-mr-search?projectId=' + $ProjectId) -TimeoutSec 15
 if (-not $catalog.available) { throw 'MR search owner is unavailable; no fallback.' }
 $timer = [Diagnostics.Stopwatch]::StartNew()
-$result = Invoke-WebRequest ($BaseUrl.TrimEnd('/') + '/api/plugins/gitlab-mr-search/projects/' + $ProjectId + '/merge-requests?directory=' + [uri]::EscapeDataString($Directory)) -TimeoutSec 100 -SkipHttpErrorCheck
+$route = if ($Lookup) {
+    if ($urls.Count -ne 1) { throw 'This operational sample requires one explicit Jira MR URL; no automatic choice.' }
+    '/merge-request?url=' + [uri]::EscapeDataString($urls[0])
+} else { '/merge-requests?directory=' + [uri]::EscapeDataString($Directory) }
+$result = Invoke-WebRequest ($BaseUrl.TrimEnd('/') + '/api/plugins/gitlab-mr-search/projects/' + $ProjectId + $route) -TimeoutSec 100 -SkipHttpErrorCheck
 $body = $result.Content | ConvertFrom-Json
-$matches = @($body.candidates | Where-Object { $urls -ccontains $_.url })
+$matches = if ($Lookup) { @($body | Where-Object { $urls -ccontains $_.url -and $_.sourceStatus -eq 'Available' }) } else { @($body.candidates | Where-Object { $urls -ccontains $_.url }) }
 $evidence = [ordered]@{
     observedAt = [datetimeoffset]::UtcNow.ToString('o'); issueKey = $IssueKey
-    pluginVersion = $catalog.version; projectId = $ProjectId; directory = $Directory
+    pluginVersion = $catalog.version; projectId = $ProjectId; directory = $(if ($Lookup) { $null } else { $Directory }); operation = $(if ($Lookup) { 'lookup' } else { 'find' })
     jiraMrUrls = $urls; statusCode = [int]$result.StatusCode; seconds = $timer.Elapsed.TotalSeconds
     result = $body; matchingCandidates = $matches
 }
@@ -43,4 +48,4 @@ $target = [IO.Path]::GetFullPath($Output); [IO.Directory]::CreateDirectory([IO.P
 $evidence | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $target -Encoding utf8
 if ([int]$result.StatusCode -ne 200) { throw ('Find unavailable: HTTP ' + [int]$result.StatusCode + '; evidence: ' + $target) }
 if ($matches.Count -eq 0) { throw ('No exact Jira URL in the owner search coverage; not proof of no MR. Evidence: ' + $target) }
-Write-Output ('PASS read-only Jira URL / exact worktree MR comparison; matches=' + $matches.Count + '; evidence: ' + $target)
+Write-Output ('PASS read-only Jira URL / ' + $(if ($Lookup) { 'known MR source identity' } else { 'exact worktree MR comparison' }) + '; matches=' + $matches.Count + '; evidence: ' + $target)

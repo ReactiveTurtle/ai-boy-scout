@@ -470,6 +470,122 @@ Evidence: `artifacts/wish6-installed-find-20261216.json`. Версия 1.2.5 н�
 чтения известного MR URL и пользовательский Jira UI-путь остаются отдельными
 незавершёнными этапами порученных доработок.
 
+## ITR-004: чтение известного MR URL (backend)
+
+После подтверждения пользователем реализован следующий отдельный срез.
+Дополнительно согласованы узкий read-only allowlist в `gitlab-connection` и scoped
+обновление **двух** пакетов; прежнее разрешение только на mr-search не расширялось
+молчаливо. Host/новые зависимости/сохранение связей/Jira UI не меняются.
+
+### Владельцы и API
+
+- `gitlab-connection` **1.0.1**: существующий caller-bound `read` contract1.0
+  допускает для установленного `gitlab-mr-search` GET конкретного MR по canonical
+  project path и GET metadata проекта по положительному numeric ID. Последнее —
+  только точный `projects/{id}` без query/подмаршрутов, не numeric MR/write route.
+  Остальные caller/ресурсы и токен остаются у прежнего владельца.
+- `gitlab-mr-search` **1.3.0**, additive operation **`lookup`**, contract1.0:
+  GET `/api/plugins/gitlab-mr-search/projects/{projectId}/merge-request?url=…`.
+  Вход: один явный MR URL настроенного GitLab; чужой origin, credentials и query
+  отклоняются до внешнего запроса, fragment удаляется канонизацией.
+- Обнаружение/вызов у потребителя: `DescribeAsync` выбранного владельца, затем
+  `ReadAsync("gitlab-mr-search", "lookup", "1.0", projectId, {url}, token)`.
+  Операция объявлена в manifest; discovery не разрешает доступ в другом проекте
+  и не отменяет disabled. Нет прямого credential/transport fallback.
+- Прочитанные upstream endpoints: GET `projects/{encodedTargetPath}`,
+  GET `projects/{encodedTargetPath}/merge_requests/{iid}`, при fork —
+  GET `projects/{sourceProjectId}`. Проверяются canonical URL, target project ID,
+  IID и source metadata ID/path/origin. Никаких Git-процессов или worktree read.
+
+Ответ соответствует следующему потребительскому сценарию, не полному GitLab DTO:
+`url`, `targetProject`, `targetProjectId`, `iid`, `state`, nullable `draft`,
+nullable `sourceProjectId`/`sourceProject`, `sourceBranch`, `sourceStatus`, nullable
+`sourceHttpStatus`, `connectionRevision`, `observedAt`.
+Для worktree использовать **source identity + exact branch**, не target project,
+labels или Jira key. `lookup` сам не сопоставляет/не привязывает worktree.
+
+### Неопределённость и ограничения
+
+- MR проверен, source metadata доступна: SourceStatus=Available, canonical path.
+- `source_project_id=null`: SourceStatus=Unknown; удаление не угадывается.
+- Fork source403/404/другой HTTP-неуспех: MR identity сохраняется, SourceStatus=
+  Unavailable, source ID и upstream status сохранены, source path=null. 404 не
+  считается доказанным удалением или отсутствием MR.
+- Сам MR/target недоступен: HTTP502, `code=GitLabMrUnavailable` и upstreamStatus;
+  результат не заменяется пустым списком. Несовпадающий ID/URL, malformed/unknown
+  state → код compatibility, неподтверждённое чтение. Draft без признака — null.
+- Состояния opened/closed/merged/locked сохраняются; draft не превращается в closed.
+- Caller cancellation распространяется; timeout30s — отдельный failure code.
+  Повторяются проверки revision/disabled перед применением результата.
+- Общий **с find** admission SearchCapacity=2, без новой очереди/неограниченного
+  fan-out. До3 последовательных GET,4MiB/ответ12MiB/lookup. Не добавлен обход
+  существующей bounded фоновой очереди, lifecycle/leases остаются у host.
+- Это backend-срез: нового человеческого экрана ещё нет; существующий UI и
+  его assets не меняются, завершённая Jira UI-фича пока не объявляется готовой.
+
+### Проверки и подготовка
+
+`GitLabCommentsPluginSmoke --known-mr` на r1 прошёл: real private plugin host и
+контролируемый public API, обычный MR и fork с веткой **без Jira key**, merged/
+closed/locked/draft/null draft, null source и недоступные source403/404,
+MR403/404/malformed/foreign/mismatch/redirect, запрет прямого numeric transport,
+disabled и повторный отказ in-flight результатов, общий lookup/find cap2,
+освобождение slots. Полный summary provider запрещён и не вызывался; GitLab
+запросы только аутентифицированные GET, redirects не следовали, токен не выдавался.
+При отключении in-flight host может вернуть403 либо503; тест принимает только
+эти явные отказы, не успех/пустой результат.
+
+`--connections` прошёл: DPAPI,2 проекта, validation аккаунта/секрета, revisions,
+pinned in-flight credentials, disconnect/restart. Первый прогон known-mr выявил
+слишком узкое ожидание теста403 вместо допустимого host503 при disable; production
+guards не ослаблялись, уточнено только ожидание fixture.
+
+Verified original подключения1.0.0 найден по прежнему fixture inventory:
+`D:\Projects\boy-scout\artifacts\plugins-prepared\mr-search-addressed-048f-final\gitlab-connection`.
+Original поиска1.2.4 — пакет первой итерации. Финальный output
+`artifacts/wish6-known-mr-release` готовится отдельно, только два target пакета
+подлежат установке. UI каждого сохраняется побайтово из его original до финальных
+fixtures; вручную установленные DLL/assets не заменяются.
+
+Operational сценарий после установки: тот же сохраняемый PowerShell script с
+`-Lookup`; он заново читает Jira remote links и вызывает новый owner API, не Git:
+
+```powershell
+./scripts/invoke-verify.ps1 -SessionId ses_d86104431ffeFMFmGyhDgqW95Z -Command '& ./tests/GitLabCommentsPluginSmoke/identity-search-installed.ps1 -Lookup -Output artifacts/wish6-installed-lookup.json'
+```
+
+Финальные пакеты `artifacts/wish6-known-mr-release` прошли четыре набора:
+`--known-mr`, `--connections`, `--identity-search`, `--addressed-tags`.
+UI inventory и SHA каждого UI-файла сверены с original; пакеты после проверок
+не менялись. Живого fork-примера пользователь не давал: fork доказан только
+детерминированным fixture, не чужим произвольно выбранным MR.
+
+### Блокировка установки (без обхода original fingerprint)
+
+Запущен только scoped update подключения:
+`OperationId=e03f53e1-daf6-4f85-8391-514279c845b1`, expectedVersion=1.0.0,
+PreviousPackagePath=`D:\Projects\boy-scout\artifacts\plugins-prepared\mr-search-addressed-048f-final\gitlab-connection`,
+PackagePath=`D:\Projects\boy-scout-wish-000006\artifacts\wish6-known-mr-release\gitlab-connection`.
+
+Результат **Failed / phase=not prepared / runtime=Running / version=1.0.0**:
+`Installed managed file differs from original previous package: GitLabConnection.Plugin.dll`.
+Status того же OperationId подтвердил этот результат. Контрольная выборка live
+каталога: connection1.0.0 available=true, mr-search1.2.4 available=true.
+Текущий original был найден по историческому fixture inventory, но его соответствие
+нынешнему installed DLL **не подтвердилось**. Причина расхождения не установлена;
+это не доказательство ручной замены или повреждения файла.
+
+Установленный плагин не останавливался; search1.3.0 **не устанавливался**, live
+lookup не вызывался как якобы доступный. Новые Update IDs/Recover/ручные копии
+installed/отключение guard/full host update не применялись. Работавший find1.2.4
+остаётся установленным, существующие связи не менялись.
+
+Актуальный статус ITR-004: **blocked на проверенном original подключения**.
+Нужен адресный следующий шаг: найти настоящий чистый исходный package1.0.0,
+сверить managed inventory штатным guard, затем согласовать продолжение после
+конечного Failed receipt. Не подставлять installed directory в качестве original
+и не выдавать source API/fixture PASS за доступный operational lookup.
+
 ## Официальные источники
 
 Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:

@@ -18,6 +18,7 @@ if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERI
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(args.Contains("--identity-search") ? 20 : 8)); var token = deadline.Token;
 var output = Path.GetFullPath(Path.Combine("artifacts", "gitlab-comments", Guid.NewGuid().ToString("N"))); Directory.CreateDirectory(output);
 var fixtureState = new GitLabFixture(); var projectId = Guid.NewGuid(); var root = Path.Combine(output, "repository"); Directory.CreateDirectory(root);
+var knownMrFixture = new KnownMrFixture();
 await WorktreeFixture.PrepareAsync(root, token);
 var fixtureBuilder = WebApplication.CreateBuilder(); fixtureBuilder.WebHost.UseUrls("http://127.0.0.1:0"); fixtureBuilder.Logging.SetMinimumLevel(LogLevel.Warning);
 await using var gitlab = fixtureBuilder.Build();
@@ -26,6 +27,7 @@ gitlab.MapDelete("/{**path}", async context => { await (await fixtureState.Delet
 gitlab.MapPut("/{**path}", async context => { await (await fixtureState.ResolveDiscussion(context)).ExecuteAsync(context); });
 gitlab.MapGet("/{**path}", async (HttpContext context) =>
 {
+    if (args.Contains("--known-mr")) return await knownMrFixture.Handle(context);
     if (context.Request.Path.Value!.EndsWith("/merge_requests", StringComparison.Ordinal))
     {
         if (fixtureState.BeforeBranchSearch is { } beforeBranch) await beforeBranch(context.Request.Query["source_branch"].ToString());
@@ -35,6 +37,7 @@ gitlab.MapGet("/{**path}", async (HttpContext context) =>
     return fixtureState.Handle(context);
 });
 await gitlab.StartAsync(token); var server = gitlab.Urls.Single(); fixtureState.Server = server;
+knownMrFixture.Server = server;
 var mrUrl = server + "/group/subgroup/project/-/merge_requests/7";
 var packages = Path.Combine(output, "plugins");
 var packageIndex = Array.IndexOf(args, "--package");
@@ -48,6 +51,11 @@ foreach (var id in new[] { "gitlab-connection", "gitlab-mr-search", "gitlab-comm
         var destination = Path.Combine(packages, id, Path.GetRelativePath(source, file));
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!); File.Copy(file, destination);
     }
+}
+if (args.Contains("--known-mr"))
+{
+    await KnownMrChecks.Run(output, packages, root, projectId, server, knownMrFixture, token);
+    return;
 }
 if (args.Contains("--worktrees"))
 {

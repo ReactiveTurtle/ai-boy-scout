@@ -14,6 +14,7 @@ namespace TodoGraph.GitLabCommentsPlugin;
 [JsonSerializable(typeof(MrSearchView))]
 [JsonSerializable(typeof(JsonObject))]
 [JsonSerializable(typeof(MrCandidate[]))]
+[JsonSerializable(typeof(KnownMrView))]
 internal partial class SearchJson : JsonSerializerContext;
 
 public sealed class SearchPlugin : ITodoGraphPlugin
@@ -23,6 +24,7 @@ public sealed class SearchPlugin : ITodoGraphPlugin
         services.AddScoped<GitLabConnection>();
         services.AddScoped<GitLabReader>();
         services.AddScoped<WorktreeMrSearch>();
+        services.AddScoped<KnownMrLookup>();
         services.AddSingleton<SearchCapacity>();
         services.AddSingleton<MrTagSnapshots>();
         services.AddSingleton<MrTagCache>();
@@ -31,6 +33,18 @@ public sealed class SearchPlugin : ITodoGraphPlugin
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/projects/{projectId:guid}/merge-request", async (Guid projectId, string url,
+            [FromServices] KnownMrLookup lookup, [FromServices] SearchCapacity capacity, CancellationToken token) =>
+        {
+            if (!await capacity.Slots.WaitAsync(0, token)) throw new InvalidOperationException("Поиск MR занят. Повторите через несколько секунд.");
+            try { return Results.Json(await lookup.Read(projectId, url, token), SearchJson.Default.KnownMrView); }
+            catch (KnownMrFailure error)
+            {
+                return Results.Json(new JsonObject { ["code"] = error.Code, ["error"] = error.Message, ["upstreamStatus"] = error.UpstreamStatus },
+                    SearchJson.Default.JsonObject, statusCode: StatusCodes.Status502BadGateway);
+            }
+            finally { capacity.Slots.Release(); }
+        });
         endpoints.MapGet("/projects/{projectId:guid}/tags", async (Guid projectId, [FromServices] IPluginProjectContext projects,
             [FromServices] MrTagCache cache, CancellationToken token) => Results.Json(cache.Read(projectId, await projects.RepositoryAsync(projectId, token)), SearchJson.Default.JsonObject));
         endpoints.MapPost("/projects/{projectId:guid}/tags/refresh", async (Guid projectId, string? directory, string? branch,

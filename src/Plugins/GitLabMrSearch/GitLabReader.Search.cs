@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace TodoGraph.GitLabCommentsPlugin;
 
-public sealed class GitLabReader(GitLabConnection connection)
+public sealed partial class GitLabReader(GitLabConnection connection)
 {
     private static string Required(JsonElement item, string name) => item.GetProperty(name).GetString() is { Length: > 0 } value
         ? value : throw new InvalidOperationException("В GitLab ответе отсутствует " + name + ".");
