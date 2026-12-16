@@ -5,6 +5,7 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { statusBadge } from './statuses.mjs';
 import { sprintRows } from './sprints.mjs';
 import './jira-worktree.mjs';
+import './status-multiselect.mjs';
 import { importBoardIntent } from './board-intents.mjs';
 import { invalidateJiraTags } from './jira-tag-invalidation.mjs';
 import styles from './styles.scss';
@@ -25,19 +26,25 @@ function observedTagChange(previous, next) {
 class JiraMonitor extends PluginWidget {
   static styles = [PluginWidget.styles, css`${unsafeCSS(styles)}`];
   static properties = { ...PluginWidget.properties, project: { attribute: false }, global: { type: Boolean }, legacyProject: { attribute: false }, snapshot: { state: true }, reading: { state: true }, readError: { state: true },
-    group: { state: true }, query: { state: true }, statusId: { state: true }, page: { state: true }, snapshotKey: { state: true } };
+    group: { state: true }, query: { state: true }, selectedStatuses: { state: true }, preferenceError: { state: true }, page: { state: true }, snapshotKey: { state: true }, countsKey: { state: true } };
   constructor() {
     super(); this.pluginId = 'tasks'; this.project = ''; this.snapshot = null; this.reading = false; this.readError = '';
-    this.group = 'mine'; this.query = ''; this.statusId = ''; this.page = 0; this.snapshotKey = ''; this.epoch = 0; this.scope = ''; this.timer = null; this.controller = null;
+    this.group = 'mine'; this.query = ''; this.selectedStatuses = null; this.preferenceError = ''; this.page = 0; this.snapshotKey = ''; this.countsKey = ''; this.epoch = 0; this.scope = ''; this.timer = null; this.controller = null;
   }
   get projectId() { return this.project; }
   get key() { return super.key + (this.global ? ':board' : ''); }
+  get statusPreferenceKey() { return `todograph:tasks:status-filter:v1:${this.global ? 'board' : this.project}`; }
   url(path) { return this.global ? `/api/plugins/tasks/board/${path}` : super.url(path); }
   updated() {
     const scope = this.global ? 'board' : this.project;
     if (this.scope === scope) return;
     this.cancel(); this.scope = scope; this.snapshot = null; this.readError = ''; this.error = ''; this.notice = ''; this.reading = false;
-    this.group = 'mine'; this.query = ''; this.statusId = ''; this.page = 0; this.snapshotKey = '';
+    this.group = 'mine'; this.query = ''; this.selectedStatuses = null; this.page = 0; this.snapshotKey = ''; this.countsKey = ''; this.preferenceError = '';
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.statusPreferenceKey) ?? 'null');
+      if (saved !== null && (!Array.isArray(saved) || saved.length > 128 || saved.some(id => typeof id !== 'string' || !id.trim() || id.length > 128 || /\p{Cc}/u.test(id)))) throw new Error('Invalid selection');
+      this.selectedStatuses = saved === null ? null : [...new Set(saved)].sort();
+    } catch { this.selectedStatuses = []; this.preferenceError = 'Не удалось восстановить выбор статусов в этом браузере. Отметьте нужные статусы заново или нажмите «Все статусы». Если выбор не сохраняется, проверьте доступ браузера к локальному хранилищу.'; }
     try {
       const legacyPrefix = this.global && this.legacyProject ? `/api/plugins/tasks/projects/${this.legacyProject}/` : null;
       if (legacyPrefix) importBoardIntent(this.key, `todograph:plugin-intent:v1:tasks:tg-jira-monitor:${this.legacyProject}:`, new Map(['jira/monitor', 'jira/monitor/reply'].map(path => [legacyPrefix + path, this.url(path)])));
@@ -49,7 +56,14 @@ class JiraMonitor extends PluginWidget {
   }
   cancel() { this.epoch++; clearTimeout(this.timer); this.controller?.abort(); }
   disconnectedCallback() { this.cancel(); super.disconnectedCallback(); }
-  get filterKey() { return JSON.stringify([this.group, this.query, this.statusId, this.page]); }
+  get filterKey() { return JSON.stringify([this.group, this.query, this.selectedStatuses, this.page]); }
+  selectStatuses(ids) {
+    const selected = ids === null ? null : [...new Set(ids)].sort();
+    if (selected?.length > 128) { this.preferenceError = 'Можно выбрать до 128 отдельных статусов. Нажмите «Снять всё» и отметьте нужные либо оставьте «Все статусы». Новый выбор не применён.'; return; }
+    this.filter('selectedStatuses', selected);
+    try { localStorage.setItem(this.statusPreferenceKey, JSON.stringify(selected)); this.preferenceError = ''; }
+    catch { this.preferenceError = 'Фильтр применён, но выбор не сохранился в этом браузере. Проверьте доступ к локальному хранилищу; после закрытия страницы его потребуется выбрать снова.'; }
+  }
   filter(field, value, delay = 0) {
     this.cancel(); this.reading = false; this.readError = ''; this[field] = value;
     if (field !== 'page') this.page = 0;
@@ -62,13 +76,14 @@ class JiraMonitor extends PluginWidget {
     const current = () => this.isConnected && this.project === project && this.epoch === epoch && this.filterKey === key;
     const controller = new AbortController(); this.controller = controller; this.reading = true;
     try {
-      const params = new URLSearchParams({ assignment: this.group, query: this.query, statusId: this.statusId, page: String(this.page), size: '25' });
+      const params = new URLSearchParams({ assignment: this.group, query: this.query, page: String(this.page), size: '25' });
+      if (this.selectedStatuses !== null) for (const id of this.selectedStatuses.length ? this.selectedStatuses : ['']) params.append('statusIds', id);
       const result = await this.request(this.url('jira/monitor/page') + '?' + params, { signal: controller.signal });
       if (!current()) return;
       if (!this.global && result.projectId !== project || !('monitor' in result)) throw new Error('Состояние наблюдения не подтверждено.');
       if (!result.page || result.monitor?.items?.length > 25) throw new Error('Страница задач не подтверждена.');
       const tagsChanged = observedTagChange(this.snapshot, result);
-      this.snapshot = result; this.readError = '';
+      this.snapshot = result; this.readError = ''; this.countsKey = JSON.stringify([this.group, this.query]);
       if (tagsChanged) invalidateJiraTags();
       // Clamp after a server-side snapshot/filter change; do not loop on a stale offset.
       this.page = result.page.index; this.snapshotKey = this.filterKey;
@@ -124,7 +139,7 @@ class JiraMonitor extends PluginWidget {
   pendingAction() {
     const body = this.pending?.body;
     if (this.pending?.path?.endsWith('/reply')) return ({ retry: 'продолжение обновления', defer: 'приостановку обновления', cancel: 'остановку обновления' })[body?.optionId] ?? 'действие';
-    return ({ start: 'запуск обновления', resume: 'продолжение обновления', refresh: 'обновление задач', pause: 'приостановку обновления', publish: 'восстановление обновления' })[body?.action] ?? 'действие';
+    return ({ start: 'запуск обновления', resume: 'продолжение обновления', refresh: 'обновление задач', discover: 'поиск новых задач', refreshKnown: 'обновление сохранённых задач', pause: 'приостановку обновления', publish: 'восстановление обновления' })[body?.action] ?? 'действие';
   }
   openSettings() { this.dispatchEvent(new CustomEvent('monitor-settings', { bubbles: true, composed: true })); }
   recoveryView() {
@@ -159,16 +174,25 @@ class JiraMonitor extends PluginWidget {
     if (!rows.length) return html`<p class="sprint-none hint">${icon('event_busy')}Без спринта</p>`;
     return html`<ul class="issue-sprints" aria-label="Спринты задачи">${repeat(rows, row => row.id, row => html`<li data-sprint-state=${row.state}><span class="sprint-name">${icon('event')}${row.name}</span><span class=${`sprint-state ${row.state}`}>${icon(row.icon)}${row.label}</span></li>`)}</ul>`;
   }
+  statusFilterView(portion) {
+    const known = portion?.statuses ?? [], knownIds = new Set(known.map(row => row.id));
+    const missing = (this.selectedStatuses ?? []).filter(id => !knownIds.has(id)).map(id => ({ id, name: `Статус ${id} — нет в текущем списке` }));
+    const countsReady = this.countsKey === JSON.stringify([this.group, this.query]);
+    return html`<tg-status-multiselect .options=${[...known, ...missing]} .selected=${this.selectedStatuses} .countsReady=${countsReady} @status-selection=${event => this.selectStatuses(event.detail.ids)}></tg-status-multiselect>`;
+  }
   issueView(row, monitor, colors, creations, searches) {
     return html`<article class="monitor-row" role="listitem" data-jira-id=${row.issue.id} aria-labelledby=${`jira-title-${row.issue.id}`}>
       <div class="monitor-row-header"><a target="_blank" rel="noopener noreferrer" href=${`${monitor.account.baseUrl}/browse/${encodeURIComponent(row.issue.key)}`}>${row.issue.key}${icon('open_in_new')}</a><h3 id=${`jira-title-${row.issue.id}`}>${row.issue.title}</h3><span class="badge" style=${styleMap(statusBadge(colors.get(row.issue.statusId)))}>${row.issue.status}</span></div>
       <div class="issue-meta">${this.sprintsView(row.issue)}<span>${icon('person')}${row.issue.assigneeDisplayName ?? 'Не назначена'}</span><span class="hint">В наблюдении с ${date(row.firstObservedAt)} · Прочитано ${date(row.readAt)}</span></div>
-      <tg-jira-worktree .global=${!!this.global} .legacyProject=${this.legacyProject ?? ''} .project=${this.project} .row=${row} .creation=${creations.get(row.issue.id) ?? null} .search=${searches.get(row.issue.id) ?? null} @jira-worktree-changed=${this.load}></tg-jira-worktree>
+      <tg-jira-worktree .global=${!!this.global} .legacyProject=${this.legacyProject ?? ''} .project=${this.project} .row=${row} .terminal=${!!this.snapshot?.statuses?.find(status => status.id === row.issue.statusId)?.terminal} .creation=${creations.get(row.issue.id) ?? null} .search=${searches.get(row.issue.id) ?? null} @jira-worktree-changed=${this.load}></tg-jira-worktree>
       ${row.error ? html`<tg-alert tone="warning" heading="Свежие данные задачи недоступны" .message=${row.error}></tg-alert>` : nothing}
     </article>`;
   }
   render() {
     const monitor = this.snapshot?.monitor, problem = monitor?.problem;
+    const loading = monitor?.loading;
+    const laneState = state => ({ paused: 'приостановлено', running: 'выполняется', queued: 'в очереди', scheduled: 'раз в час' })[state] ?? 'состояние пока не подтверждено';
+    const laneBusy = state => state === 'queued' || state === 'running';
     const blocked = this.busy || !!this.pending;
     const portion = this.snapshot?.page, ready = this.snapshotKey === this.filterKey;
     const rules = this.snapshot?.statuses ?? [], colors = new Map(rules.map(rule => [rule.id, rule.color]));
@@ -177,24 +201,26 @@ class JiraMonitor extends PluginWidget {
     const rows = ready ? monitor?.items ?? [] : [], page = portion?.index ?? 0;
     return html`<section class="monitor-panel" aria-label="Наблюдение Jira" aria-busy=${this.snapshot === null && this.reading ? 'true' : 'false'}>
       <div class="toolbar monitor-heading"><div class="monitor-title"><h2>${icon('view_kanban')}Задачи Jira</h2>
-        ${monitor ? html`<p class="hint">${monitor.account?.displayName ?? 'Аккаунт пока не подтверждён'} · Обновлено: ${date(monitor.lastReadAt)} · ${problem || !monitor.enabled ? 'Автообновление приостановлено' : this.snapshot.active ? 'Обновляем задачи…' : this.snapshot.queued ? 'Обновление в очереди' : 'Раз в час'}</p>` : nothing}</div>
+         ${monitor ? html`<p class="hint">${monitor.account?.displayName ?? 'Аккаунт пока не подтверждён'} · ${problem || !monitor.enabled ? 'Автообновление приостановлено' : 'Поиск новых и обновление сохранённых — раз в час'}</p>` : nothing}</div>
         <div class="actions">${this.snapshot ? !monitor ? uiButton({ label: 'Начать наблюдение', icon: 'play_arrow', disabled: blocked, compact: true, onClick: () => this.act('start') }) : html`
-          ${!problem ? uiButton({ label: monitor.enabled ? 'Обновить Jira' : 'Продолжить наблюдение', icon: monitor.enabled ? 'refresh' : 'play_arrow', variant: 'outlined', color: 'gray', compact: true, disabled: blocked, onClick: () => this.act(monitor.enabled ? 'refresh' : 'resume') }) : nothing}
+           ${!problem ? monitor.enabled ? html`${uiButton({ label: 'Найти новые задачи', icon: 'search', variant: 'outlined', color: 'gray', compact: true, disabled: blocked || laneBusy(loading?.discovery), onClick: () => this.act('discover') })}${uiButton({ label: 'Обновить сохранённые', icon: 'refresh', variant: 'outlined', color: 'gray', compact: true, disabled: blocked || laneBusy(loading?.refresh), onClick: () => this.act('refreshKnown') })}` : uiButton({ label: 'Продолжить наблюдение', icon: 'play_arrow', variant: 'outlined', color: 'gray', compact: true, disabled: blocked, onClick: () => this.act('resume') }) : nothing}
           ${monitor.enabled && !problem && !this.pending ? uiButton({ label: 'Пауза', icon: 'pause', variant: 'outlined', color: 'gray', compact: true, disabled: blocked, onClick: () => this.act('pause') }) : nothing}` : nothing}
         </div></div>
       ${this.snapshot === null && this.reading ? html`<span class="preloader" role="status" aria-label="Загрузка наблюдения">Загрузка наблюдения</span>` : nothing}
-      ${this.recoveryView()}
-      ${this.snapshot && !monitor ? html`<p class="monitor-intro">Начните наблюдение один раз: плагин найдёт ваши назначения и продолжит обновлять их после переназначения. Опрос работает в фоне, даже при закрытой вкладке. Jira не изменяется.</p>` : nothing}
+       ${this.recoveryView()}
+       ${monitor && loading ? html`<div class="monitor-loading" aria-label="Загрузка задач Jira"><p class="hint"><strong>Поиск новых:</strong> ${laneState(loading.discovery)} · Последняя проверка: ${date(loading.lastDiscoveryAt)}${loading.pendingNew > 0 ? html` · Ожидают загрузки: ${loading.pendingNew}` : nothing}</p><p class="hint"><strong>Сохранённые:</strong> ${laneState(loading.refresh)}${laneBusy(loading.refresh) && loading.refreshTotal != null ? html` · Обработано ${loading.refreshDone} из ${loading.refreshTotal}` : nothing} · Последнее успешное чтение: ${date(loading.lastRefreshAt)}</p></div>` : nothing}
+       ${this.snapshot && !monitor ? html`<p class="monitor-intro">Начните наблюдение один раз: плагин найдёт новые назначения, затем будет отдельно обновлять сохранённые задачи по одной. Каждый результат появляется сразу, даже при закрытой вкладке. Завершающие статусы исключаются по вашим настройкам. Jira не изменяется.</p>` : nothing}
       ${monitor ? html`<div class="monitor-filters">
         <nav class="view-nav" aria-label="Назначения Jira">${[['mine', 'На мне', 'person', portion?.mine], ['previous', 'Ранее на мне', 'history', portion?.previous]].map(([group, label, glyph, count]) => uiButton({ label: `${label} · ${count}`, icon: glyph, variant: this.group === group ? 'fill-outlined' : 'outlined', color: this.group === group ? 'green' : 'gray', compact: true, onClick: () => this.filter('group', group) }))}</nav>
-        <label class="monitor-search">Поиск задач Jira<input type="search" maxlength="300" .value=${this.query} @input=${event => this.filter('query', event.target.value, 250)} placeholder="Ключ, название или исполнитель" /></label>
-        <label class="monitor-status-filter">Статус<select aria-label="Статус задач Jira" .value=${this.statusId} @change=${event => this.filter('statusId', event.target.value)}><option value="">Все статусы</option>${(portion?.statuses ?? []).map(row => html`<option value=${row.id} ?selected=${this.statusId === row.id}>${row.name} · ${row.count}</option>`)}</select></label>
+         <label class="monitor-search">Поиск задач Jira<input type="search" maxlength="300" .value=${this.query} @input=${event => this.filter('query', event.target.value, 250)} placeholder="Ключ, название или исполнитель" /></label>
+         ${this.statusFilterView(portion)}
         ${uiButton({ label: 'Порядок и цвета статусов', icon: 'palette', variant: 'outlined', color: 'gray', compact: true, onClick: () => this.dispatchEvent(new CustomEvent('monitor-status-settings', { bubbles: true, composed: true })) })}
       </div>
+       ${this.preferenceError ? html`<tg-alert tone="warning" heading="Выбор статусов не сохранён" .message=${this.preferenceError}></tg-alert>` : nothing}
       <section class="monitor-page" aria-label="Страница задач Jira" aria-busy=${!ready && this.reading}>
         ${!ready ? this.readError ? nothing : html`<span class="preloader" role="status" aria-label="Загрузка страницы задач"></span>` : html`
           <nav class="monitor-pagination" aria-label="Страницы задач Jira"><span class="hint">${portion.total ? `${page * portion.size + 1}–${page * portion.size + rows.length} из ${portion.total}` : 'Задач: 0'} · По статусу</span><div class="actions">${uiButton({ label: 'Предыдущие', icon: 'chevron_left', variant: 'outlined', color: 'gray', compact: true, disabled: page === 0, onClick: () => this.filter('page', page - 1) })}<span class="hint">${page + 1} / ${Math.max(1, Math.ceil(portion.total / portion.size))}</span>${uiButton({ label: 'Следующие', icon: 'chevron_right', variant: 'outlined', color: 'gray', compact: true, disabled: (page + 1) * portion.size >= portion.total, onClick: () => this.filter('page', page + 1) })}</div></nav>
-          ${rows.length ? html`<div class="monitor-rows" role="list" aria-label="Задачи Jira">${repeat(rows, row => row.issue.id, row => this.issueView(row, monitor, colors, creations, searches))}</div>` : html`<p class="monitor-intro">${this.query || this.statusId ? 'Нет совпадений. Измените поиск или статус.' : !monitor.lastReadAt ? 'Первое чтение задач ещё не подтверждено. Наблюдение сохранено; результат появится здесь.' : this.group === 'mine' ? 'В сохранённых наблюдениях сейчас нет задач на вас.' : 'Переназначенных задач в наблюдении пока нет.'}</p>`}`}
+          ${rows.length ? html`<div class="monitor-rows" role="list" aria-label="Задачи Jira">${repeat(rows, row => row.issue.id, row => this.issueView(row, monitor, colors, creations, searches))}</div>` : html`<p class="monitor-intro">${this.selectedStatuses?.length === 0 ? 'Статусы не выбраны. Отметьте нужные статусы или нажмите «Все статусы».' : this.query || this.selectedStatuses !== null ? 'Нет совпадений. Измените поиск или выбранные статусы.' : !monitor.lastReadAt ? 'Первое чтение задач ещё не подтверждено. Наблюдение сохранено; результат появится здесь.' : this.group === 'mine' ? 'В сохранённых наблюдениях сейчас нет задач на вас.' : 'Переназначенных задач в наблюдении пока нет.'}</p>`}`}
       </section>
       ` : nothing}
     </section>`;

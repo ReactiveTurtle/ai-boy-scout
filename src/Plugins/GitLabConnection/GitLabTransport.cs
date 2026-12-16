@@ -36,7 +36,7 @@ internal sealed class GitLabTransport(GitLabConnection connection, HttpClient ht
             return Task.FromResult(Results.StatusCode(StatusCodes.Status403Forbidden));
         var allowed = caller.CallerId switch
         {
-            "gitlab-mr-search" => Matches(resource, Project + @"(/merge_requests\?scope=all&state=all&source_branch=[^&]+&per_page=100&page=[0-9]+)?"),
+            "gitlab-mr-search" => Matches(resource, Project + @"(/merge_requests\?scope=all&state=all&source_branch=[^&]+&per_page=100&page=[0-9]+)?") || Matches(resource, Mr),
             "gitlab-comments" => Matches(resource, "user|" + Mr + @"(/discussions|/versions(/[0-9]+)?)?(\?[^#]*)?|" + Project + @"/repository/(tree|files/[^/?]+)\?[^#]+"),
             _ => false
         };
@@ -66,8 +66,15 @@ internal sealed class GitLabTransport(GitLabConnection connection, HttpClient ht
             if (resource.StartsWith("projects/", StringComparison.Ordinal))
             {
                 var name = resource.Split('/')[1];
-                var canonical = access.Address(new Uri(access.Server, name.Replace("%2F", "/") + "/-/merge_requests/1").AbsoluteUri);
-                if (Uri.EscapeDataString(canonical.Project) != name) throw new ArgumentException("Некорректное имя проекта GitLab.");
+                // A known MR exposes its fork source as a numeric ID, not a path.
+                // Permit only an exact positive-ID project metadata GET, never numeric MR/write routes.
+                var numericProject = write is null && Matches(resource, @"projects/[1-9][0-9]*") &&
+                    long.TryParse(name, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) && id > 0;
+                if (!numericProject)
+                {
+                    var canonical = access.Address(new Uri(access.Server, name.Replace("%2F", "/") + "/-/merge_requests/1").AbsoluteUri);
+                    if (Uri.EscapeDataString(canonical.Project) != name) throw new ArgumentException("Некорректное имя проекта GitLab.");
+                }
             }
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             if (write != null)

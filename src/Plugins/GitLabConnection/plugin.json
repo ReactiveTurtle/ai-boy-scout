@@ -1,5 +1,5 @@
 {
-  "id":"gitlab-connection", "name":"Подключение GitLab", "version":"1.0.0", "apiVersion":1,
+  "id":"gitlab-connection", "name":"Подключение GitLab", "version":"1.0.1", "apiVersion":1,
   "runtimeMode":"isolated-v1", "assembly":"GitLabConnection.Plugin.dll", "dependencies":[], "contributions":[],
   "api":{"contractVersion":"1.0","description":"Подключение GitLab проекта. Токен не возвращается.","operations":[
     {"id":"connection","method":"GET","context":"project","path":"/projects/{projectId}/connection","description":"Настройки и версия подключения без секрета.","readOnly":true,"parameters":[],"permissions":[],"responseSchema":{"type":"object"}},

@@ -53,7 +53,7 @@ try {
   await page.waitForFunction(() => innerWidth < 600);
   await editor.evaluate(node => node.scrollIntoView({ block: 'start' })); await page.evaluate(() => scrollBy(0, -80));
   await geometry('installed-settings-narrow'); await shot('installed-status-settings-narrow-top.png');
-  await editor.getByRole('button', { name: 'Сохранить порядок и цвета', exact: false }).scrollIntoViewIfNeeded(); await shot('installed-status-settings-narrow-actions.png');
+  await editor.getByRole('button', { name: 'Сохранить настройки статусов', exact: false }).scrollIntoViewIfNeeded(); await shot('installed-status-settings-narrow-actions.png');
   await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'maximized' } });
   await page.waitForFunction(() => innerWidth > 1000);
   await editor.evaluate(node => node.scrollIntoView({ block: 'start' })); await page.evaluate(() => scrollBy(0, -80)); await shot('installed-status-settings-final.png');

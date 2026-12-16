@@ -10,12 +10,25 @@ internal sealed class SearchAdmission : IDisposable
     private readonly object sync = new();
     private Guid? active;
     private CancellationTokenSource? cancellation;
+    // Explicit terminal-task actions are generation-local: a host restart must
+    // not silently restore permission to resume an old terminal-task search.
+    private readonly Dictionary<Guid, string> manualTerminal = new();
+    internal void AllowManualTerminal(Guid id, string status)
+    {
+        lock (sync)
+        {
+            if (!manualTerminal.ContainsKey(id) && manualTerminal.Count >= 9) throw new InvalidOperationException("Достигнут предел ручных поисков: один активный и до восьми ожидающих.");
+            manualTerminal[id] = status;
+        }
+    }
+    internal bool AllowsTerminal(Guid id, string status) { lock (sync) return manualTerminal.GetValueOrDefault(id) == status; }
+    internal void ForgetTerminal(Guid id) { lock (sync) manualTerminal.Remove(id); }
     internal IDisposable? TryEnter(CancellationToken token)
     { token.ThrowIfCancellationRequested(); return slot.Wait(0) ? new Lease(slot) : null; }
     internal void SetActive(Guid id, CancellationTokenSource source) { lock (sync) { active = id; cancellation = source; } }
     internal void Cancel(Guid id) { lock (sync) { if (active == id) cancellation?.Cancel(); } }
-    internal void ClearActive() { lock (sync) { active = null; cancellation = null; } }
-    public void Dispose() => slot.Dispose();
+    internal void ClearActive() { lock (sync) { if (active is { } id) manualTerminal.Remove(id); active = null; cancellation = null; } }
+    public void Dispose() { lock (sync) manualTerminal.Clear(); slot.Dispose(); }
     private sealed class Lease(SemaphoreSlim semaphore) : IDisposable
     { private SemaphoreSlim? current = semaphore; public void Dispose() => Interlocked.Exchange(ref current, null)?.Release(); }
 }

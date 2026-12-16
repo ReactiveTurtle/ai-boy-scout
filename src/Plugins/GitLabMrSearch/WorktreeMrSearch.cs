@@ -1,18 +1,24 @@
-using ModuleContracts.GitWorkspaces;
+using System.Security.Cryptography;
 using ModuleContracts.Plugins;
 using TodoGraph.PluginSupport;
 
 namespace TodoGraph.GitLabCommentsPlugin;
 
-public sealed class WorktreeMrSearch(IPluginProjectContext projects, IGitWorktreeSummaryReader summaries,
+public sealed class WorktreeMrSearch(IPluginProjectContext projects,
     GitLabConnection connection, GitLabReader reader, IPluginProjectSettings settings)
 {
     public Task<MrSearchView> FindAsync(Guid projectId, string directory, CancellationToken token) =>
-        FindCoreAsync<GitObservation>(projectId, directory, async (path, ct) =>
+        FindCoreAsync<MrTagWorktree>(projectId, directory, async (path, ct) =>
         {
-            var state = await PluginGit.Observe(projects, summaries, projectId, path, ct);
-            var branch = state.Branch is { } reference && reference.StartsWith("refs/heads/", StringComparison.Ordinal) ? reference[11..] : state.Branch;
-            return new(state.Directory, branch, state.Token, state);
+            path = PluginGit.Address(path);
+            var repository = await projects.RepositoryAsync(projectId, ct);
+            var state = await MrTagWorktree.ReadAsync(repository, path, ct);
+            // Preserve the worktree token consumed by gitlab-comments without a full status scan.
+            // Registration/common directory/HEAD/branch are checked by the existing identity reader.
+            var index = Path.Combine(state.GitDirectory, "index");
+            var fingerprint = File.Exists(index) ? Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(index, ct))) : "absent";
+            var observation = PluginGit.Digest(state.Directory + "\0" + state.Head + "\0refs/heads/" + state.Branch + "\0" + fingerprint);
+            return new(state.Directory, state.Branch, observation, state);
         }, token, TimeSpan.FromSeconds(90));
 
     internal Task<MrSearchView> FindTagAsync(Guid projectId, string repository, string directory, string branch,

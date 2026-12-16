@@ -19,7 +19,7 @@ try {
   await page.goto('http://127.0.0.1:5207/extensions/tasks', { waitUntil: 'domcontentloaded' });
   const monitor = page.locator('tg-jira-monitor');
   await monitor.locator('.monitor-pagination').waitFor();
-  const state = () => monitor.evaluate(node => ({ key: node.filterKey, snapshotKey: node.snapshotKey, query: node.query, page: node.page, statusId: node.statusId, snapshot: structuredClone(node.snapshot) }));
+  const state = () => monitor.evaluate(node => ({ key: node.filterKey, snapshotKey: node.snapshotKey, query: node.query, page: node.page, selectedStatuses: node.selectedStatuses, snapshot: structuredClone(node.snapshot) }));
   const waitReady = async () => { await monitor.evaluate(node => node.updateComplete.then(() => true)); await monitor.locator('.monitor-pagination').waitFor(); const result = await state(); assert.equal(result.key, result.snapshotKey); return result; };
   const first = await waitReady(); assert(first.snapshot.monitor.items.length <= 25); assert(first.snapshot.page.total > 25);
   assert.equal(first.snapshot.page.size, 25); assert(first.snapshot.page.mine >= first.snapshot.monitor.items.length);
@@ -44,8 +44,9 @@ try {
   await monitor.getByRole('searchbox', { name: 'Поиск задач Jira' }).fill('');
   await monitor.locator('.monitor-page .preloader').waitFor(); await waitReady();
   const status = (await state()).snapshot.page.statuses.find(row => row.count > 0);
-  await monitor.getByRole('combobox', { name: 'Статус задач Jira' }).selectOption(status.id);
-  const filtered = await waitReady(); assert.equal(filtered.statusId, status.id); assert(filtered.snapshot.monitor.items.every(row => row.issue.statusId === status.id));
+  await monitor.getByRole('button', { name: 'Снять всё', exact: true }).click(); await waitReady();
+  await monitor.locator(`input[type="checkbox"][value=${JSON.stringify(status.id)}]`).check();
+  const filtered = await waitReady(); assert.deepEqual(filtered.selectedStatuses, [status.id]); assert(filtered.snapshot.monitor.items.every(row => row.issue.statusId === status.id));
   checks.push('server status filter before paging'); await capture('jira-status-filter.png');
   let releaseOld, markOld;
   const held = new Promise(resolve => releaseOld = resolve), entered = new Promise(resolve => markOld = resolve);
@@ -55,7 +56,7 @@ try {
     markOld(); await held; try { await route.continue(); } catch { /* The old read was explicitly aborted. */ }
   });
   await monitor.getByRole('searchbox', { name: 'Поиск задач Jira' }).fill('delayed-probe'); await bounded(entered, 'Delayed read fixture admission');
-  assert.equal(await monitor.getByRole('combobox', { name: 'Статус задач Jira' }).isEnabled(), true);
+  assert.equal(await monitor.locator(`input[type="checkbox"][value=${JSON.stringify(status.id)}]`).isEnabled(), true);
   await monitor.getByRole('searchbox', { name: 'Поиск задач Jira' }).fill(''); await waitReady(); releaseOld();
   await context.unroute(pagesPattern);
   const beforeFailure = await state(); let markFailure; const failedRead = new Promise(resolve => markFailure = resolve);
@@ -88,7 +89,7 @@ try {
   assert.deepEqual(requests.filter(row => row.path === '/api/plugins/tasks/board/jira/monitor'), []);
   assert.deepEqual(errors, []);
   await worktree.getByRole('button', { name: 'Закрыть', exact: true }).click();
-  await monitor.getByRole('combobox', { name: 'Статус задач Jira' }).selectOption(''); await waitReady();
+  await monitor.getByRole('button', { name: 'Все статусы', exact: true }).click(); await waitReady();
   // The initial real capture can precede local icon-font completion. Capture the
   // final healthy board too, after all UI operations; never alter fonts or viewport.
   await capture('jira-board-final.png');

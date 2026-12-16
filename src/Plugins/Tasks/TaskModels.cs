@@ -6,7 +6,7 @@ public sealed record WorktreeLink(string PluginId, string Directory, string? Bra
 public sealed record TaskItem(Guid Id, string Title, string Description, WorktreeLink? Worktree, int Revision, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 internal sealed record JiraConfig(string BaseUrl, string? ProtectedToken, int Revision, bool SetupCompleted = false, string? SourceUrl = null);
 internal sealed record Receipt(Guid RequestId, string Kind, string Digest, TaskItem? Task, int? SettingsRevision, int? MonitorRevision = null, int? StatusRevision = null, JiraWorktreeLink? JiraWorktree = null, Guid? NativeProjectId = null);
-internal sealed record ProjectState(List<TaskItem> Items, JiraConfig? Jira, List<Receipt> Receipts, JiraMonitor? Monitor = null, JiraStatusPreferences? Statuses = null, List<JiraCreation>? Creations = null, Guid? MigrationSourceProjectId = null, List<WorktreeSearch>? Searches = null);
+internal sealed record ProjectState(List<TaskItem> Items, JiraConfig? Jira, List<Receipt> Receipts, JiraMonitor? Monitor = null, JiraStatusPreferences? Statuses = null, List<JiraCreation>? Creations = null, Guid? MigrationSourceProjectId = null, List<WorktreeSearch>? Searches = null, List<JiraMrRecovery>? MrRecoveries = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record CreateTask(Guid RequestId, string Title, string Description, WorktreeLink? Worktree);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record LinkTask(Guid RequestId, int ExpectedRevision, WorktreeLink? Worktree);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record SaveJira(Guid RequestId, int ExpectedRevision, string BaseUrl, string? Token);
@@ -32,21 +32,23 @@ internal sealed record JiraCreationUiView(JiraCreationStatus? Creation, JiraCrea
 internal sealed record MonitorProblem(string Code, string Message, string ExternalId, long? DecisionId = null, string Delivery = "Publishing", string? DeliveryError = null);
 internal sealed record JiraMonitor(bool Enabled, int Revision, DateTimeOffset StartedAt, JiraAccount? Account, List<ObservedJiraTask> Items,
     string Phase, int Cursor, DateTimeOffset NextAt, DateTimeOffset CycleStartedAt, DateTimeOffset? LastReadAt = null,
-    DateTimeOffset? LastCycleAt = null, MonitorProblem? Problem = null);
+    DateTimeOffset? LastCycleAt = null, MonitorProblem? Problem = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JiraLoading? Loading = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record MonitorCommand(Guid RequestId, int ExpectedRevision, string Action);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record MonitorReply(Guid RequestId, int ExpectedRevision, long DecisionId, string OptionId);
 internal sealed record MonitorProblemView(string Code, string Message, long? DecisionId, string Delivery, string? DeliveryError);
 internal sealed record JiraMonitorStatus(bool Enabled, int Revision, DateTimeOffset StartedAt, JiraAccount? Account,
-    IReadOnlyList<ObservedJiraTask> Items, DateTimeOffset? LastReadAt, DateTimeOffset? LastCycleAt, MonitorProblemView? Problem);
+    IReadOnlyList<ObservedJiraTask> Items, DateTimeOffset? LastReadAt, DateTimeOffset? LastCycleAt, MonitorProblemView? Problem,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JiraLoadingStatus? Loading = null);
 internal sealed record MonitorView(Guid? ProjectId, JiraMonitorStatus? Monitor, bool Active, bool Queued, IReadOnlyList<JiraStatusRule> Statuses, IReadOnlyList<JiraCreationStatus>? Creations = null);
-internal sealed record JiraStatusRule(string Id, string Name, string Color);
+internal sealed record JiraStatusRule(string Id, string Name, string Color, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Terminal = false);
 internal sealed record JiraStatusPreferences(int Revision, List<JiraStatusRule> Rules);
-internal sealed record JiraStatusRow(string Id, string Name, string Color, int Count);
+internal sealed record JiraStatusRow(string Id, string Name, string Color, int Count, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Terminal = false);
 internal sealed record JiraStatusSettingsView(Guid? ProjectId, int Revision, IReadOnlyList<JiraStatusRow> Items);
 internal sealed record BoardSource(Guid ProjectId, string Name, int Tasks);
 internal sealed record BoardStatus(bool Ready, IReadOnlyList<BoardSource> Sources, string? Error = null, Guid? LegacyProjectId = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record InitializeBoard(Guid RequestId, Guid? SourceProjectId);
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record JiraStatusInput(string Id, string Color);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record JiraStatusInput(string Id, string Color, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Terminal = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record SaveJiraStatuses(Guid RequestId, int ExpectedRevision, IReadOnlyList<JiraStatusInput> Rules);
 public sealed record WorktreeChoice(string Directory, string? Branch);
 public sealed record WorktreeCatalog(string? PluginId, bool Loaded, IReadOnlyList<WorktreeChoice> Items, DateTimeOffset? ObservedAt, string? Error);

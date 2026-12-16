@@ -5,12 +5,13 @@ import styles from './styles.scss';
 import { importBoardIntent } from './board-intents.mjs';
 import { invalidateJiraTags } from './jira-tag-invalidation.mjs';
 import { searchStateLabel, searchDecisionView, searchIsActive } from './worktree-search.mjs';
+import './jira-mr-worktree.mjs';
 
 const pendingStates = new Set(['Draft', 'Submitting', 'Queued', 'Running', 'CancelRequested', 'Unknown', 'WaitingDecision', 'ReadyToSubmit', 'Deferred']);
 const labels = { Draft: 'Форма создания подготовлена', Submitting: 'Подтверждаем приём', Queued: 'Создание в очереди', Running: 'ИИ создаёт worktree', CancelRequested: 'Останавливаем создание', Unknown: 'Исход создания не подтверждён', WaitingDecision: 'Создание ждёт решения', ReadyToSubmit: 'Продолжаем исходное создание', Deferred: 'Создание отложено', Question: 'ИИ уточняет создание', Created: 'Worktree создан и привязан', CreatedUnlinked: 'Создан — нужна привязка', Failed: 'Создание не выполнено', Canceled: 'Создание отменено' };
 class JiraWorktree extends PluginWidget {
   static styles = [PluginWidget.styles, css`${unsafeCSS(styles)}`];
-  static properties = { ...PluginWidget.properties, project: { attribute: false }, global: { type: Boolean }, legacyProject: { attribute: false }, row: { attribute: false }, creation: { attribute: false }, search: { attribute: false }, localSearch: { state: true }, searchBusy: { state: true }, searchHidden: { state: true }, searchForm: { state: true }, mode: { state: true }, catalog: { state: true }, reading: { state: true }, readError: { state: true }, selected: { state: true }, expectedRevision: { state: true }, surface: { state: true }, sourceError: { state: true }, sourceLoading: { state: true }, projectChoices: { state: true }, projectChoice: { state: true }, projectError: { state: true } };
+  static properties = { ...PluginWidget.properties, project: { attribute: false }, global: { type: Boolean }, terminal: { type: Boolean }, legacyProject: { attribute: false }, row: { attribute: false }, creation: { attribute: false }, search: { attribute: false }, localSearch: { state: true }, searchBusy: { state: true }, searchHidden: { state: true }, searchForm: { state: true }, mode: { state: true }, catalog: { state: true }, reading: { state: true }, readError: { state: true }, selected: { state: true }, expectedRevision: { state: true }, surface: { state: true }, sourceError: { state: true }, sourceLoading: { state: true }, projectChoices: { state: true }, projectChoice: { state: true }, projectError: { state: true } };
   constructor() { super(); this.pluginId = 'tasks'; this.project = ''; this.row = null; this.creation = null; this.scope = ''; this.mode = ''; this.catalog = null; this.reading = false; this.readError = ''; this.selected = ''; this.epoch = 0; this.surface = null; this.sourceError = ''; this.sourceLoading = false; this.sourceContainer = document.createElement('div'); }
   get projectId() { return this.project; }
   get key() { return (this.global ? 'todograph:tasks:board:worktree' : super.key) + ':' + (this.row?.issue.id ?? ''); }
@@ -18,7 +19,7 @@ class JiraWorktree extends PluginWidget {
   get issuePath() { return `jira/issues/${encodeURIComponent(this.row?.issue.id ?? '')}`; }
   get running() { return pendingStates.has(this.creation?.state); }
   get searchState() { return this.localSearch ?? this.search; }
-  get inlineSearch() { return this.mode === 'search' || this.mode === 'project' && this.nextMode === 'search'; }
+  get inlineSearch() { return ['search', 'mr'].includes(this.mode) || this.mode === 'project' && ['search', 'mr'].includes(this.nextMode); }
   updated(changed = new Map()) {
     const scope = `${this.global ? 'board' : this.project}:${this.row?.issue.id}`;
     if (scope === this.scope) {
@@ -63,7 +64,7 @@ class JiraWorktree extends PluginWidget {
     this.mode = mode;
     try { if (!this.pending && !sessionStorage.getItem(this.draftKey)) { this.expectedRevision = this.row.worktreeRevision ?? 0; this.selected = this.row.worktree?.directory ?? ''; } } catch { this.error = 'Хранилище вкладки недоступно.'; }
     await this.updateComplete;
-    if (mode !== 'search') { const dialog = this.renderRoot.querySelector('dialog'); if (!dialog.open) dialog.showModal(); }
+    if (!['search', 'mr'].includes(mode)) { const dialog = this.renderRoot.querySelector('dialog'); if (!dialog.open) dialog.showModal(); }
     if (mode === 'link') void this.loadCatalog();
   }
   close() {
@@ -75,7 +76,7 @@ class JiraWorktree extends PluginWidget {
   async selectProject(mode) {
     this.nextMode = mode; this.projectChoice = this.project || ''; this.mode = 'project'; this.projectError = '';
     await this.updateComplete;
-    if (mode !== 'search') { const dialog = this.renderRoot.querySelector('dialog'); if (!dialog.open) dialog.showModal(); }
+    if (!['search', 'mr'].includes(mode)) { const dialog = this.renderRoot.querySelector('dialog'); if (!dialog.open) dialog.showModal(); }
     if (this.projectChoices) return;
     try { const choices = await this.request('/api/projects'); if (!Array.isArray(choices)) throw new Error('Список проектов не подтверждён.'); this.projectChoices = choices; }
     catch (error) { this.projectError = error.message; }
@@ -125,10 +126,10 @@ class JiraWorktree extends PluginWidget {
     const count = job.candidateCount ?? job.candidates?.length ?? 0;
     return html`<section class="search-overview" aria-label=${`Поиск worktree ${this.row.issue.key}`}>
       <p class="search-overview-state" role="status">${['Submitting', 'Running'].includes(job.state) ? html`<span class="preloader" role="status" aria-label=${searchStateLabel(job)}></span>` : icon(job.state === 'Completed' ? 'check_circle' : ['WaitingDecision', 'Failed', 'Unknown', 'Rejected'].includes(job.state) ? 'warning' : 'search')}<strong>${job.state === 'Completed' ? count ? `Кандидатов: ${count}` : 'Совпадений нет' : searchStateLabel(job)}</strong></p>
-      ${job.message && !job.problem && ['Failed', 'Unknown', 'Rejected'].includes(job.state) ? html`<p class="hint">${job.message}</p>` : nothing}
+      ${job.message && !job.problem && ['Failed', 'Unknown', 'Rejected', 'Deferred'].includes(job.state) ? html`<p class="hint">${job.message}</p>` : nothing}
       <div class="actions">${uiButton({ label: job.state === 'Completed' ? 'Посмотреть результат' : 'Открыть состояние поиска', icon: job.state === 'Completed' ? 'list' : 'open_in_new', variant: 'outlined', color: 'gray', compact: true, disabled: blocked, onClick: () => this.openSearchState(job) })}
         ${['Queued', 'Running'].includes(job.state) ? uiButton({ label: 'Отменить поиск', variant: 'outlined', color: 'gray', compact: true, disabled: blocked || this.searchBusy, onClick: () => this.searchControl(job, 'cancel') }) : nothing}
-        ${job.state === 'Deferred' ? uiButton({ label: 'Продолжить поиск', compact: true, disabled: blocked || this.searchBusy, onClick: () => this.searchControl(job, 'resume') }) : nothing}
+        ${job.state === 'Deferred' ? uiButton({ label: this.terminal ? 'Продолжить поиск вручную' : 'Продолжить поиск', compact: true, disabled: blocked || this.searchBusy, onClick: () => this.searchControl(job, 'resume') }) : nothing}
       </div>
     </section>`;
   }
@@ -204,14 +205,14 @@ class JiraWorktree extends PluginWidget {
     const link = this.row.worktree, creation = this.creation, blocked = this.busy || !!this.pending;
     return html`<section class="jira-worktree" aria-label=${`Worktree ${this.row.issue.key}`}>
       <div class="worktree-row"><div class="worktree-reference">${link ? html`<a href=${`/projects/${link.projectId ?? this.project}/worktree?directory=${encodeURIComponent(link.directory)}`}>${icon('account_tree')}${link.branch ?? 'Без ветки'}${icon('open_in_new')}</a><code>${link.directory}</code>` : html`<span class="hint">${icon('account_tree')}Worktree не привязан</span>`}</div>
-        <div class="actions worktree-actions">${uiButton({ label: link ? 'Изменить связь' : 'Выбрать существующий', icon: 'folder_open', variant: 'outlined', color: 'gray', compact: true, onClick: () => this.open('link') })}${uiButton({ label: 'Найти worktree с ИИ', icon: 'search', variant: 'outlined', color: 'gray', compact: true, className: 'search-launch', disabled: blocked, onClick: () => searchIsActive(this.searchState) ? this.openSearchState(this.searchState) : this.open('search') })}${!this.surface ? uiButton({ label: 'Создать worktree', icon: 'auto_awesome', variant: 'outlined', color: 'gray', compact: true, disabled: this.busy, onClick: () => this.openOwner() }) : nothing}</div>
+        <div class="actions worktree-actions">${uiButton({ label: link ? 'Изменить связь' : 'Выбрать существующий', icon: 'folder_open', variant: 'outlined', color: 'gray', compact: true, onClick: () => this.open('link') })}${uiButton({ label: 'Найти по MR', icon: 'merge', variant: 'outlined', color: 'gray', compact: true, disabled: blocked, onClick: () => this.open('mr') })}${uiButton({ label: 'Найти worktree с ИИ', icon: 'search', variant: 'outlined', color: 'gray', compact: true, className: 'search-launch', disabled: blocked, onClick: () => searchIsActive(this.searchState) ? this.openSearchState(this.searchState) : this.open('search') })}${!this.surface ? uiButton({ label: 'Создать worktree', icon: 'auto_awesome', variant: 'outlined', color: 'gray', compact: true, disabled: this.busy, onClick: () => this.openOwner() }) : nothing}</div>
         ${this.mode !== 'search' || this.searchHidden ? this.searchOverview(this.searchState, blocked) : nothing}
       </div>
       ${this.mode !== 'search' || this.searchHidden ? searchDecisionView(this.searchState, this.searchState?.projectId, blocked || this.searchBusy, id => this.searchControl(this.searchState, '', id), () => this.searchControl(this.searchState, 'publish')) : nothing}
       ${this.inlineSearch ? html`<section class="search-inline" ?hidden=${this.mode === 'search' && this.searchHidden} aria-label=${`Поиск worktree ${this.row.issue.key}`} @keydown=${event => { if (event.key === 'Escape') { event.preventDefault(); this.close(); } }}>
-        <div class="toolbar"><h3>${this.mode === 'project' ? 'Проект для поиска' : this.searchForm ? 'Новый поиск worktree' : 'Кандидаты worktree'}</h3>${uiButton({ label: 'Закрыть', variant: 'outlined', color: 'gray', compact: true, onClick: () => this.close() })}</div>
+        <div class="toolbar"><h3>${this.mode === 'project' ? 'Проект для поиска' : this.mode === 'mr' ? 'Worktree по связанным MR' : this.searchForm ? 'Новый поиск worktree' : 'Кандидаты worktree'}</h3>${uiButton({ label: 'Закрыть', variant: 'outlined', color: 'gray', compact: true, onClick: () => this.close() })}</div>
         ${this.worktreeMessages()}
-        ${this.mode === 'project' ? this.projectForm() : html`${this.searchForm && this.projectChoices?.some(row => row.id === this.project) ? html`<p class="hint">Проект: ${this.projectChoices.find(row => row.id === this.project).name}</p>` : nothing}<tg-worktree-search .project=${this.project} .row=${this.row} .blocked=${blocked} .form=${!!this.searchForm && !this.searchHidden} .background=${!!this.searchHidden} @worktree-search-state=${this.searchProgress} @candidate-link=${event => { if (event.detail.projectId === this.project && !blocked) void this.send('link', this.issuePath + '/worktree', { expectedRevision: event.detail.expectedRevision, worktree: event.detail.worktree }); }}></tg-worktree-search>`}
+        ${this.mode === 'project' ? this.projectForm() : this.mode === 'mr' ? html`<tg-jira-mr-worktree .project=${this.project} .projectName=${this.projectChoices?.find(row => row.id === this.project)?.name ?? this.project} .row=${this.row} .blocked=${blocked} @candidate-link=${event => { if (event.detail.projectId === this.project && !blocked) void this.send('link', this.issuePath + '/worktree', { expectedRevision: event.detail.expectedRevision, worktree: event.detail.worktree }); }}></tg-jira-mr-worktree>` : html`${this.searchForm && this.projectChoices?.some(row => row.id === this.project) ? html`<p class="hint">Проект: ${this.projectChoices.find(row => row.id === this.project).name}</p>` : nothing}<tg-worktree-search .project=${this.project} .terminal=${this.terminal} .row=${this.row} .blocked=${blocked} .form=${!!this.searchForm && !this.searchHidden} .background=${!!this.searchHidden} @worktree-search-state=${this.searchProgress} @candidate-link=${event => { if (event.detail.projectId === this.project && !blocked) void this.send('link', this.issuePath + '/worktree', { expectedRevision: event.detail.expectedRevision, worktree: event.detail.worktree }); }}></tg-worktree-search>`}
       </section>` : nothing}
       ${this.surface ? html`<section aria-label="Создание у владельца worktree" aria-busy=${this.sourceLoading}>${this.sourceLoading ? html`<span class="preloader" role="status" aria-label="Открытие формы создания worktree"></span>` : nothing}${this.sourceContainer}${this.sourceError ? html`<tg-alert tone="error" heading="Форма владельца недоступна" .message=${this.sourceError} action-label="Повторить подключение" @alertaction=${this.openOwner}></tg-alert>` : nothing}</section>` : nothing}
       ${creation ? html`<div class="creation-summary" role="status"><p>${icon(creation.state === 'Created' ? 'check_circle' : creation.state === 'Unknown' || creation.state === 'Failed' ? 'warning' : 'account_tree')}${labels[creation.state] ?? 'Состояние создания'}</p>${creation.message ? html`<p class="hint">${creation.message}</p>` : nothing}${creation.state === 'Question' ? html`<p>${creation.question}</p><button @click=${() => this.open('create')}>Ответить ИИ</button>` : nothing}${creation.directory && creation.state === 'CreatedUnlinked' ? html`<p class="worktree-path"><code>${creation.directory}</code></p><a href=${`/projects/${this.project}/worktree?directory=${encodeURIComponent(creation.directory)}`}>Открыть созданный worktree</a>` : nothing}</div>` : nothing}

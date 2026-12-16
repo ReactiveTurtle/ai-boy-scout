@@ -9,10 +9,12 @@ sealed class MonitoringFixture
 {
     internal bool OtherAccount, HoldSecondPage, Reassigned;
     internal bool StatusScenario;
+    internal bool TerminalScenario;
     internal int StatusGeneration;
     internal bool SprintScenario;
     internal bool SprintClosed;
     internal int Searches, Batches;
+    internal int? HoldIssueId;
     internal TaskCompletionSource Entered = Signal(), Release = Signal(), Cancelled = Signal();
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal void Hold() { HoldSecondPage = true; Entered = Signal(); Release = Signal(); Cancelled = Signal(); }
@@ -22,7 +24,8 @@ sealed class MonitoringFixture
         jira.MapGet("/jira/rest/api/2/search", async (HttpContext http) =>
         {
             if (http.Request.Headers.Authorization != "Bearer " + secret) return Results.Unauthorized();
-            if (http.Request.Query["fields"] != "summary,status,assignee,updated,customfield_42424" || http.Request.Query["expand"] != "versionedRepresentations" || http.Request.Query["maxResults"] != "50") return Results.BadRequest();
+            var light = http.Request.Query["fields"] == "status,assignee" && !http.Request.Query.ContainsKey("expand");
+            if ((!light && (http.Request.Query["fields"] != "summary,status,assignee,updated,customfield_42424" || http.Request.Query["expand"] != "versionedRepresentations")) || http.Request.Query["maxResults"] != "50") return Results.BadRequest();
             var jql = http.Request.Query["jql"].ToString(); var start = int.Parse(http.Request.Query["startAt"].ToString());
             int[] ids;
             if (jql == "assignee = currentUser() ORDER BY id ASC")
@@ -36,14 +39,31 @@ sealed class MonitoringFixture
                     catch (OperationCanceledException) { Cancelled.TrySetResult(); throw; }
                 }
             }
+            else if (TerminalScenario && jql == "assignee = currentUser() AND status NOT IN (3,4) ORDER BY id ASC")
+            {
+                Interlocked.Increment(ref Searches); ids = [];
+            }
             else if (jql.StartsWith("id in (", StringComparison.Ordinal) && jql.EndsWith(") ORDER BY id ASC", StringComparison.Ordinal))
             {
                 Interlocked.Increment(ref Batches);
                 ids = jql[7..jql.IndexOf(')')].Split(',').Select(int.Parse).Where(id => !Reassigned || id != 9002).ToArray();
             }
             else return Results.BadRequest();
-            return Results.Json(new { startAt = start, maxResults = 50, total = ids.Length, issues = ids.Skip(start).Take(50).Select(Issue).ToArray() });
+            return Results.Json(new { startAt = start, maxResults = 50, total = ids.Length, issues = ids.Skip(start).Take(50).Select(id => light ? LightIssue(id) : Issue(id)).ToArray() });
         });
+        jira.MapGet("/jira/rest/api/2/issue/{id:int}", async (HttpContext http, int id) =>
+        {
+            if (http.Request.Headers.Authorization != "Bearer " + secret) return Results.Unauthorized();
+            if (http.Request.Query["fields"] != "summary,status,assignee,updated,customfield_42424" || http.Request.Query["expand"] != "versionedRepresentations") return Results.BadRequest();
+            Interlocked.Increment(ref Batches);
+            if (HoldIssueId == id) { Entered.TrySetResult(); await Release.Task.WaitAsync(http.RequestAborted); }
+            return Reassigned && id == 9002 ? Results.NotFound() : Results.Json(Issue(id));
+        });
+    }
+    private object LightIssue(int id)
+    {
+        var issue = System.Text.Json.JsonSerializer.SerializeToNode(BaseIssue(id))!.AsObject();
+        var fields = issue["fields"]!.AsObject(); fields.Remove("summary"); fields.Remove("updated"); return issue;
     }
     private object Issue(int id)
     {

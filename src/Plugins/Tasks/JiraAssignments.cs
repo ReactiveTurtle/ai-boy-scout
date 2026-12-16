@@ -10,6 +10,8 @@ internal sealed record JiraAssignedIssue(string Id, string Key, string Title, st
 internal sealed record JiraAssignedPage(JiraAccount Account, IReadOnlyList<JiraAssignedIssue> Items, int StartAt,
     int? NextStartAt, int Total, int ConnectionRevision, DateTimeOffset ObservedAt);
 internal sealed record JiraIssueRead(JiraAccount Account, JiraAssignedIssue Issue, int ConnectionRevision, DateTimeOffset ObservedAt);
+internal sealed record JiraDiscoveryPage(JiraAccount Account, IReadOnlyList<string> Ids, int? NextStartAt,
+    int ConnectionRevision, DateTimeOffset ObservedAt);
 
 internal sealed partial class JiraSource
 {
@@ -21,14 +23,16 @@ internal sealed partial class JiraSource
         new JiraAccountRead(await AccountCore(credentials, cancellation), credentials.Revision, DateTimeOffset.UtcNow), token);
 
     // One bounded page per call; never infer reassignment from absence in a changing search.
-    internal Task<JiraAssignedPage> Assigned(Guid? project, JiraAccount expected, int startAt, CancellationToken token)
+    internal Task<JiraAssignedPage> Assigned(Guid? project, JiraAccount expected, int startAt, CancellationToken token, IReadOnlyList<string>? excludedStatuses = null)
     {
         if (startAt < 0 || startAt > AssignedMaximumStart) throw new ArgumentException("Страница назначений должна быть от 0 до 10000. Достигнутый предел не означает конец списка.");
+        if (excludedStatuses?.Count > 128 || excludedStatuses?.Any(id => !JiraStatuses.NumericId(id)) == true) throw new ArgumentException("Исключения загрузки должны содержать до 128 числовых ID статусов Jira.");
+        var excluded = (excludedStatuses ?? []).ToHashSet(StringComparer.Ordinal);
         return ReadTasks(project, async (credentials, cancellation) =>
         {
             var account = await PinnedAccount(credentials, expected, cancellation);
             var sprint = await SprintField(credentials, cancellation);
-            var jql = Uri.EscapeDataString("assignee = currentUser() ORDER BY id ASC");
+            var jql = Uri.EscapeDataString("assignee = currentUser()" + (excluded.Count == 0 ? "" : " AND status NOT IN (" + string.Join(',', excluded.Order(StringComparer.Ordinal)) + ")") + " ORDER BY id ASC");
             using var data = await Get(credentials, $"/rest/api/2/search?jql={jql}&startAt={startAt.ToString(CultureInfo.InvariantCulture)}&maxResults=50&fields={IssueProjection(sprint)}", 1024 * 1024, cancellation);
             var root = data.RootElement;
             var actualStart = root.GetProperty("startAt").GetInt32();
@@ -42,7 +46,7 @@ internal sealed partial class JiraSource
             var end = checked(startAt + items.Length);
             if (items.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != items.Length ||
                 items.Select(item => item.Key).Distinct(StringComparer.Ordinal).Count() != items.Length ||
-                items.Any(item => item.AssigneeKey != account.Key) ||
+                items.Any(item => item.AssigneeKey != account.Key || excluded.Contains(item.StatusId)) ||
                 items.Length > 0 && end > total || items.Length == 0 && startAt < total)
                 throw TasksShape();
             // A smaller server-side page is legitimate. Advance by received items, not 50.
@@ -64,6 +68,38 @@ internal sealed partial class JiraSource
             if (issue.Id != id) throw TasksShape();
             // Another assignee or null is valid here: retaining observations is the caller's job.
             return new JiraIssueRead(account, issue, credentials.Revision, DateTimeOffset.UtcNow);
+        }, token);
+    }
+
+    // Enumerate current assignments cheaply, including old issues newly assigned
+    // to this person. Never infer freshness or reassignment of a stored task here.
+    internal Task<JiraDiscoveryPage> Discover(Guid? project, JiraAccount expected, int startAt,
+        IReadOnlyList<string> excludedStatuses, CancellationToken token)
+    {
+        if (startAt < 0 || startAt > AssignedMaximumStart || excludedStatuses.Count > 128 || excludedStatuses.Any(id => !JiraStatuses.NumericId(id)))
+            throw new ArgumentException("Нужна страница0–10000 и до128 числовых исключённых статусов Jira.");
+        var excluded = excludedStatuses.ToHashSet(StringComparer.Ordinal);
+        return ReadTasks(project, async (credentials, cancellation) =>
+        {
+            var account = await PinnedAccount(credentials, expected, cancellation);
+            var jql = Uri.EscapeDataString("assignee = currentUser()" + (excluded.Count == 0 ? "" : " AND status NOT IN (" + string.Join(',', excluded.Order(StringComparer.Ordinal)) + ")") + " ORDER BY id ASC");
+            using var data = await Get(credentials, $"/rest/api/2/search?jql={jql}&startAt={startAt.ToString(CultureInfo.InvariantCulture)}&maxResults=50&fields=status,assignee", 256 * 1024, cancellation);
+            var root = data.RootElement; var maximum = root.GetProperty("maxResults").GetInt32(); var total = root.GetProperty("total").GetInt32();
+            var issues = root.GetProperty("issues");
+            if (root.GetProperty("startAt").GetInt32() != startAt || maximum is < 1 or > AssignedPageSize || total < 0 ||
+                issues.ValueKind != JsonValueKind.Array || issues.GetArrayLength() > maximum) throw TasksShape();
+            var ids = new List<string>(); var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var issue in issues.EnumerateArray())
+            {
+                var id = TaskText(issue, "id", 19); var key = TaskText(issue, "key", 256); var fields = issue.GetProperty("fields");
+                if (!IssueId(id) || !keys.Add(key) || ids.Contains(id, StringComparer.Ordinal) ||
+                    excluded.Contains(TaskText(fields.GetProperty("status"), "id", 128)) ||
+                    TaskText(fields.GetProperty("assignee"), "key", 512) != account.Key) throw TasksShape();
+                ids.Add(id);
+            }
+            var end = checked(startAt + ids.Count);
+            if (ids.Count > 0 && end > total || ids.Count == 0 && startAt < total) throw TasksShape();
+            return new JiraDiscoveryPage(account, ids, end < total ? end : null, credentials.Revision, DateTimeOffset.UtcNow);
         }, token);
     }
 

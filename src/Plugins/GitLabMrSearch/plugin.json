@@ -1,10 +1,20 @@
 {
-  "id":"gitlab-mr-search", "name":"Поиск MR GitLab", "version":"1.2.3", "apiVersion":1,
+  "id":"gitlab-mr-search", "name":"Поиск MR GitLab", "version":"1.3.0", "apiVersion":1,
   "runtimeMode":"isolated-v1", "assembly":"GitLabMrSearch.Plugin.dll", "dependencies":["gitlab-connection"],
   "contributions":[{"slot":"repository.row-tags","entry":"ui/main.js","element":"tg-gitlab-mr-tag","order":20}],
   "api":{"contractVersion":"1.0","description":"Поиск MR по ветке worktree","operations":[
     {"id":"find","method":"GET","context":"worktree","path":"/projects/{projectId}/merge-requests","description":"Кандидаты из remote для точной source-ветки. Не привязывает MR. При неоднозначности требуется выбор.","readOnly":true,"largeRead":true,"permissions":[],"parameters":[
       {"name":"directory","location":"query","required":true,"schema":{"type":"string"}}
-    ],"responseSchema":{"type":"object","properties":{"branch":{"type":"string"},"candidates":{"type":"array","items":{"type":"object","properties":{"iid":{"type":"integer"},"url":{"type":"string"},"state":{"type":"string"},"draft":{"type":"boolean","description":"null если GitLab не сообщил"}}}}}}}
+    ],"responseSchema":{"type":"object","properties":{"branch":{"type":"string"},"candidates":{"type":"array","items":{"type":"object","properties":{"iid":{"type":"integer"},"url":{"type":"string"},"state":{"type":"string"},"draft":{"type":"boolean","description":"null если GitLab не сообщил"}}}}}}},
+    {"id":"lookup","method":"GET","context":"project","path":"/projects/{projectId}/merge-request","description":"Прочитать конкретный MR по URL настроенного сервера, включая source-репозиторий fork. Не ищет worktree, не привязывает MR и не пишет GitLab. SourceStatus Unknown/Unavailable не является отсутствием MR или доказательством удаления source. HTTP502 с code/upstreamStatus означает неподтверждённое чтение, не пустой результат. Общий с find лимит 2, без очереди; deadline 30 секунд.","readOnly":true,"permissions":[],"parameters":[
+      {"name":"url","location":"query","required":true,"schema":{"type":"string","description":"HTTPS MR URL настроенного сервера без credentials/query; fragment удаляется при канонизации."}}
+    ],"responseSchema":{"type":"object","properties":{
+      "url":{"type":"string"},"targetProject":{"type":"string"},"targetProjectId":{"type":"integer"},"iid":{"type":"integer"},
+      "state":{"type":"string","enum":["opened","closed","merged","locked"]},"draft":{"type":"boolean","description":"null если GitLab не сообщил"},
+      "sourceProjectId":{"type":"integer","description":"null если GitLab не подтвердил source project"},"sourceProject":{"type":"string","description":"canonical path либо null при недоступном/неизвестном source"},
+      "sourceBranch":{"type":"string"},"sourceStatus":{"type":"string","enum":["Available","Unavailable","Unknown"]},
+      "sourceHttpStatus":{"type":"integer","description":"null без source ID, иначе HTTP статуса подтверждения source. 404 не доказывает удаление."},
+      "connectionRevision":{"type":"string"},"observedAt":{"type":"string","format":"date-time"}
+    },"required":["url","targetProject","targetProjectId","iid","state","draft","sourceProjectId","sourceProject","sourceBranch","sourceStatus","sourceHttpStatus","connectionRevision","observedAt"]}}
   ]}
 }

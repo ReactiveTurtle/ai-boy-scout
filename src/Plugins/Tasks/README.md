@@ -5,6 +5,80 @@
 
 ## Текущий срез
 
+## Чекбоксы показа статусов (0.1.28)
+
+Над списком — открытая группа «Показывать статусы», можно отметить несколько
+одновременно. «Все статусы» включает также будущие; «Снять всё» явно показывает
+пустой выбор с подсказкой, а не все задачи. Сохранение выбора — только в браузере
+(не policy Jira/проекта); при ошибке хранения выбор доступен и ошибка видна.
+Устаревший сохранённый ID не пропадает молча. Порядок/цвета статусов прежние.
+
+Private page GET поддерживает repeated`statusIds` до128ID, отсутствие=all,
+`statusIds=`=none. Прежний`statusId` сохранён; смешивание old/new или empty/ID
+отклоняется400. Union применяется ко всем сохранённым наблюдениям до slicing;
+status counts — после assignment/query, до выбора статусов. Ответы ограничены
+25строками UI, прежние cancel/epoch/polling защищают от поздних результатов.
+Нет нового public agent API, host/SDK dependency, внешних запросов или прав.
+Нативные checkbox+fieldset и прежние UI-003/statusBadge, без отдельной библиотеки.
+
+Scoped update0.1.28 `a23e1617-499a-456c-86c1-5b7dfacbd6ee` Succeeded/Running.
+20source/10Chrome-fixture/privateHTTP+restart PASS; actual installed read-only
+Chrome выбрал Review2+INPROGRESS3, получил5из169, reload сохранил выбор и All
+восстановил169. No writes/errors, реальные подписи/кнопки14px без обрезания.
+Скриншот/повтор: `tests/TasksStatusSelectionSmoke/README.md`.
+Это фильтр показа, **не** исключение завершающих статусов из Jira-загрузки или
+автопоиска: отдельный следующий этапR003. Human acceptance ITR-007 ожидается.
+
+## Адресное восстановление MR-чтения (0.1.27)
+
+При ошибке inline-поиска можно создать обращение для текущих project/issue/
+этапа/URL/worktree. Tasks сохраняет только контекст workflow/ответа, не вторую
+копию Jira/GitLab или Inbox. AInbox через существующий IInboxChoiceRequests
+владеет обращением и адресным ответом. Содержание/последствия видны до доставки;
+без подтверждённого AInbox ответа локальное согласие не принимается.
+Retry перечитывает только исходный контекст, rechecks account/link revision;
+defer/cancel не возобновляются автоматически. Неизвестные publish/reply/resolve
+сохраняют original ID. Ответ другого канала замечается worker и UI.
+Это не право включить/установить плагин, сменить token или связать worktree.
+
+Лимит восстановления:1active/0queue на generation, общий для API и worker;
+worker обрабатывает один адрес за tick, bounded128 durable workflows, stop
+завершает scopes/tasks и освобождает admission. Прежние MR2/Jira1 сохраняются.
+Чтение status не создаёт обращений. Свои private UI POST не являются новым
+agent API. Нет изменения host/dependencies/public API/SessionManagement.
+
+Установлена0.1.27, operation `f4fb8b8c-977a-419e-98b7-44b3923a47e6`:
+Succeeded/Completed/Running.19matching+29recovery source fixtures,11Chrome
+fixtures, actual private HTTP/worker/restart/6collections PASS. Installed
+read-only TRAVELLINE-35160→MR1023→existing exact link PASS, recovery GET loaded,
+saved request absent, no real POST. Реальный AInbox/Telegram failure намеренно
+не создавался: negative paths проверены на addressed fixtures. Повтор —
+`tests/TasksMrLinkSmoke/README.md`.0.1.27 отклоняет неправильный MR URL до
+сохранения и корректно завершает адресный retry при исчезнувшей ссылке Jira,
+не подменяя это ошибкой доставки AInbox. Human acceptance ITR-006 ещё ожидается.
+
+## Поиск по связанным MR (0.1.25)
+
+На строке Jira — «Найти по MR», явный проект, remote links выбранной задачи,
+затем «Найти worktree» у нужного MR. Публичный источник обнаруживается по
+lookup/source и find; exact source branch и source repository (включая fork),
+тот же connectionRevision. Jira key в названии ветки не является условием.
+Кандидаты проверяются/показываются по одному, общий MR budget2 без очереди;
+Jira дополнительно использует общий gate1. Автопривязки/remote writes нет.
+«Привязать»/«Заменить связь» — прежний original UUID/CAS/receipt workflow;
+«Уже привязан» не выполняет повторную запись. Старые данные/время сохраняются
+при ошибке обновления; неподтверждённое критичное чтение блокирует сохранение.
+
+Scoped update0.1.25 `c4e18a37-3f9f-49ac-b225-1c983a4a7c11` завершён, настоящий
+read-only Chrome TRAVELLINE-35160→MR!1023→existing exact worktree PASS без изменения
+связи.19source fixtures/6UI fixtures/actual private legacy-link restart PASS.
+Команды/скриншоты: `tests/TasksMrLinkSmoke/README.md`;
+факты/границы: `docs/research/wish-000006-jira-mr-worktree.md`.
+В0.1.25 missing-owner durable AInbox recovery ещё не был реализован;
+последующая0.1.27 закрывает этот срез в пределах описанных выше проверок.
+Это owner UI endpoints, не новый agent API или право агента автоматически
+привязывать/запускать поиск. Контракты host и зависимости manifest не расширены.
+
 ## Поиск существующего worktree и страницы (0.1.18)
 
 Кнопка «Найти worktree с ИИ» требует явного выбора проекта, сохранённого профиля

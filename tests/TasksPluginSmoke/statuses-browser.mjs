@@ -26,7 +26,7 @@ try {
   assert.deepEqual(await ids(), ['4', '3']);
   // Persist once, lose only its ACK, then reconcile on reload without another POST.
   await page.route(statusPath, async route => { if (route.request().method() !== 'POST') return route.continue(); const response = await route.fetch(); assert.equal(response.status(), 200); await route.abort('failed'); });
-  await editor.getByRole('button', { name: 'Сохранить порядок и цвета', exact: false }).click();
+   await editor.getByRole('button', { name: 'Сохранить настройки статусов', exact: false }).click();
   await editor.getByRole('button', { name: 'Проверить квитанцию', exact: true }).waitFor();
   await editor.getByText('Настройки не сохранены', { exact: true }).waitFor();
   await page.waitForFunction(() => { const node = document.querySelector('tg-tasks')?.shadowRoot?.querySelector('tg-jira-status-settings'); return !!node?.pending && !node.busy; });
@@ -34,7 +34,7 @@ try {
   await page.unroute(statusPath); await page.reload({ waitUntil: 'domcontentloaded' });
   await main.getByRole('button', { name: 'Настройки', exact: true }).click();
   await page.waitForFunction(() => { const node = document.querySelector('tg-tasks')?.shadowRoot?.querySelector('tg-jira-status-settings'); return node?.snapshot && !node.pending && !node.dirty; });
-  assert.deepEqual(await ids(), ['4', '3']); assert.equal(await editor.locator('[data-status-id="4"] input').inputValue(), '#0000ff');
+   assert.deepEqual(await ids(), ['4', '3']); assert.equal(await editor.locator('[data-status-id="4"] input[type=color]').inputValue(), '#0000ff');
   assert.equal(posts.filter(path => path.endsWith('/jira/statuses')).length, 1, 'Reload repeated status POST');
   await main.getByRole('button', { name: 'Задачи', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('tg-tasks')?.shadowRoot?.querySelector('tg-jira-monitor')?.snapshot?.statuses?.[0]?.id === '4');
@@ -47,19 +47,19 @@ try {
   await main.getByRole('button', { name: 'Настройки', exact: true }).click(); await editor.locator('[data-status-id="9"]').waitFor();
   assert.deepEqual(await ids(), ['9', '4', '3']); await setColor('3', '#ff8800');
   await generation(4); await main.evaluate(async node => { const project = node.projectId; for (let count = 0; count < 60; count++) { const value = await node.request(`/api/plugins/tasks/projects/${project}/jira/statuses`); if (value.items[0]?.id === '10') return; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error('New status not discovered'); });
-  await editor.getByRole('button', { name: 'Сохранить порядок и цвета', exact: false }).click();
+   await editor.getByRole('button', { name: 'Сохранить настройки статусов', exact: false }).click();
   await editor.getByText('Статусы или настройки изменились', { exact: true }).waitFor();
-  assert.equal(await editor.locator('[data-status-id="3"] input').inputValue(), '#ff8800');
+   assert.equal(await editor.locator('[data-status-id="3"] input[type=color]').inputValue(), '#ff8800');
   await editor.getByRole('button', { name: 'Применить мой черновик к новой редакции', exact: true }).click();
   assert.deepEqual(await ids(), ['10', '9', '4', '3']);
-  await editor.getByRole('button', { name: 'Сохранить порядок и цвета', exact: false }).click();
+   await editor.getByRole('button', { name: 'Сохранить настройки статусов', exact: false }).click();
   await page.waitForFunction(() => { const node = document.querySelector('tg-tasks')?.shadowRoot?.querySelector('tg-jira-status-settings'); return node?.snapshot && !node.dirty && !node.pending; });
   await editor.evaluate(node => node.scrollIntoView({ block: 'start' })); await page.evaluate(() => scrollBy(0, -80));
   await geometry('settings-new-first-wide'); await shot('status-settings-new-first-wide.png');
   await setColor('3', '#112233');
   await page.route(statusPath, route => route.request().method() === 'GET' ? route.fulfill({ status: 503, json: { error: 'Owned browser fixture: settings read failed.' } }) : route.continue());
   await editor.getByRole('button', { name: 'Перечитать', exact: false }).click(); await editor.getByText('Настройки статусов не прочитаны', { exact: true }).waitFor();
-  assert.equal(await editor.locator('[data-status-id="3"] input').inputValue(), '#112233'); await shot('status-fixture-read-error-wide.png');
+   assert.equal(await editor.locator('[data-status-id="3"] input[type=color]').inputValue(), '#112233'); await shot('status-fixture-read-error-wide.png');
   await page.unroute(statusPath); await editor.getByRole('button', { name: 'Перечитать', exact: false }).click();
   await page.waitForFunction(() => !document.querySelector('tg-tasks')?.shadowRoot?.querySelector('tg-jira-status-settings')?.reading);
   await editor.getByRole('button', { name: 'Отменить изменения', exact: true }).click();
@@ -69,7 +69,7 @@ try {
   await page.waitForFunction(() => innerWidth < 600);
   await editor.evaluate(node => node.scrollIntoView({ block: 'start' })); await page.evaluate(() => scrollBy(0, -80));
   await geometry('settings-narrow'); await shot('status-settings-narrow-top.png');
-  await editor.getByRole('button', { name: 'Сохранить порядок и цвета', exact: false }).scrollIntoViewIfNeeded(); await shot('status-settings-narrow-actions.png');
+   await editor.getByRole('button', { name: 'Сохранить настройки статусов', exact: false }).scrollIntoViewIfNeeded(); await shot('status-settings-narrow-actions.png');
   await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'maximized' } });
   await main.getByRole('button', { name: 'Задачи', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('tg-tasks')?.shadowRoot?.querySelector('tg-jira-monitor')?.snapshot?.statuses?.[0]?.id === '10');
