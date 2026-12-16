@@ -162,6 +162,26 @@ UUID/revisions сохранены. Реальных SM Start/Stop/build и по�
 Command-only пакет ещё требует следующего coordinated update, installed UI не
 объявляется проверенным этим host-only bootstrap.
 
+### Локальный command-only cutover —17Dec2026
+
+Штатный coordinated updater `0580b69f-85eb-4ee8-af74-c693b4ea6eef` заменил SM1.0.7.2
+на project command-only2.0.0 и вывел application-launch1.3.7 из активного каталога.
+Оба journals Confirmed/ExecutionPossible=true; originals/данные/audit сохранены,
+file-only rollback не разрешён. Exact native RestartPrepared включал новый root
+application admission. Binding/revision1, project flags и4Completed/close истории
+проверены после установки. Canonical control подключён отдельным local host config;
+GET absent UUID вернул адресный controlContract/not-found без Start/Stop/build.
+
+Installed visible maximized Chrome GET-only PASS:
+`D:/Projects/boy-scout-sm-cutover/artifacts/sm-cutover-installed-r2`. Проверены все4
+истории в34756/34846/недоступной35154, пять индикаторов, канонические controls после
+завершения первичного наблюдения, Space/Escape/focus. PNG просмотрены; реальных SM
+Start/Stop/build и повторов решений не было. Первый r1 screenshot показывал ещё
+первичное чтение; r2 явно дождался ready/complete и доступности пяти Start controls.
+Это не E2E бизнес-функций ServiceManagement и не запуск реальных API/БД/Docker.
+Проектный пакет и canonical kit по выбору пользователя остаются только локальными;
+source/release record — в отдельных Git владельцев, не в host/корпоративном репозитории.
+
 Сохранённый source добавляет обязательную root application admission перед restart
 и подключает coordinated replacement/retirement к полному updater. Контракт находится
 в ModuleContracts.Applications. Actual production root policy/HTTP/SQLite/own process
