@@ -143,6 +143,56 @@ await using (var f = new Fixture(Path.Combine(output, "paging")))
     Check(!pageJson.Contains("PRIVATE-CONTEXT-PATH") && !pageJson.Contains("private-model") && !pageJson.Contains("Private reason") && !pageJson.Contains("chatId"), "Board progress exposed native/context/candidate details.");
     results.Add("server25/25/12 pages + global search/status before paging/natural order/full counts/limits/clamp");
 }
+await using (var f = new Fixture(Path.Combine(output, "terminal-old-queue")))
+{
+    var input = f.Input(); await f.Start("1", input);
+    new JiraStatuses(f.Store).Save(null, new(Guid.NewGuid(), 0, [new("3", "#64748b", true)]));
+    await f.Tick(token); Check(f.Read("1").State == "Deferred" && f.Chats.Creates == 0 && f.Runs.Submits == 0 && f.Inbox.Publishes == 0, "Old terminal search was automatically executed or opened a new setup question.");
+    var resume = new SearchCommand(Guid.NewGuid(), "resume"); await f.Use(search => search.Command(f.Project, "1", input.RequestId, resume, token));
+    f.Restart(); await f.Use(search => search.Command(f.Project, "1", input.RequestId, resume, token)); await f.Tick(token);
+    Check(f.Read("1").State == "Deferred" && f.Chats.Creates == 0, "Restart/replay restored a terminal manual permit.");
+    await f.Use(search => search.Command(f.Project, "1", input.RequestId, new(Guid.NewGuid(), "resume"), token)); await f.Tick(token);
+    Check(f.Read("1").State == "Completed" && f.Chats.Creates == 1 && f.Runs.Submits == 1, "Fresh explicit terminal resume was blocked.");
+    results.Add("terminal policy pauses old queued search; restart/control replay cannot restore generation permit; explicit resume works");
+}
+await using (var f = new Fixture(Path.Combine(output, "terminal-new-start")))
+{
+    new JiraStatuses(f.Store).Save(null, new(Guid.NewGuid(), 0, [new("3", "#64748b", true)]));
+    var input = f.Input(); await f.Start("1", input); await f.Tick(token);
+    Check(f.Read("1").State == "Completed" && f.Runs.Submits == 1, "New explicit search for terminal task did not run.");
+    await f.Start("2", f.Input()); f.Restart(); await f.Tick(token);
+    Check(f.Read("2").State == "Deferred" && f.Chats.Creates == 1 && f.Runs.Submits == 1, "Queued terminal manual start auto-resumed after restart.");
+    results.Add("new manual terminal Start allowed only current generation; host restart pauses pending original");
+}
+await using (var f = new Fixture(Path.Combine(output, "terminal-inflight")))
+{
+    f.Runs.Hold = true; var input = f.Input(); await f.Start("1", input); var running = f.Tick(token); await f.Runs.Entered.Task.WaitAsync(token);
+    var chat = f.Runs.Last!.ChatId;
+    new JiraStatuses(f.Store).Save(null, new(Guid.NewGuid(), 0, [new("3", "#64748b", true)]));
+    f.Runs.Release.TrySetResult(); await running;
+    Check(f.Read("1").State == "Deferred" && f.Inbox.Publishes == 0 && f.Store.Read(null, s => s.Searches!.Single().ChatId) == chat, "In-flight policy change lost chat/history or created a setup question.");
+    f.Runs.Hold = false; await f.Use(search => search.Command(f.Project, "1", input.RequestId, new(Guid.NewGuid(), "resume"), token)); await f.Tick(token);
+    Check(f.Read("1").State == "Completed" && f.Chats.Creates == 1 && f.Runs.Submits == 1 && !f.Runs.Last!.MaySubmit, "Manual terminal continuation replaced original prompt/chat.");
+    results.Add("in-flight terminal policy rechecked by guard; manual continuation retains exact chat/input without duplicate prompt");
+}
+await using (var f = new Fixture(Path.Combine(output, "terminal-old-decision")))
+{
+    f.Catalog.Loaded = false; var input = f.Input(); await f.Start("1", input); await f.Tick(token);
+    Check(f.Read("1").State == "WaitingDecision", "Expected saved setup decision.");
+    new JiraStatuses(f.Store).Save(null, new(Guid.NewGuid(), 0, [new("3", "#64748b", true)]));
+    f.Catalog.Loaded = true; await f.Decide("1", "retry", token); await f.Tick(token);
+    Check(f.Read("1").State == "Deferred" && f.Chats.Creates == 0 && f.Runs.Submits == 0, "Old setup reply resumed terminal search without fresh manual action.");
+    results.Add("old addressed setup retry does not override terminal search policy");
+}
+await using (var f = new Fixture(Path.Combine(output, "terminal-held-catalog")))
+{
+    await f.Start("1", f.Input()); f.Catalog.Hold = true;
+    var pending = f.Tick(token); await f.Catalog.Entered.Task.WaitAsync(token);
+    new JiraStatuses(f.Store).Save(null, new(Guid.NewGuid(), 0, [new("3", "#64748b", true)]));
+    f.Catalog.Release.TrySetResult(); await pending;
+    Check(f.Read("1").State == "Deferred" && f.Chats.Creates == 0 && f.Runs.Submits == 0, "Policy change during async guard catalog read passed final admission.");
+    results.Add("terminal policy rechecked after delayed catalog guard before native execution");
+}
 await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { passed = true, productionSource = true, fakeCapabilities = true, installed = false, liveLlm = false, scenarios = results }, new JsonSerializerOptions { WriteIndented = true }), token);
 Console.WriteLine("PASS worktree search: " + results.Count + " scenario groups. " + output);
 
@@ -200,13 +250,16 @@ sealed class Profiles : IPluginAiProfiles
 sealed class Catalog : IPluginPublicApi
 {
     internal string Path = ""; internal bool Loaded = true, TreeAvailable = true;
+    internal bool Hold;
+    internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Task<JsonObject> CatalogAsync(Guid? project, CancellationToken ct) => Task.FromResult(JsonNode.Parse("""{"plugins":[{"id":"catalog-fixture","available":true,"contributionSlots":["repository.content"]}]}""")!.AsObject());
-    public Task<JsonObject> DescribeAsync(string plugin, Guid? project, CancellationToken ct) => Task.FromResult(JsonNode.Parse("""{"contractVersion":"1.0","api":{"operations":[{"id":"catalog.read","method":"GET","readOnly":true,"responseSchema":{"properties":{"snapshot":{"properties":{"worktrees":{"type":"array"}}}}}}]}}""")!.AsObject());
-    public Task<JsonObject> ReadAsync(string plugin, string operation, string version, Guid? project, JsonObject args, CancellationToken ct)
+    public Task<JsonObject> DescribeAsync(string plugin, Guid? project, CancellationToken ct) => Task.FromResult(JsonNode.Parse("""{"available":true,"contractVersion":"1.0","api":{"operations":[{"id":"catalog.read","method":"GET","readOnly":true,"responseSchema":{"properties":{"snapshot":{"properties":{"worktrees":{"type":"array"}}}}}}]}}""")!.AsObject());
+    public async Task<JsonObject> ReadAsync(string plugin, string operation, string version, Guid? project, JsonObject args, CancellationToken ct)
     {
         if (plugin != "catalog-fixture" || operation != "catalog.read") throw new Exception("Unexpected public API read.");
+        if (Hold) { Entered.TrySetResult(); await Release.Task.WaitAsync(ct); }
         var trees = new JsonArray(); if (TreeAvailable) trees.Add(new JsonObject { ["path"] = Path, ["branch"] = "feature/TASK-1", ["exists"] = true, ["prunable"] = false });
-        return Task.FromResult(new JsonObject { ["statusCode"] = 200, ["body"] = new JsonObject { ["loaded"] = Loaded, ["error"] = null, ["observedAt"] = DateTimeOffset.UtcNow.ToString("O"), ["snapshot"] = new JsonObject { ["worktrees"] = trees } } });
+        return new JsonObject { ["statusCode"] = 200, ["body"] = new JsonObject { ["loaded"] = Loaded, ["error"] = null, ["observedAt"] = DateTimeOffset.UtcNow.ToString("O"), ["snapshot"] = new JsonObject { ["worktrees"] = trees } } };
     }
 }
 sealed class Chats : IChatSessions
@@ -260,9 +313,9 @@ sealed class Inbox : IInboxChoiceRequests
     }
     public Task ResolveAsync(long id, string option, string outcome, string? message, CancellationToken ct)
     {
-        ResolveCalls++; if (outcome != "applied") throw new Exception("Invalid AInbox outcome.");
+        ResolveCalls++; if (outcome is not ("applied" or "rejected")) throw new Exception("Invalid AInbox outcome.");
         var row = requests.Single(row => row.Value.Request.Id == id); if (row.Value.Request.Reply?.OptionId != option) throw new Exception("Wrong option.");
-        if (row.Value.Request.Status != "applied") { Applied++; requests[row.Key] = (row.Value.Payload, row.Value.Request with { Status = "applied" }); }
+        if (row.Value.Request.Status != outcome) { if (outcome == "applied") Applied++; requests[row.Key] = (row.Value.Payload, row.Value.Request with { Status = outcome }); }
         if (LoseResolveAck) { LoseResolveAck = false; throw new HttpRequestException("Lost resolve ACK"); } return Task.CompletedTask;
     }
     public Task<IReadOnlyList<InboxChoiceRequest>> ListAsync(string? status, CancellationToken ct) => throw new Exception("No broad inbox enumeration.");

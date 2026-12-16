@@ -22,7 +22,7 @@ var repos = new Dictionary<Guid, string> { [first] = Path.Combine(output, "repo-
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8)); var token = deadline.Token;
 foreach (var root in repos.Values)
 { Directory.CreateDirectory(root); await Git(root, "init", "--initial-branch=main"); await Git(root, "config", "user.name", "Owned fixture"); await Git(root, "config", "user.email", "fixture@example.invalid"); await File.WriteAllTextAsync(Path.Combine(root, "file.txt"), "fixture\n", token); await Git(root, "add", "file.txt"); await Git(root, "commit", "-m", "Owned fixture baseline"); }
-var settings = new Settings(); var planner = new Planner(); var choices = new ChoicesFixture(); var monitoring = new MonitoringFixture { SprintScenario = true, StatusScenario = args.Contains("--status-selection"), StatusGeneration = 0, SprintClosed = false };
+var settings = new Settings(); var planner = new Planner(); var choices = new ChoicesFixture(); var monitoring = new MonitoringFixture { SprintScenario = true, StatusScenario = args.Contains("--status-selection") || args.Contains("--terminal-policy"), TerminalScenario = args.Contains("--terminal-policy"), StatusGeneration = 0, SprintClosed = false };
 const string secret = "owned-worktree-jira-fixture-not-a-credential";
 var jiraBuilder = WebApplication.CreateSlimBuilder(); jiraBuilder.Logging.ClearProviders(); jiraBuilder.WebHost.UseUrls("http://127.0.0.1:0"); await using var jira = jiraBuilder.Build(); monitoring.Map(jira, secret); new SourceFixture().Map(jira, secret);
 jira.MapGet("/jira/rest/api/2/myself", () => new { key = "stable-person", name = "person", displayName = "Fixture user", active = true }); await jira.StartAsync(token);
@@ -39,7 +39,7 @@ for (var round = 0; round < 2; round++)
     { for (var n = 0; n < 180; n++) { var value = await Get(path); if (condition(value)) return value; await Task.Delay(150, token); } throw new Exception("State not reached: " + path); }
     var catalog = await Get("/api/plugins"); Check(catalog["errors"]!.AsArray().Count == 0, "Plugin load error: " + catalog);
     if (round == 1)
-    { var restored = await Get(board + "/jira/monitor"); Check(restored["monitor"]!["items"]!.AsArray().Any(row => row!["issue"]!["id"]!.GetValue<string>() == "9001" && row["worktree"] is not null), "Restart lost link"); if (args.Contains("--mr-recovery")) Check((await Get(prefix + "/jira/issues/9001/mr-recovery"))["recovery"]?["state"]?.GetValue<string>() == "Canceled", "Restart lost addressed MR recovery"); await app.StopAsync(token); break; }
+    { var restored = await Get(board + "/jira/monitor"); Check(restored["monitor"]!["items"]!.AsArray().Any(row => row!["issue"]!["id"]!.GetValue<string>() == "9001" && row["worktree"] is not null), "Restart lost link"); if (args.Contains("--terminal-policy")) Check((await Get(board + "/jira/statuses"))["items"]!.AsArray().All(row => row!["terminal"]?.GetValue<bool>() == true), "Restart lost terminal policy"); if (args.Contains("--mr-recovery")) Check((await Get(prefix + "/jira/issues/9001/mr-recovery"))["recovery"]?["state"]?.GetValue<string>() == "Canceled", "Restart lost addressed MR recovery"); await app.StopAsync(token); break; }
     await Until(value => value["ready"]?.GetValue<bool>() == true, board + "/status");
     await Post(board + "/jira/setup", new { requestId = Guid.NewGuid(), expectedRevision = 0, sourceUrl = jiraUrl + "/secure/RapidBoard.jspa?rapidView=58&quickFilter=3451" });
     await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = 0, action = "start" });
@@ -198,6 +198,22 @@ for (var round = 0; round < 2; round++)
     }
     var state = await Get(board + "/jira/monitor");
     await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = state["monitor"]!["revision"]!.GetValue<int>(), action = "pause" });
+    if (args.Contains("--terminal-policy"))
+    {
+        var before = await Get(board + "/jira/monitor"); var statuses = await Get(board + "/jira/statuses");
+        Check(statuses["items"]!.AsArray().All(row => row!["terminal"] is null), "Legacy status defaults are not false/omitted");
+        var input = new { requestId = Guid.NewGuid(), expectedRevision = statuses["revision"]!.GetValue<int>(), rules = statuses["items"]!.AsArray().Select(row => new { id = row!["id"]!.GetValue<string>(), color = row["color"]!.GetValue<string>(), terminal = true }).ToArray() };
+        await Post(board + "/jira/statuses", input); await Post(board + "/jira/statuses", input);
+        var changed = await Get(board + "/jira/monitor");
+        Check(changed["monitor"]!["revision"]!.GetValue<int>() == before["monitor"]!["revision"]!.GetValue<int>() + 1 && JsonNode.DeepEquals(changed["monitor"]!["items"], before["monitor"]!["items"]), "Terminal save/replay changed history/links or invalidated revision twice");
+        var batches = monitoring.Batches;
+        await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = changed["monitor"]!["revision"]!.GetValue<int>(), action = "refresh" });
+        await Until(value => value["monitor"]?["lastCycleAt"]?.GetValue<string>() != changed["monitor"]?["lastCycleAt"]?.GetValue<string>(), board + "/jira/monitor");
+        var after = await Get(board + "/jira/monitor");
+        Check(monitoring.Batches == batches && JsonNode.DeepEquals(before["monitor"]!["items"], after["monitor"]!["items"]), "Terminal cycle refreshed known tasks or removed links/history");
+        await Post(board + "/jira/monitor", new { requestId = Guid.NewGuid(), expectedRevision = after["monitor"]!["revision"]!.GetValue<int>(), action = "pause" });
+        await File.WriteAllTextAsync(Path.Combine(output, "terminal-policy-http.json"), JsonSerializer.Serialize(new { passed = true, actualPrivateHttp = true, terminalDefaultsFalse = true, saveReplay = true, historyLinksRetained = true, terminalCycleSkipsKnown = true, noLiveJira = true }), token);
+    }
     await File.WriteAllTextAsync(Path.Combine(output, "before-browser.json"), JsonSerializer.Serialize(new { passed = true, actualPrivateApis = true, realGitCreator = true, noAutoLink = true, cas = true, idempotentCreate = true, queueBound = 16, queuedCancel = true, privateApiSharesAdmission = true, question = true, createdUnlinkedProtectsNewLink = true, ainboxUnavailableRetryDeferDecline = true, planner.Maximum, planner.Calls, collectionsChecked = false }), token);
     if (args.Contains("--browser"))
     { Check((await http.GetStringAsync("/extensions/tasks", token)).Contains("<html", StringComparison.OrdinalIgnoreCase), "Fixture UI HTTP not ready"); var start = new ProcessStartInfo("node") { UseShellExecute = false }; foreach (var arg in new[] { "tests/TasksWorktreeActionsSmoke/browser.mjs", app.Urls.Single(), first.ToString(), output }) start.ArgumentList.Add(arg); using var browser = Process.Start(start)!; await browser.WaitForExitAsync(token); Check(browser.ExitCode == 0, "Visible Chrome failed"); }

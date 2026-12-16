@@ -9,6 +9,7 @@ sealed class MonitoringFixture
 {
     internal bool OtherAccount, HoldSecondPage, Reassigned;
     internal bool StatusScenario;
+    internal bool TerminalScenario;
     internal int StatusGeneration;
     internal bool SprintScenario;
     internal bool SprintClosed;
@@ -35,6 +36,10 @@ sealed class MonitoringFixture
                     try { await Release.Task.WaitAsync(http.RequestAborted); }
                     catch (OperationCanceledException) { Cancelled.TrySetResult(); throw; }
                 }
+            }
+            else if (TerminalScenario && jql == "assignee = currentUser() AND status NOT IN (3,4) ORDER BY id ASC")
+            {
+                Interlocked.Increment(ref Searches); ids = [];
             }
             else if (jql.StartsWith("id in (", StringComparison.Ordinal) && jql.EndsWith(") ORDER BY id ASC", StringComparison.Ordinal))
             {

@@ -19,5 +19,5 @@ export function statusBadge(color) {
 export function rebaseStatuses(draft, latest) {
   const old = new Map(draft.map(row => [row.id, row]));
   const known = new Map(latest.map(row => [row.id, row]));
-  return [...latest.filter(row => !old.has(row.id)), ...draft.filter(row => known.has(row.id)).map(row => ({ ...known.get(row.id), color: row.color }))];
+  return [...latest.filter(row => !old.has(row.id)), ...draft.filter(row => known.has(row.id)).map(row => ({ ...known.get(row.id), color: row.color, ...(typeof row.terminal === 'boolean' ? { terminal: row.terminal } : {}) }))];
 }

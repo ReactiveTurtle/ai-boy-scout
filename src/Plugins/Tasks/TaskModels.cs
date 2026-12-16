@@ -39,14 +39,14 @@ internal sealed record MonitorProblemView(string Code, string Message, long? Dec
 internal sealed record JiraMonitorStatus(bool Enabled, int Revision, DateTimeOffset StartedAt, JiraAccount? Account,
     IReadOnlyList<ObservedJiraTask> Items, DateTimeOffset? LastReadAt, DateTimeOffset? LastCycleAt, MonitorProblemView? Problem);
 internal sealed record MonitorView(Guid? ProjectId, JiraMonitorStatus? Monitor, bool Active, bool Queued, IReadOnlyList<JiraStatusRule> Statuses, IReadOnlyList<JiraCreationStatus>? Creations = null);
-internal sealed record JiraStatusRule(string Id, string Name, string Color);
+internal sealed record JiraStatusRule(string Id, string Name, string Color, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Terminal = false);
 internal sealed record JiraStatusPreferences(int Revision, List<JiraStatusRule> Rules);
-internal sealed record JiraStatusRow(string Id, string Name, string Color, int Count);
+internal sealed record JiraStatusRow(string Id, string Name, string Color, int Count, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Terminal = false);
 internal sealed record JiraStatusSettingsView(Guid? ProjectId, int Revision, IReadOnlyList<JiraStatusRow> Items);
 internal sealed record BoardSource(Guid ProjectId, string Name, int Tasks);
 internal sealed record BoardStatus(bool Ready, IReadOnlyList<BoardSource> Sources, string? Error = null, Guid? LegacyProjectId = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record InitializeBoard(Guid RequestId, Guid? SourceProjectId);
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record JiraStatusInput(string Id, string Color);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record JiraStatusInput(string Id, string Color, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Terminal = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] internal sealed record SaveJiraStatuses(Guid RequestId, int ExpectedRevision, IReadOnlyList<JiraStatusInput> Rules);
 public sealed record WorktreeChoice(string Directory, string? Branch);
 public sealed record WorktreeCatalog(string? PluginId, bool Loaded, IReadOnlyList<WorktreeChoice> Items, DateTimeOffset? ObservedAt, string? Error);

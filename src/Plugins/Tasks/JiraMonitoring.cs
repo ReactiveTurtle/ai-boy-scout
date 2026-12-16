@@ -90,6 +90,7 @@ internal sealed class JiraMonitoring(TaskStore store, JiraSettings settings, Jir
         if (monitor is not { Enabled: true } || monitor.NextAt > DateTimeOffset.UtcNow) return;
         if (monitor.Problem is not null) { await Decision(project, monitor, token); return; }
         var revision = settings.Read(project).Revision;
+        var terminal = store.Read(project, JiraStatuses.TerminalIds);
         try
         {
             if (monitor.Account is null)
@@ -100,7 +101,7 @@ internal sealed class JiraMonitoring(TaskStore store, JiraSettings settings, Jir
             }
             if (monitor.Phase == "discover")
             {
-                var page = await jira.Assigned(project, monitor.Account, monitor.Cursor, token); await Guard(project, token);
+                var page = await jira.Assigned(project, monitor.Account, monitor.Cursor, token, terminal.ToArray()); await Guard(project, token);
                 Save(project, monitor, page.ConnectionRevision, current =>
                 {
                     var items = current.Items.ToList(); var capacity = false;
@@ -119,18 +120,28 @@ internal sealed class JiraMonitoring(TaskStore store, JiraSettings settings, Jir
             }
             else
             {
-                var group = monitor.Items.Skip(monitor.Cursor).Take(50).ToArray();
-                if (group.Length == 0) { await Guard(project, token); Save(project, monitor, revision, Complete); return; }
+                var segment = monitor.Items.Skip(monitor.Cursor).Take(50).ToArray();
+                if (segment.Length == 0) { await Guard(project, token); Save(project, monitor, revision, Complete); return; }
+                var group = segment.Where(row => !terminal.Contains(row.Issue.StatusId)).ToArray();
+                if (group.Length == 0)
+                {
+                    await Guard(project, token);
+                    Save(project, monitor, revision, current => current.Cursor + segment.Length >= current.Items.Count ? Complete(current) : current with { Cursor = current.Cursor + segment.Length, NextAt = DateTimeOffset.UtcNow }); return;
+                }
                 var page = await jira.Tracked(project, monitor.Account, group.Select(row => row.Issue.Id).ToArray(), token); await Guard(project, token);
                 Save(project, monitor, page.ConnectionRevision, current =>
                 {
                     var returned = page.Items.ToDictionary(row => row.Id, StringComparer.Ordinal);
                     var items = current.Items.ToList();
-                    for (var index = monitor.Cursor; index < monitor.Cursor + group.Length; index++)
+                    var requested = group.Select(row => row.Issue.Id).ToHashSet(StringComparer.Ordinal);
+                    for (var index = monitor.Cursor; index < monitor.Cursor + segment.Length; index++)
+                    {
+                        if (!requested.Contains(items[index].Issue.Id)) continue;
                         items[index] = returned.TryGetValue(items[index].Issue.Id, out var issue)
                             ? items[index] with { Issue = issue, ReadAt = page.ObservedAt, Error = null }
                             : items[index] with { Error = "Jira не вернула задачу: она удалена или недоступна этому аккаунту. Прежние данные сохранены; проверьте доступ по ссылке Jira и повторите обновление." };
-                    var next = current with { Items = items, Account = page.Account, Cursor = current.Cursor + group.Length, LastReadAt = page.ObservedAt, NextAt = DateTimeOffset.UtcNow };
+                    }
+                    var next = current with { Items = items, Account = page.Account, Cursor = current.Cursor + segment.Length, LastReadAt = page.ObservedAt, NextAt = DateTimeOffset.UtcNow };
                     return next.Cursor >= items.Count ? Complete(next) : next;
                 });
             }

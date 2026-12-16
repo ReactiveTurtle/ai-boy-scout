@@ -21,14 +21,16 @@ internal sealed partial class JiraSource
         new JiraAccountRead(await AccountCore(credentials, cancellation), credentials.Revision, DateTimeOffset.UtcNow), token);
 
     // One bounded page per call; never infer reassignment from absence in a changing search.
-    internal Task<JiraAssignedPage> Assigned(Guid? project, JiraAccount expected, int startAt, CancellationToken token)
+    internal Task<JiraAssignedPage> Assigned(Guid? project, JiraAccount expected, int startAt, CancellationToken token, IReadOnlyList<string>? excludedStatuses = null)
     {
         if (startAt < 0 || startAt > AssignedMaximumStart) throw new ArgumentException("Страница назначений должна быть от 0 до 10000. Достигнутый предел не означает конец списка.");
+        if (excludedStatuses?.Count > 128 || excludedStatuses?.Any(id => !JiraStatuses.NumericId(id)) == true) throw new ArgumentException("Исключения загрузки должны содержать до 128 числовых ID статусов Jira.");
+        var excluded = (excludedStatuses ?? []).ToHashSet(StringComparer.Ordinal);
         return ReadTasks(project, async (credentials, cancellation) =>
         {
             var account = await PinnedAccount(credentials, expected, cancellation);
             var sprint = await SprintField(credentials, cancellation);
-            var jql = Uri.EscapeDataString("assignee = currentUser() ORDER BY id ASC");
+            var jql = Uri.EscapeDataString("assignee = currentUser()" + (excluded.Count == 0 ? "" : " AND status NOT IN (" + string.Join(',', excluded.Order(StringComparer.Ordinal)) + ")") + " ORDER BY id ASC");
             using var data = await Get(credentials, $"/rest/api/2/search?jql={jql}&startAt={startAt.ToString(CultureInfo.InvariantCulture)}&maxResults=50&fields={IssueProjection(sprint)}", 1024 * 1024, cancellation);
             var root = data.RootElement;
             var actualStart = root.GetProperty("startAt").GetInt32();
@@ -42,7 +44,7 @@ internal sealed partial class JiraSource
             var end = checked(startAt + items.Length);
             if (items.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != items.Length ||
                 items.Select(item => item.Key).Distinct(StringComparer.Ordinal).Count() != items.Length ||
-                items.Any(item => item.AssigneeKey != account.Key) ||
+                items.Any(item => item.AssigneeKey != account.Key || excluded.Contains(item.StatusId)) ||
                 items.Length > 0 && end > total || items.Length == 0 && startAt < total)
                 throw TasksShape();
             // A smaller server-side page is legitimate. Advance by received items, not 50.

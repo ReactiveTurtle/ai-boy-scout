@@ -27,7 +27,7 @@ internal sealed class JiraBoardPage(TaskStore store, MonitorWork work)
                 .Where(row => text.Length == 0 || new[] { row.Issue.Key, row.Issue.Title, row.Issue.Status, row.Issue.AssigneeDisplayName }
                     .Any(value => value?.Contains(text, StringComparison.OrdinalIgnoreCase) == true)).ToArray();
             var counts = filtered.GroupBy(row => row.Issue.StatusId).ToDictionary(rows => rows.Key, rows => rows.Count(), StringComparer.Ordinal);
-            var options = rules.Select(rule => new JiraStatusRow(rule.Id, rule.Name, rule.Color, counts.GetValueOrDefault(rule.Id))).ToArray();
+            var options = rules.Select(rule => new JiraStatusRow(rule.Id, rule.Name, rule.Color, counts.GetValueOrDefault(rule.Id), rule.Terminal)).ToArray();
             var positions = rules.Select((rule, index) => (rule.Id, index)).ToDictionary(row => row.Id, row => row.index, StringComparer.Ordinal);
             var natural = CultureInfo.GetCultureInfo("ru-RU").CompareInfo;
             var order = Comparer<ObservedJiraTask>.Create((a, b) =>

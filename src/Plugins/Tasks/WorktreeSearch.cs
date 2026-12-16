@@ -23,6 +23,11 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
         Never select or link automatically, even for one candidate. No extra fields or prose.
         """;
     internal static bool Terminal(string state) => state is "Completed" or "Failed" or "Canceled";
+    internal const string TerminalPauseMessage = "Задача в завершающем статусе. Прежний поиск не возобновляется автоматически; история сохранена. Можно явно продолжить поиск вручную.";
+    private bool TerminalBlocked(ProjectState state, WorktreeSearch job) =>
+        JiraStatuses.IsTerminal(state, job.IssueId) && !admission.AllowsTerminal(job.RequestId, state.Monitor!.Items.Single(row => row.Issue.Id == job.IssueId).Issue.StatusId);
+    private bool TerminalBlocked(WorktreeSearch job) => registry.Read(job.ProjectId, state => TerminalBlocked(state, job));
+    private void DemandTerminalPolicy(WorktreeSearch job) { if (TerminalBlocked(job)) throw new ReadOnlyChatGuardException(TerminalPauseMessage); }
     private static WorktreeSearchStatus Status(WorktreeSearch row) => new(row.RequestId, row.ProjectId, row.IssueId,
         row.ExpectedRevision, row.State, row.Message, row.Model, row.Variant, row.PluginId, row.CatalogAt,
         row.Candidates ?? [], row.Problem is not { } p ? null : new(p.Code, p.Message, p.DecisionId, p.Delivery, p.DeliveryError));
@@ -56,7 +61,8 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
         var profile = await services.GetRequiredService<IPluginAiProfiles>().ReadAsync(project, "tasks", "find-worktree", null, token);
         if (profile.Profile is not { } pair || pair.Model != input.Model || pair.Variant != (input.Variant ?? ""))
             throw new InvalidOperationException("Профиль поиска изменился или не сохранён. Перечитайте профиль; поиск не отправлен.");
-        return registry.Change(project, state =>
+        var granted = false;
+        try { return registry.Change(project, state =>
         {
             if ((state.Searches ?? []).SingleOrDefault(row => row.RequestId == input.RequestId) is { } existing)
             {
@@ -75,8 +81,10 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
             if (item.WorktreeRevision != input.ExpectedRevision) throw new InvalidOperationException("Связь задачи изменилась. Перечитайте карточку.");
             var row = new WorktreeSearch(input.RequestId, project, issue, item.Issue.Key, item.Issue.Title, account.Key, account.BaseUrl,
                 input.ExpectedRevision, directory, pair.Model, pair.Variant, digest, DateTimeOffset.UtcNow);
+            if (JiraStatuses.IsTerminal(state, issue)) { admission.AllowManualTerminal(input.RequestId, item.Issue.StatusId); granted = true; }
             return (state with { Searches = [.. jobs, row] }, new WorktreeSearchView(Status(row)));
-        });
+        }); }
+        catch { if (granted) admission.ForgetTerminal(input.RequestId); throw; }
     }
     private async Task Enabled(Guid project, CancellationToken token)
     {
@@ -86,6 +94,7 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
     private async Task Guard(WorktreeSearch job, CancellationToken token)
     {
         await Enabled(job.ProjectId, token);
+        DemandTerminalPolicy(job);
         var directory = await services.GetRequiredService<IPluginProjectContext>().RepositoryAsync(job.ProjectId, token);
         if (!Same(directory, job.Directory)) throw new ReadOnlyChatGuardException("Репозиторий проекта изменился. Исходный поиск не переносится в другой каталог.");
         var catalog = await tasks.Catalog(job.ProjectId, token);
@@ -93,6 +102,9 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
             throw new ReadOnlyChatGuardException(catalog.Error ?? "Исходный каталог worktree недоступен. Восстановите его подключение.");
         registry.Read(job.ProjectId, state =>
         {
+            // Catalog access above is asynchronous: policy may have changed while
+            // it was pending. Recheck with the final account/link snapshot too.
+            if (TerminalBlocked(state, job)) throw new ReadOnlyChatGuardException(TerminalPauseMessage);
             var current = (state.Searches ?? []).Single(row => row.RequestId == job.RequestId);
             if (current.State != "Running") throw new ReadOnlyChatGuardException("Поиск остановлен; новый запрос не отправляется.");
             var item = state.Monitor?.Items.SingleOrDefault(row => row.Issue.Id == job.IssueId);
@@ -119,6 +131,7 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
             if (job.State == "CancelRequested") { Update(job.ProjectId, job.RequestId, row => row with { State = "Canceled", Message = "Поиск отменён. Worktree и связь не менялись." }); return; }
             await Enabled(job.ProjectId, budget.Token);
             if (job.State == "WaitingDecision") { await Decision(job, budget.Token); return; }
+            DemandTerminalPolicy(job);
             job = Update(job.ProjectId, job.RequestId, row => row.State == "Queued" ? row with { State = "Running", Message = null } : row);
             await Guard(job, budget.Token);
             if (job.Trees is null)
@@ -140,6 +153,7 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
             {
                 if (job.ChatCreationStarted) throw new InvalidOperationException("Исход создания чата неизвестен. Поддержанного поиска чата по этому намерению нет: повтор не создаст другой чат. Можно отложить/отменить поиск либо отдельно доработать восстановление SessionManagement.");
                 job = Update(job.ProjectId, job.RequestId, row => row.State == "Running" ? row with { ChatCreationStarted = true } : throw new ReadOnlyChatGuardException("Поиск остановлен до создания чата."));
+                DemandTerminalPolicy(job);
                 var chat = await services.GetRequiredService<IChatSessions>().CreateAsync(new("Поиск worktree · " + job.Key, job.Directory, null), budget.Token);
                 job = Update(job.ProjectId, job.RequestId, row => row with { ChatId = chat.ChatId });
             }
@@ -168,6 +182,8 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
         {
             var current = Get(next.ProjectId, next.RequestId);
             if (current.State == "CancelRequested") Update(current.ProjectId, current.RequestId, row => row with { State = "Canceled", Message = "Поиск отменён; новые запросы не отправляются. Связь не менялась." });
+            else if (!Terminal(current.State) && TerminalBlocked(current))
+                Update(current.ProjectId, current.RequestId, row => row with { State = "Deferred", Message = TerminalPauseMessage, Problem = null, ReplyIntent = null });
             else if (!Terminal(current.State))
             {
                 if (error is JsonException or ReadOnlyChatModelFailureException or InvalidDataException)
@@ -217,7 +233,8 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
             if (request.ExternalId != p.ExternalId) throw new InvalidOperationException("Адрес обращения не подтверждён.");
             Update(job.ProjectId, job.RequestId, row => row.State == "WaitingDecision" && row.Problem?.ExternalId == p.ExternalId ? row with { Problem = row.Problem with { DecisionId = request.Id, Delivery = request.Status, DeliveryError = null } } : row);
             if (request.Reply is not { OptionId: "retry" or "defer" or "cancel" } reply) return;
-            await inbox.ResolveAsync(request.Id, reply.OptionId, "applied", "Решение принято для исходного поиска. Условия перепроверяются перед продолжением; связь не менялась.", token);
+            var terminalPause = reply.OptionId == "retry" && TerminalBlocked(job);
+            await inbox.ResolveAsync(request.Id, reply.OptionId, terminalPause ? "rejected" : "applied", terminalPause ? TerminalPauseMessage : "Решение принято для исходного поиска. Условия перепроверяются перед продолжением; связь не менялась.", token);
             registry.Change(job.ProjectId, state =>
             {
                 var row = state.Searches!.Single(row => row.RequestId == job.RequestId);
@@ -225,8 +242,8 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
                 var receipts = state.Receipts;
                 if (row.ReplyIntent is { } intent && intent.DecisionId == request.Id && intent.OptionId == reply.OptionId && TaskStore.Prior(state, intent.RequestId, "searchReply", intent.Digest) is null)
                     receipts = [.. receipts, new(intent.RequestId, "searchReply", intent.Digest, null, null, NativeProjectId: job.ProjectId)];
-                var changed = row with { State = reply.OptionId == "retry" ? "Queued" : reply.OptionId == "defer" ? "Deferred" : "Canceled", Problem = null, ReplyIntent = null,
-                    Message = reply.OptionId == "retry" ? "Исходный поиск в очереди; повторный prompt не разрешён." : "Поиск отложен или отменён. Связь не менялась." };
+                var changed = row with { State = terminalPause ? "Deferred" : reply.OptionId == "retry" ? "Queued" : reply.OptionId == "defer" ? "Deferred" : "Canceled", Problem = null, ReplyIntent = null,
+                    Message = terminalPause ? TerminalPauseMessage : reply.OptionId == "retry" ? "Исходный поиск в очереди; повторный prompt не разрешён." : "Поиск отложен или отменён. Связь не менялась." };
                 return (state with { Searches = state.Searches!.Select(row => row.RequestId == job.RequestId ? changed : row).ToList(), Receipts = receipts }, true);
             });
         }
@@ -240,17 +257,25 @@ internal sealed class WorktreeSearchService(JiraRegistry registry, TaskService t
         await Enabled(project, token); registry.DemandRequest(project, input.RequestId);
         Read(project, issue, original);
         var digest = TaskStore.Digest(original + "\n" + JsonSerializer.Serialize(input, TaskJson.Default.SearchCommand));
-        registry.Change(project, state =>
+        var granted = false;
+        try { registry.Change(project, state =>
         {
             if (TaskStore.Prior(state, input.RequestId, "searchCommand", digest) is not null) return (state, false);
             var current = state.Searches!.Single(row => row.RequestId == original && row.ProjectId == project);
             if (input.Action == "cancel" && current.State == "WaitingDecision") throw new InvalidOperationException("Ответьте на адресное обращение отменой, чтобы решение сохранилось в AInbox.");
+            if (input.Action == "resume" && current.State == "Deferred" && JiraStatuses.IsTerminal(state, issue))
+            {
+                var jobs = state.Searches!;
+                if (jobs.Count(row => row.RequestId != original && !Terminal(row.State)) >= 9 || jobs.Count(row => row.RequestId != original && !Terminal(row.State) && row.State is not ("Running" or "CancelRequested")) >= 8) throw new InvalidOperationException("Очередь поиска заполнена. Повторите исходный ручной запрос позже.");
+                admission.AllowManualTerminal(original, state.Monitor!.Items.Single(row => row.Issue.Id == issue).Issue.StatusId); granted = true;
+            }
             var changed = input.Action == "cancel" && !Terminal(current.State) ? current with { State = current.State == "Running" ? "CancelRequested" : "Canceled", Message = "Запрошена отмена поиска; связь не менялась." } :
                 input.Action == "resume" && current.State == "Deferred" ? current with { State = "Queued", Message = null } : current;
             return (state with { Searches = state.Searches!.Select(row => row.RequestId == original ? changed : row).ToList(),
                 Receipts = [.. state.Receipts, new(input.RequestId, "searchCommand", digest, null, null, NativeProjectId: project)] }, true);
-        });
-        if (input.Action == "cancel") admission.Cancel(original);
+        }); }
+        catch { if (granted) admission.ForgetTerminal(original); throw; }
+        if (input.Action == "cancel") { admission.ForgetTerminal(original); admission.Cancel(original); }
         if (input.Action == "publish") { using var slot = admission.TryEnter(token); if (slot is not null) await Decision(Get(project, original), token); }
         return Read(project, issue, original);
     }

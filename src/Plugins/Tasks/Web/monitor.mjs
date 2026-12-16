@@ -192,7 +192,7 @@ class JiraMonitor extends PluginWidget {
     return html`<article class="monitor-row" role="listitem" data-jira-id=${row.issue.id} aria-labelledby=${`jira-title-${row.issue.id}`}>
       <div class="monitor-row-header"><a target="_blank" rel="noopener noreferrer" href=${`${monitor.account.baseUrl}/browse/${encodeURIComponent(row.issue.key)}`}>${row.issue.key}${icon('open_in_new')}</a><h3 id=${`jira-title-${row.issue.id}`}>${row.issue.title}</h3><span class="badge" style=${styleMap(statusBadge(colors.get(row.issue.statusId)))}>${row.issue.status}</span></div>
       <div class="issue-meta">${this.sprintsView(row.issue)}<span>${icon('person')}${row.issue.assigneeDisplayName ?? 'Не назначена'}</span><span class="hint">В наблюдении с ${date(row.firstObservedAt)} · Прочитано ${date(row.readAt)}</span></div>
-      <tg-jira-worktree .global=${!!this.global} .legacyProject=${this.legacyProject ?? ''} .project=${this.project} .row=${row} .creation=${creations.get(row.issue.id) ?? null} .search=${searches.get(row.issue.id) ?? null} @jira-worktree-changed=${this.load}></tg-jira-worktree>
+      <tg-jira-worktree .global=${!!this.global} .legacyProject=${this.legacyProject ?? ''} .project=${this.project} .row=${row} .terminal=${!!this.snapshot?.statuses?.find(status => status.id === row.issue.statusId)?.terminal} .creation=${creations.get(row.issue.id) ?? null} .search=${searches.get(row.issue.id) ?? null} @jira-worktree-changed=${this.load}></tg-jira-worktree>
       ${row.error ? html`<tg-alert tone="warning" heading="Свежие данные задачи недоступны" .message=${row.error}></tg-alert>` : nothing}
     </article>`;
   }

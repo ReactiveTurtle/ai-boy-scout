@@ -169,6 +169,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .status-filter-choice input { width:1rem; height:1rem; flex:none; margin:0; accent-color:$accent-strong; }
 .status-filter-choice .badge { font-size:$text-small; font-weight:400; }
 .status-filter-count { font-size:$text-caption; color:$muted; }
+.status-terminal-explanation { margin:.75rem 0; max-width:90ch; }
+.status-edit-actions .status-terminal-choice { display:inline-flex; align-items:center; gap:.45rem; }
+.status-terminal-choice input { width:1rem; height:1rem; flex:none; margin:0; accent-color:$accent-strong; }
 .monitor-filters label { gap:.25rem; }
 .monitor-pagination { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin-top:.75rem; }
 .monitor-pagination .actions { gap:.5rem; }

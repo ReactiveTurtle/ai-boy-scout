@@ -1,5 +1,61 @@
 # Пожелание №6: Jira → GitLab MR → worktree
 
+## ITR-009 — завершающие статусы, tasks0.1.29 (16.12.2026)
+
+После принятого ITR-008 реализована owner-local политика `tasks`: отдельные
+checkbox «Завершающий» в Настройки → Статусы и цвета, явное сохранение с CAS и
+receipt. По умолчанию false, Done/Resolved не угадываются; display-filter независим.
+Выбранные numeric IDs (до128) исключаются из assignment JQL. Уже известные
+terminal observations не обновляются автоматически; active→terminal читается
+один раз. История/связи не удаляются, изменение политики инвалидирует старый
+monitor cursor/revision и не применяет старый in-flight response.
+
+Прежние AI searches останавливаются до native work; fresh Start/явный resume
+получают ограниченное разрешение только текущего поколения. Restart/replay и
+старый setup retry его не восстанавливают. Ручной MR-поиск и привязка доступны.
+После асинхронного чтения каталога policy проверяется повторно перед native work.
+SessionManagement, AInbox, ownership/disabled, prompt identity и существующие
+лимиты сохранены. Host/SDK/agent tools не менялись; поисковый агент по-прежнему
+получает только исходную задачу/каталог и не меняет policy. Новых библиотек нет.
+
+Проверки:
+- `artifacts/wish6-terminal-search-final`: PASS15групп поиска.
+- `artifacts/wish6-terminal-policy-final`: PASS16production-source policy checks.
+- `artifacts/wish6-terminal-browser-02`: PASS6actual-bundle Chrome checks,
+  controlled API без live writes, screenshot/draft/CAS/replay/hints.
+- `artifacts/wish6-terminal-private-final`: PASSactual private HTTP/DLL,
+  policy save/replay/skipped cycle/history+links/restart/6collections;
+  fake Jira/planner, real temporary Git creator, no live LLM.
+- `artifacts/wish6-terminal-reader-regression-02`: PASSloopback Jira reader.
+  Его старый compile-list дополнен текущими production sources/contracts, без
+  ослабления проверок. `wish6-terminal-selection-regression-01`: PASS20display checks.
+- Scoped Update `94c87eb5-1eef-4310-b71b-2cb3d02d5449`: Succeeded/Completed,
+  tasks0.1.28→0.1.29, host/другие пакеты не перезапускались. Original —
+  `artifacts/wish6-tasks-0128-final/tasks`, новый — `artifacts/wish6-tasks-0129-final/tasks`.
+- `artifacts/wish6-terminal-installed-01`: PASSactual installed maximized Chrome,
+  settings/reload/saved-checkbox parity, no browser POST/errors,176stored tasks,
+  0terminal selected. Исходная связь TRAVELLINE-35160 сохранена.
+  Screenshot: `installed-terminal-policy.png`; script/replay —
+  `tests/TasksTerminalPolicySmoke/README.md`.
+
+Визуальная оценка installed screenshot: подписи14px, checkbox и действия не
+обрезаны; существующая компоновка и цвета сохранены. Save находится ниже списка,
+не добавлялись скрытые секции или уменьшение текста. Live save/реальный LLM не
+проверялись; сохранение политики проверено в private host/controlled browser.
+ITR-010 new-only lightweight discovery/отдельный refresh не начат. Прежние
+assignment discovery и refresh batch50 всё ещё действуют для незавершающих задач.
+Этап ожидает принятия человеком; push не выполнялся.
+
+Завершающий ChatGPT image cycle: `openai/gpt-image-2` обнаружен через models,
+Images runtime/deny-other проверены в `opencode.jsonc`; единственный prompt
+`Улучши UI`, input — реальный installed screenshot. Концепт
+`artifacts/wish6-terminal-policy-concept.png` показан нативным read. Полезные
+предложения: уменьшить вертикальные промежутки строк без уменьшения текста;
+общие заголовки колонок «Статус / Завершающий / Цвет / Порядок» облегчат сравнение.
+Не переносить декоративный градиент, новые тени, drag handles без согласованного
+поведения и скрывающее действия меню«…». Ничего из концепта не применено;
+нужен выбор пользователя. Изображение не заменяет проверенный установленный UI.
+
 ## Исходная граница исследования
 
 Сессия `ses_d86104431ffeFMFmGyhDgqW95Z`, рабочая копия
