@@ -5,6 +5,7 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { statusBadge } from './statuses.mjs';
 import { sprintRows } from './sprints.mjs';
 import './jira-worktree.mjs';
+import './status-multiselect.mjs';
 import { importBoardIntent } from './board-intents.mjs';
 import { invalidateJiraTags } from './jira-tag-invalidation.mjs';
 import styles from './styles.scss';
@@ -62,11 +63,6 @@ class JiraMonitor extends PluginWidget {
     this.filter('selectedStatuses', selected);
     try { localStorage.setItem(this.statusPreferenceKey, JSON.stringify(selected)); this.preferenceError = ''; }
     catch { this.preferenceError = 'Фильтр применён, но выбор не сохранился в этом браузере. Проверьте доступ к локальному хранилищу; после закрытия страницы его потребуется выбрать снова.'; }
-  }
-  toggleStatus(id, checked) {
-    const selected = new Set(this.selectedStatuses ?? (this.snapshot?.page.statuses ?? []).map(row => row.id));
-    if (checked) selected.add(id); else selected.delete(id);
-    this.selectStatuses([...selected]);
   }
   filter(field, value, delay = 0) {
     this.cancel(); this.reading = false; this.readError = ''; this[field] = value;
@@ -182,11 +178,7 @@ class JiraMonitor extends PluginWidget {
     const known = portion?.statuses ?? [], knownIds = new Set(known.map(row => row.id));
     const missing = (this.selectedStatuses ?? []).filter(id => !knownIds.has(id)).map(id => ({ id, name: `Статус ${id} — нет в текущем списке` }));
     const countsReady = this.countsKey === JSON.stringify([this.group, this.query]);
-    return html`<fieldset class="monitor-status-filter"><legend>Показывать статусы</legend>
-      <div class="status-filter-heading"><p class="hint">Отметьте нужные. Выбор сохраняется в этом браузере.</p><div class="actions">${uiButton({ label: 'Все статусы', variant: 'outlined', color: 'gray', compact: true, onClick: () => this.selectStatuses(null) })}${uiButton({ label: 'Снять всё', variant: 'outlined', color: 'gray', compact: true, onClick: () => this.selectStatuses([]) })}</div></div>
-      <div class="status-filter-options">${repeat([...known, ...missing], row => row.id, row => html`<label class="status-filter-choice"><input type="checkbox" value=${row.id} .checked=${this.selectedStatuses === null || this.selectedStatuses.includes(row.id)} @change=${event => this.toggleStatus(row.id, event.target.checked)} /><span class="badge" style=${styleMap(statusBadge(row.color))}>${row.name}</span>${countsReady && Number.isInteger(row.count) ? html`<span class="status-filter-count">${row.count}</span>` : nothing}</label>`)}</div>
-      ${this.preferenceError ? html`<tg-alert tone="warning" heading="Выбор статусов не сохранён" .message=${this.preferenceError}></tg-alert>` : nothing}
-    </fieldset>`;
+    return html`<tg-status-multiselect .options=${[...known, ...missing]} .selected=${this.selectedStatuses} .countsReady=${countsReady} @status-selection=${event => this.selectStatuses(event.detail.ids)}></tg-status-multiselect>`;
   }
   issueView(row, monitor, colors, creations, searches) {
     return html`<article class="monitor-row" role="listitem" data-jira-id=${row.issue.id} aria-labelledby=${`jira-title-${row.issue.id}`}>
@@ -220,10 +212,11 @@ class JiraMonitor extends PluginWidget {
        ${this.snapshot && !monitor ? html`<p class="monitor-intro">Начните наблюдение один раз: плагин найдёт новые назначения, затем будет отдельно обновлять сохранённые задачи по одной. Каждый результат появляется сразу, даже при закрытой вкладке. Завершающие статусы исключаются по вашим настройкам. Jira не изменяется.</p>` : nothing}
       ${monitor ? html`<div class="monitor-filters">
         <nav class="view-nav" aria-label="Назначения Jira">${[['mine', 'На мне', 'person', portion?.mine], ['previous', 'Ранее на мне', 'history', portion?.previous]].map(([group, label, glyph, count]) => uiButton({ label: `${label} · ${count}`, icon: glyph, variant: this.group === group ? 'fill-outlined' : 'outlined', color: this.group === group ? 'green' : 'gray', compact: true, onClick: () => this.filter('group', group) }))}</nav>
-        <label class="monitor-search">Поиск задач Jira<input type="search" maxlength="300" .value=${this.query} @input=${event => this.filter('query', event.target.value, 250)} placeholder="Ключ, название или исполнитель" /></label>
+         <label class="monitor-search">Поиск задач Jira<input type="search" maxlength="300" .value=${this.query} @input=${event => this.filter('query', event.target.value, 250)} placeholder="Ключ, название или исполнитель" /></label>
+         ${this.statusFilterView(portion)}
         ${uiButton({ label: 'Порядок и цвета статусов', icon: 'palette', variant: 'outlined', color: 'gray', compact: true, onClick: () => this.dispatchEvent(new CustomEvent('monitor-status-settings', { bubbles: true, composed: true })) })}
       </div>
-      ${this.statusFilterView(portion)}
+       ${this.preferenceError ? html`<tg-alert tone="warning" heading="Выбор статусов не сохранён" .message=${this.preferenceError}></tg-alert>` : nothing}
       <section class="monitor-page" aria-label="Страница задач Jira" aria-busy=${!ready && this.reading}>
         ${!ready ? this.readError ? nothing : html`<span class="preloader" role="status" aria-label="Загрузка страницы задач"></span>` : html`
           <nav class="monitor-pagination" aria-label="Страницы задач Jira"><span class="hint">${portion.total ? `${page * portion.size + 1}–${page * portion.size + rows.length} из ${portion.total}` : 'Задач: 0'} · По статусу</span><div class="actions">${uiButton({ label: 'Предыдущие', icon: 'chevron_left', variant: 'outlined', color: 'gray', compact: true, disabled: page === 0, onClick: () => this.filter('page', page - 1) })}<span class="hint">${page + 1} / ${Math.max(1, Math.ceil(portion.total / portion.size))}</span>${uiButton({ label: 'Следующие', icon: 'chevron_right', variant: 'outlined', color: 'gray', compact: true, disabled: (page + 1) * portion.size >= portion.total, onClick: () => this.filter('page', page + 1) })}</div></nav>

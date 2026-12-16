@@ -1,5 +1,79 @@
 # Пожелание №6: Jira → GitLab MR → worktree
 
+## ITR-011 — компактный мультиселект статусов, tasks0.1.34
+
+Пользователь предложил мультиселект и ответил «Да» на описанную замену. В owner
+`tasks` добавлено одно поле «Статусы: все / выбраноN» вместо постоянного ряда
+checkbox. Обычный native Popover содержит поиск по имени/ID, checkbox options с
+прежними цветами/счётчиками, Все/Снять всё и Закрыть. Выбор применяется сразу и
+сохраняется в прежнем browser-local key, без новой копии preference. All/None,
+неизвестные saved IDs, query union/page/reset и ошибка storage не изменены.
+Terminal settings, Jira loading, API/host/dependencies/agent tools не менялись.
+
+Готовый multiselect SDK отсутствует. Рассмотрен Slim Select (MIT, новая зависимость,
+DOM sync/theme); выбран native Popover + уже подключённый Floating UI1.8.0 MIT,
+UI-003 buttons и native inputs. Один конкретный потребитель — локальный компонент,
+а не новый generic SDK/дублирование tooltip. Native Escape/outside dismissal,
+focus return, positional cleanup и сохранение ввода при polling проверены.
+
+Проверки: `wish6-multiselect-browser-final134` final actual-bundle Chrome PASS;
+`wish6-multiselect-source-regression`20cases; `wish6-multiselect-loading-final134`5/
+`wish6-multiselect-terminal-final134`6 final Chrome regressions;
+`wish6-multiselect-private-final` actual new DLL/HTTP/restart/6collections PASS.
+Backend source unchanged; новая Git informational-version метка объяснила отличие
+хеша DLL от предыдущего релиза, поэтому новый пакет проверен privately отдельно.
+Final0.1.34backend SHA совпал с private-tested0.1.31backend.
+
+Scoped update0.1.31 `4bd5f07c-5784-4a46-8af1-f5229b9d1c94` прошёл, но визуальный
+самопросмотр actual13-status popup обнаружил нижнее обрезание. До готовности
+исправлено size middleware + list-only flex scroll, не уменьшением текста и не
+изменением окна.0.1.32 `fca45ed7-39dc-49a4-8909-3248acfb7db3` Succeeded/Completed,
+original — `artifacts/wish6-tasks-0131-final/tasks`, новый —
+`artifacts/wish6-tasks-0132-final/tasks`. Host/другие пакеты не перезапускались.
+Ошибочная первая original-path строка0.1.32 отклонена до принятия; исходный Status
+подтвердил отсутствие receipt, затем тот же UUID использован с правильным original.
+
+До завершения этапа воспроизведён ещё один edge:129й выбор правильно отклоняется,
+но нативно переключённый checkbox оставался отмеченным при неизменном bound value.
+В0.1.33 применён готовый Lit `live` directive, добавлен red→green browser regression
+(`wish6-multiselect-limit-red` → `wish6-multiselect-browser-final133`). Лимит не
+повышался и реальный выбор не расширялся. Промежуточный scoped update
+`fb95f591-f3f8-41d9-9031-9166cc7dd0d1`0.1.32→0.1.33 Succeeded/Completed; original
+`artifacts/wish6-tasks-0132-final/tasks`, новый `artifacts/wish6-tasks-0133-final/tasks`.
+Final0.1.34 добавляет local requestUpdate после checkbox event: повторный отказ
+с тем же сообщением не обязан менять parent state, но DOM всё равно сверяется с
+принятым значением. Repeated-rejection regression PASS. Scoped update
+`1b55cb9c-45b7-453d-89ee-675755a0fc72`0.1.33→0.1.34 Succeeded/Completed; original
+`artifacts/wish6-tasks-0133-final/tasks`, новый `artifacts/wish6-tasks-0134-final/tasks`.
+
+Installed Chrome: `artifacts/wish6-multiselect-installed-0134`, actual Review2+
+INPROGRESS3 →5из169, reload сохранил выбор, All восстановлен, writes/errors пусты.
+Реальный поиск опций сохранил выбор; Escape закрыл popup и вернул focus.
+Шрифт labels/buttons14px; popup полностью внутри реального maximized окна, поиск
+и действия остаются видимыми при прокрутке списка. Screenshot открыт и оценён:
+`selected-statuses.png` (выбор открыт), `compact-status-filter.png` (закрыт).
+Повтор: `tests/TasksStatusSelectionSmoke/README.md`, scripts `browser.mjs` и
+`installed.mjs` через invoke-verify с PLAYWRIGHT_MODULE/своим SessionId/new output.
+
+Непроверено: узкий экран/другие разрешения (не запрашивались),4096опций, синхронизация
+между браузерами (не контракт). Реальные Jira/Git writes, смена terminal policy и
+полный known refresh не запускались. Этап ждёт принятия; push не выполнялся.
+
+Завершающий ChatGPT cycle: models подтвердил `openai/gpt-image-2`, подключение
+Images runtime/deny-other неизменно; exact prompt `Улучши UI`, input — реальный
+исправленный0.1.32open-popup screenshot (`wish6-multiselect-installed-final/selected-statuses.png`).
+Концепт `artifacts/wish6-multiselect-concept.png` показан нативным read. Полезное
+предложение — добавить стрелку раскрытия к компактному полю, чтобы его назначение
+было понятнее. Не переносить постоянную правую панель (против цели компактного
+popup), декоративные градиенты/рамки/зелёную подсветку задач без пользовательского
+смысла. Концепт не применён; стрелка тоже ждёт отдельного выбора, не часть релиза.
+После финального усиления installed сценария показан current closed screenshot
+`wish6-multiselect-installed-final2/compact-status-filter.png`; код UI не менялся,
+повторная генерация не запускалась.
+После boundary correction0.1.34 повторно показан и оценён final screenshot
+`wish6-multiselect-installed-0134/selected-statuses.png`. Компоновка неизменна;
+концепт не перегенерировался и его идеи не применялись.
+
 ## ITR-010 — new-only discovery и раздельный refresh, tasks0.1.30
 
 ITR-009 принят пользователем «Да». Следующий согласованный срез реализован

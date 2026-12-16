@@ -52,12 +52,25 @@ try {
   };
   await mount(); const monitor = page.locator('tg-jira-monitor');
   const state = () => monitor.evaluate(node => ({ selected: node.selectedStatuses, page: node.page, snapshot: node.snapshot, error: node.readError, preferenceError: node.preferenceError }));
-  const ready = async () => { await page.waitForFunction(() => { const node = document.querySelector('tg-jira-monitor'); return node?.snapshot && node.snapshotKey === node.filterKey && !node.reading; }); return state(); };
+   const ready = async () => { await page.waitForFunction(() => { const node = document.querySelector('tg-jira-monitor'); return node?.snapshot && node.snapshotKey === node.filterKey && !node.reading; }); if (!await monitor.getByRole('dialog', { name: 'Выбор статусов', exact: true }).isVisible()) await monitor.getByRole('button', { name: /^Статусы:/ }).click(); return state(); };
   const box = label => monitor.getByRole('checkbox', { name: new RegExp('^' + label) });
   const cdp = await context.newCDPSession(page), { windowId } = await cdp.send('Browser.getWindowForTarget');
   assert.equal((await cdp.send('Browser.getWindowBounds', { windowId })).bounds.windowState, 'maximized');
   const capture = async name => { await monitor.getByRole('group', { name: 'Показывать статусы' }).scrollIntoViewIfNeeded(); const shot = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false }); await writeFile(join(output, name), Buffer.from(shot.data, 'base64')); };
-  let value = await ready(); assert.equal(value.selected, null); assert.equal(value.snapshot.page.total, 75);
+   let value = await ready(); assert.equal(value.selected, null); assert.equal(value.snapshot.page.total, 75);
+   const picker = monitor.locator('tg-status-multiselect'), trigger = picker.getByRole('button', { name: /^Статусы:/ }), dialog = picker.getByRole('dialog', { name: 'Выбор статусов', exact: true });
+   await picker.getByRole('button', { name: 'Закрыть', exact: true }).click(); assert.equal(await dialog.isVisible(), false); assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+   await trigger.focus(); await page.keyboard.press('Enter'); await dialog.waitFor();
+   const statusSearch = picker.getByRole('searchbox', { name: 'Поиск статуса', exact: true });
+   await page.waitForFunction(node => node.shadowRoot.activeElement?.type === 'search', await picker.elementHandle());
+   await statusSearch.fill('проверке'); assert.equal(await picker.getByRole('checkbox').count(), 1); assert.equal(await box('На проверке').isVisible(), true);
+   await monitor.evaluate(node => node.load()); assert.equal(await statusSearch.inputValue(), 'проверке'); assert.equal(await picker.getByRole('checkbox').count(), 1);
+   await statusSearch.fill('no-such-status'); await picker.getByText('Статусы не найдены.', { exact: false }).waitFor(); assert.equal((await state()).selected, null);
+   await statusSearch.fill(''); await page.keyboard.press('ArrowDown'); assert.equal(await picker.getByRole('checkbox').first().evaluate(node => node.getRootNode().activeElement === node), true);
+   await page.keyboard.press('Escape'); assert.equal(await dialog.isVisible(), false); assert.equal(await trigger.evaluate(node => node.getRootNode().activeElement === node), true);
+   assert.equal(await picker.evaluate(node => !!node.cleanup), false);
+   await trigger.click(); await monitor.getByRole('heading', { name: 'Задачи Jira', exact: false }).click(); assert.equal(await dialog.isVisible(), false);
+   await trigger.click(); checks.push('Compact native popover: Enter/search/empty/ArrowDown/Escape focus return and outside dismissal; no selection change');
   assert.equal(await monitor.getByRole('checkbox').count(), 4); assert.equal(await box('В работе').isChecked(), true);
   assert.equal(await box('Ожидание согласования').isChecked(), true); checks.push('All known statuses including zero-count are initially visible and checked');
   await monitor.getByRole('button', { name: 'Снять всё', exact: true }).click(); value = await ready();
@@ -104,12 +117,26 @@ try {
   await page.evaluate(key => localStorage.setItem(key, '["gone"]'), storageKey); await mount(); value = await ready();
   assert.equal(value.snapshot.page.total, 0); assert.equal(await box('Статус gone').isChecked(), true);
   await monitor.getByRole('button', { name: 'Все статусы', exact: true }).click(); await ready();
-  checks.push('Unknown restored status ID stays visible and removable instead of losing user choice');
-  const geometry = await monitor.evaluate(node => ({ overflow: node.scrollWidth > node.clientWidth + 1,
-    buttons: [...node.shadowRoot.querySelectorAll('.monitor-status-filter button')].map(item => getComputedStyle(item).fontSize),
-    labels: [...node.shadowRoot.querySelectorAll('.status-filter-choice .badge')].map(item => getComputedStyle(item).fontSize) }));
+   checks.push('Unknown restored status ID stays visible and removable instead of losing user choice');
+   await monitor.evaluate(node => node.selectStatuses(Array.from({ length: 128 }, (_, id) => 'saved-' + id))); await ready();
+   await box('В работе').click();
+   await monitor.getByText('Можно выбрать до 128 отдельных статусов.', { exact: false }).waitFor();
+   assert.equal((await state()).selected.length, 128); assert.equal(await box('В работе').isChecked(), false, 'Rejected129th option must not look selected');
+   await box('В работе').click(); assert.equal(await box('В работе').isChecked(), false, 'Repeated rejection with unchanged owner state must also restore checkbox');
+   await monitor.getByRole('button', { name: 'Все статусы', exact: true }).click(); await ready();
+   checks.push('129th selection rejected without a phantom checked option; All remains a visible recovery');
+   for (let id = 50; id < 62; id++) statuses.push({ id: String(id), name: 'Дополнительный статус ' + id, color: '#64748b' });
+   await monitor.evaluate(node => node.load()); await ready();
+   await picker.getByRole('checkbox', { name: /^Дополнительный статус 61/ }).scrollIntoViewIfNeeded();
+   assert.equal(await statusSearch.isVisible(), true); assert.equal(await picker.getByRole('button', { name: 'Все статусы', exact: true }).isVisible(), true);
+   const geometry = await picker.evaluate(node => ({ overflow: document.documentElement.scrollWidth > innerWidth + 1,
+     buttons: [...node.shadowRoot.querySelectorAll('button')].map(item => getComputedStyle(item).fontSize),
+     labels: [...node.shadowRoot.querySelectorAll('.status-filter-choice .badge')].map(item => getComputedStyle(item).fontSize),
+     popupFits: (() => { const r = node.shadowRoot.querySelector('[popover]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })() }));
   assert.equal(geometry.overflow, false); assert(geometry.buttons.every(size => size === '14px')); assert(geometry.labels.every(size => size === '14px'));
-  await capture('all-statuses-final.png'); assert.deepEqual(errors, []); assert.deepEqual(writes, []);
+   assert.equal(geometry.popupFits, true); await capture('all-statuses-final.png');
+   await picker.getByRole('button', { name: 'Закрыть', exact: true }).click(); assert((await trigger.innerText()).includes('Статусы: все'));
+   await page.screenshot({ path: join(output, 'compact-status-filter.png') }); assert.deepEqual(errors, []); assert.deepEqual(writes, []);
   await writeFile(join(output, 'checks.json'), JSON.stringify({ checks, geometry, errors, writes, requests, simulatedResponses: true }, null, 2));
   console.log('PASS visible maximized Chrome status checkbox fixtures: ' + checks.length);
 } catch (error) {
