@@ -586,6 +586,49 @@ installed/отключение guard/full host update не применялис�
 конечного Failed receipt. Не подставлять installed directory в качестве original
 и не выдавать source API/fixture PASS за доступный operational lookup.
 
+### Точный original найден read-only, новая установка ещё не запускалась
+
+Пользователь подтвердил поиск настоящего original без обхода защит. Сделан
+конечный последовательный поиск только подготовленных package-кандидатов:
+прямые output-каталоги `artifacts` и `plugins-prepared`, максимум несколько
+фиксированных уровней, без обхода БД/credential/runtime data и без исполнения DLL.
+Проверено 2434 возможных пути, фактически найдено/хешировано только5 DLL файлов;
+installed tree исключён из кандидатов original.
+
+Установленный `GitLabConnection.Plugin.dll`:
+SHA256=`7A7992FEBA8B66D1C70E7425510A3431ADF8F6375318F593B8CC788F564022E6`.
+Единственный DLL-matching output в этой выборке:
+
+```text
+D:\Projects\boy-scout\artifacts\plugins-prepared\mr-tags-e8c4b1-03\gitlab-connection
+```
+
+Это clean publisher output известной доработки MR tags: первоначальная запись
+`.agent-work/tasks/TASK-MR-BRANCH-TAG/ITR-004-runtime.md` основной копии явно
+называет `artifacts/plugins-prepared/mr-tags-e8c4b1-03` пакетом изолированных проверок.
+Папка не получена копированием работающего installed.
+
+Проверены не только DLL: `Get-TodoGraphPluginFiles` с прежними plain-path,
+4096-entry/256MiB limits перечислил **22 managed файла** candidate. Каждый
+сравнен по SHA256 с соответствующим installed-файлом: **mismatches=[]**.
+Manifest: id=gitlab-connection, version=1.0.0, runtimeMode=isolated-v1.
+Данные/секреты владельца не перечислялись и не копировались.
+
+От прежнего ошибочно выбранного output отличаются только6 DLL/PDB (собственная
+сборка, ModuleContracts, PluginSupport); UI/manifest/licenses совпадают.
+Следовательно, подготовленный и уже проверенный новый пакет сохраняет также
+UI **настоящего** original. Portable PDB source hashes настоящего original
+совпали с текущими ConnectionPlugin/ConnectionVerifier/GitLabConnection; отличие
+GitLabTransport ожидаемо для порученного allowlist patch. Это не доказательство
+повреждения прежнего output и не разрешение менять installer fingerprint.
+
+Исходный Failed receipt `e03f53e1-daf6-4f85-8391-514279c845b1` не повторялся и
+не переписывался. Поиск original не подменён новым Update/Recover. Для следующего
+шага требуется адресное согласие на новую попытку с **исправленным original path**,
+после которого штатный updater заново проверит baseline до stop.
+Source/tests/подготовленные новые пакеты не менялись, main не продвинулась;
+повторная сборка ради одного поиска original не выполнялась.
+
 ## Официальные источники
 
 Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:
