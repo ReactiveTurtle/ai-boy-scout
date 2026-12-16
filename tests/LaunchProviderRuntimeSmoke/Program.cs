@@ -50,6 +50,7 @@ if (args.Contains("--actions-browser")) { await WorktreeLaunchUiChecks.RunAsync(
 if (args.Contains("--component-contract")) { ComponentContractChecks.Run(); return; }
 if (args.Contains("--component-journal")) { await ComponentJournalChecks.RunAsync(); return; }
 if (args.Contains("--maintenance-boundary")) { await WorktreeRuntimeChecks.RunAsync(maintenanceOnly: true); return; }
+if (args.Contains("--restart-root-admission")) { await WorktreeRuntimeChecks.RunAsync(restartRootOnly: true); return; }
 if (args.Contains("--components-runtime")) { await WorktreeLaunchUiChecks.RunAsync(components: true); return; }
 if (args.Contains("--components-browser")) { await WorktreeLaunchUiChecks.RunAsync(components: true, componentBrowser: true); return; }
 if (args.Contains("--links-browser")) { await WorktreeLaunchUiChecks.RunAsync(components: true, componentBrowser: true, linksBrowser: true); return; }

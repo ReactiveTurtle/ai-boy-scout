@@ -9,6 +9,33 @@ internal static class RetirementEvidenceScenario
     private static readonly Guid Operation = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
     private static readonly Guid OtherOperation = Guid.Parse("11111111-2222-3333-4444-555555555555");
 
+    internal static void VerifyUpdaterArtifacts(string directory)
+    {
+        if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Updater artifact proof requires Windows.");
+        var root = Path.GetFullPath(directory);
+        foreach (var name in new[] { "success", "execution-possible", "move-failure-1", "move-failure-2", "move-failure-3" })
+        {
+            var catalog = Path.Combine(root, name, "installed");
+            Require(Directory.Exists(catalog), "Expected an existing owned filesystem fixture, not a new/production path.");
+            var evidence = PluginRetirementEvidence.Read(catalog);
+            Require(evidence.Observations.Count == 0 && evidence.Diagnostics.Count == 0,
+                name + ": restored/committed publication left a pending startup fence");
+        }
+        var pendingCatalog = Path.Combine(root, "pending-startup-evidence", "installed");
+        using var proof = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "pending-startup-evidence", "pending-proof.json")));
+        var pending = PluginRetirementEvidence.Read(pendingCatalog); var operation = proof.RootElement.GetProperty("OperationId").GetString();
+        Require(pending.Diagnostics.Count == 0 && pending.Observations.Count == 1, "Actual updater namespace was not exactly discovered by the host.");
+        var observation = pending.Observations.Single();
+        Require(observation.OperationId.ToString("N") == operation && observation.RetiredId == Retired && observation.ReplacementId == Replacement &&
+            Path.GetFullPath(observation.Path) == Path.GetFullPath(proof.RootElement.GetProperty("FencePath").GetString()!),
+            "Updater pending evidence resolved a different operation/pair/path");
+        var blocked = PluginRetirementStartupFence.Read(pendingCatalog);
+        Require(blocked.SetEquals(new[] { Retired, Replacement }), "Actual updater evidence did not fence exactly both participants.");
+        File.WriteAllText(Path.Combine(root, "host-evidence-result.json"), JsonSerializer.Serialize(new
+        { passed = true, actualUpdaterArtifacts = true, exactPendingPairRefused = true, restoredAndCommittedUnfenced = true, productionTouched = false }));
+        Console.WriteLine("PASS host reads actual updater pending/archived evidence, both exact IDs fenced, terminal cases clear: " + root);
+    }
+
     internal static void Run()
     {
         var root = Path.GetFullPath(Path.Combine("artifacts", "retirement-fixture-" + Guid.NewGuid().ToString("N")));

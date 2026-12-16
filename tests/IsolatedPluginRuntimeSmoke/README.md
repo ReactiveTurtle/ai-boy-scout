@@ -1,5 +1,24 @@
 # Real PluginCatalog isolated lifecycle
 
+## Coordinated retirement startup/recovery — source ITR-057/058
+
+`run-retirement-startup.ps1 -Output <fresh>` under invoke-verify publishes exactly six
+owned generic DLL fixtures, then tests no evidence, unresolved pair/dependents, malformed
+claim, unattributed root entry and ordinary-update UUID refusal. Constructor logs/slots/
+routes verify refusal before private code execution; healthy neighbors remain callable.
+
+`--retirement-artifacts <owned-PS-proof>` checks exact production-helper pending/audit
+artifacts from PluginPackageUpdateSmoke with the actual host evidence reader. It does
+not execute those inert filesystem fixture DLLs or clear their pending evidence.
+
+`--retirement-recovery-restart <prepared-binary-root>` uses two actual hosts and the
+CurrentUserOnly maintenance pipe. The first produces a real original RestartPrepared
+receipt; after its shutdown, the second tests addressed recovery under two own held
+Exclusive fixture leases. Missing evidence, a live generation, malformed claim, new
+UUID/version and missing leases must refuse. Recovery/cancel may neither activate the
+fenced pair nor clear pending evidence. This internal administrative seam is not an SDK
+grant or an application Stop/rollback command. It does not initialize production data.
+
 ## Consumer generation/worker mutation — ITR-045
 
 ```powershell

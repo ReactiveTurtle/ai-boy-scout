@@ -25,7 +25,7 @@ using TodoGraph.Plugins.Host;
 
 internal static class WorktreeRuntimeChecks
 {
-    internal static async Task RunAsync(bool identityOnly = false, bool maintenanceOnly = false)
+    internal static async Task RunAsync(bool identityOnly = false, bool maintenanceOnly = false, bool restartRootOnly = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5)); var token = deadline.Token;
         var output = Path.GetFullPath(Path.Combine("artifacts/worktree-application-launch", Guid.NewGuid().ToString("N")));
@@ -65,6 +65,58 @@ internal static class WorktreeRuntimeChecks
             var unbound = await Read(http); Check(!unbound.CanStart && unbound.ProviderId is null && unbound.OwnerId is null, "Unbound worktree invented an owner/provider or admitted legacy Start");
             runtime.BindLaunchProvider(project, "launch-runtime-proof", 0);
             var ready = await Read(http); Check(ready.CanStart && ready.OwnerId is null && ready.InstanceId is null, "Read-only preview created/required a task/workspace");
+            if (restartRootOnly)
+            {
+                var policy = app.Services.GetRequiredService<IPluginRestartApplicationAdmission>();
+                Check(policy is ApplicationRestartAdmission, "Root restart proof must use the production policy, not the native harness no-work fixture");
+                async Task RefuseFreeze()
+                {
+                    try { using var unexpected = await policy.EnterAsync(Guid.NewGuid(), token); }
+                    catch (InvalidOperationException) { return; }
+                    throw new Exception("Active root application work incorrectly allowed restart");
+                }
+                using (await policy.EnterAsync(Guid.NewGuid(), token))
+                {
+                    await Denied(http, "/start", Start(), HttpStatusCode.Conflict);
+                    Check(Callbacks() == 0 && runtime.RunningInstances(project.Id).Length == 0, "Restart freeze reached a native callback or created an admission");
+                    await RefuseFreeze();
+                    var future = Project.Create("Own project created after snapshot", Path.Combine(output, "future-project"));
+                    bool futureDenied = false;
+                    try { using var admitted = runtime.BeginCommandDispatch(future, Guid.NewGuid(), "launch-runtime-proof", "own-profile", 1, token); }
+                    catch (InvalidOperationException error) when (error.Message.Contains("обслуживание TodoGraph", StringComparison.Ordinal)) { futureDenied = true; }
+                    Check(futureDenied, "A project outside the captured list bypassed global application admission");
+                    bool profileDenied = false;
+                    try { runtime.SaveProfile(project, profile); }
+                    catch (InvalidOperationException error) when (error.Message.Contains("обслуживание TodoGraph", StringComparison.Ordinal)) { profileDenied = true; }
+                    Check(profileDenied && ProfileHash() == profileBefore, "Profile changed while restart was prepared");
+                }
+                using (runtime.BeginCommandDispatch(project, Guid.NewGuid(), "launch-runtime-proof", profile.Version, 1, token)) await RefuseFreeze();
+                await File.WriteAllTextAsync(Path.Combine(directory, "api.mode"), "wait", token);
+                var pendingStart = http.PostAsJsonAsync(Endpoint() + "/start", Start(), token);
+                await Until(() => File.Exists(Path.Combine(directory, "api.waiting")));
+                await RefuseFreeze(); Check(!pendingStart.IsCompleted, "Refused restart completed/cancelled a pending callback");
+                await File.WriteAllTextAsync(Path.Combine(directory, "api.release"), "own fixture only", token);
+                using (var started = await pendingStart) Check(started.IsSuccessStatusCode, "Owned callback did not resume after refused restart");
+                await Until(() => !Free(port)); await RefuseFreeze(); Check(!Free(port), "Refused restart stopped its owned live process");
+                var running = await Read(http); await Post(http, "/stop", new StopWorktreeApplication(directory, running.InstanceId!.Value));
+                await Until(() => Free(port));
+                var attempts = app.Services.GetRequiredService<ApplicationLaunchAttempts>();
+                var ownService = new ApplicationServiceLaunchRequest(project.Id, Guid.NewGuid(), "Own journal uncertainty", directory, profile.Version,
+                    "Api", ".", "api.ps1", [], ["Api"]) { ComponentName = "Api" };
+                var unknown = await attempts.ReserveComponentAsync("launch-runtime-proof", 1, new([ownService], null), Guid.NewGuid(), token);
+                unknown = await attempts.MarkUnknownAsync(unknown.Key, "Own fixture uncertainty; no process was dispatched", token);
+                await RefuseFreeze();
+                await attempts.CompleteCleanupAsync(unknown.Key, token); // Only this known non-dispatched fixture row.
+                using (await policy.EnterAsync(Guid.NewGuid(), token)) { }
+                Check((await Read(http)).CanStart && ProfileHash() == profileBefore && Callbacks() == 1, "Cancel/release replayed a launch or failed to restore admission");
+                await app.StopAsync(token);
+                await File.WriteAllTextAsync(Path.Combine(output, "restart-root-result.json"), JsonSerializer.Serialize(new
+                { passed = true, actualProductionPolicyHttpSqliteRuntime = true, idleFreezeBlocksNewProjectsAndProfile = true,
+                    commandAndPendingCallbackAndLiveProcessAndUnknownRefused = true, nativeCallbackNotReachedWhileFrozen = true,
+                    releaseResumesWithoutReplay = true, realServiceManagementTouched = false }), token);
+                Console.WriteLine("PASS atomic root restart application admission / actual policy+HTTP+SQLite / own processes and journal: " + output);
+                return;
+            }
             if (maintenanceOnly)
             {
                 async Task Toggle(string id, bool enabled)
@@ -234,6 +286,7 @@ internal static class WorktreeRuntimeChecks
             builder.Services.AddSingleton<IInboxTextRequests>(inbox);
             builder.Services.AddSingleton<IInboxTextRequestReplies>(inbox);
             builder.Services.AddSingleton(profiles); builder.Services.AddSingleton<ApplicationLaunchBindings>(); builder.Services.AddSingleton<ApplicationLaunchAttempts>();
+            builder.Services.AddSingleton<IPluginRestartApplicationAdmission, ApplicationRestartAdmission>();
             builder.Services.AddSingleton<DevelopmentWorktreeGate>(); builder.Services.AddScoped<WorktreeApplicationLaunch>();
             builder.Services.AddSingleton(provider => new TaskApplicationRuntime(profiles, provider.GetRequiredService<ApplicationLaunchBindings>(), provider.GetRequiredService<IApplicationLaunchProviders>(),
                 provider.GetRequiredService<ApplicationLaunchAttempts>()));

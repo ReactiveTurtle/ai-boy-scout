@@ -14,6 +14,8 @@ public sealed partial class IsolatedPluginRuntime(PluginCatalog catalog, IServic
     private readonly SemaphoreSlim restartPreparation = new(1, 1);
     private Guid preparedRestart;
     private KeyValuePair<string, string>[]? restartTargets;
+    private bool retirementRecoveryRestart;
+    private IDisposable? restartApplicationAdmission;
     public PluginRuntimeStatus? Read(string id) => slots.TryGetValue(id, out var slot) ? slot.Status : null;
     // Internal seam, NOT installation authority or a public plugin capability.
     // The future updater admission holds Exclusive deployment for the whole operation.
@@ -24,26 +26,54 @@ public sealed partial class IsolatedPluginRuntime(PluginCatalog catalog, IServic
         var targets = expected.OrderBy(item => item.Key, StringComparer.Ordinal).ToArray();
         await restartPreparation.WaitAsync(token);
         var prepared = new List<IsolatedPluginSlot>();
+        IDisposable? applicationAdmission = null;
         try
         {
             if (preparedRestart != Guid.Empty)
             {
-                if (preparedRestart == operation && restartTargets!.SequenceEqual(targets) && targets.All(item => slots[item.Key].IsRestartPrepared(operation, item.Value))) return;
+                if (!retirementRecoveryRestart && preparedRestart == operation && restartTargets!.SequenceEqual(targets) && targets.All(item => slots[item.Key].IsRestartPrepared(operation, item.Value))) return;
                 throw new InvalidOperationException("Уже подготовлен другой restart либо изменён payload исходного UUID. Подготовленные пакеты не изменены.");
             }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(deadline);
+            await using var scope = scopes.CreateAsyncScope();
+            applicationAdmission = await scope.ServiceProvider.GetRequiredService<IPluginRestartApplicationAdmission>().EnterAsync(operation, timeout.Token);
             foreach (var (id, version) in targets)
             {
                 if (!slots.TryGetValue(id, out var slot)) throw new InvalidOperationException("Не загружен выбранный isolated пакет: " + id);
                 await slot.PrepareRestartAsync(operation, version, deadline, timeout.Token); prepared.Add(slot);
             }
-            preparedRestart = operation; restartTargets = targets;
+            preparedRestart = operation; restartTargets = targets; restartApplicationAdmission = applicationAdmission; applicationAdmission = null;
         }
         catch
         {
-            foreach (var slot in prepared.AsEnumerable().Reverse()) slot.CancelRestart(operation);
+            try { foreach (var slot in prepared.AsEnumerable().Reverse()) slot.CancelRestart(operation); }
+            finally { applicationAdmission?.Dispose(); }
             throw;
         }
+        finally { restartPreparation.Release(); }
+    }
+    internal async Task PrepareRetirementRecoveryRestartAsync(Guid operation, IReadOnlyDictionary<string, string> expected, CancellationToken token)
+    {
+        if (operation == Guid.Empty || expected.Count != 2) throw new ArgumentException("Требуется исходная операция и полная retirement пара.");
+        var targets = expected.OrderBy(item => item.Key, StringComparer.Ordinal).ToArray();
+        await restartPreparation.WaitAsync(token);
+        IDisposable? applicationAdmission = null;
+        try
+        {
+            if (preparedRestart != Guid.Empty) throw new InvalidOperationException("Уже подготовлен restart; сначала сверьте его исходный адрес.");
+            var evidence = PluginRetirementEvidence.Read(catalog.PackageDirectory);
+            var addressed = evidence.Observations.Where(item => expected.ContainsKey(item.RetiredId) || expected.ContainsKey(item.ReplacementId)).ToArray();
+            if (addressed.Length == 0 || addressed.Any(item => item.OperationId != operation || !expected.ContainsKey(item.RetiredId) || !expected.ContainsKey(item.ReplacementId)) ||
+                evidence.Diagnostics.Any(item => item.KnownIds.Count == 0 || item.KnownIds.Any(expected.ContainsKey)))
+                throw new InvalidOperationException("Исходная pending retirement пара не подтверждена; обхода обычной restart проверки нет.");
+            if (targets.Any(item => slots.ContainsKey(item.Key)))
+                throw new InvalidOperationException("У retirement участника есть private поколение. Отсутствие API/процесса не разрешает recovery restart.");
+            await using var scope = scopes.CreateAsyncScope();
+            applicationAdmission = await scope.ServiceProvider.GetRequiredService<IPluginRestartApplicationAdmission>().EnterAsync(operation, token);
+            preparedRestart = operation; restartTargets = targets; retirementRecoveryRestart = true;
+            restartApplicationAdmission = applicationAdmission; applicationAdmission = null;
+        }
+        catch { applicationAdmission?.Dispose(); throw; }
         finally { restartPreparation.Release(); }
     }
     internal async Task CancelRestartAsync(Guid operation, IReadOnlyDictionary<string, string> expected, CancellationToken token)
@@ -55,12 +85,20 @@ public sealed partial class IsolatedPluginRuntime(PluginCatalog catalog, IServic
         {
             if (preparedRestart != operation || restartTargets is null || !restartTargets.SequenceEqual(targets))
                 throw new InvalidOperationException("Требуется полный исходный набор подготовки restart; subset/другой UUID не изменяют admission.");
+            if (retirementRecoveryRestart)
+            {
+                if (targets.Any(item => slots.ContainsKey(item.Key))) throw new InvalidOperationException("Поколение retirement пары появилось; отмена administrative admission не подтверждена.");
+                preparedRestart = Guid.Empty; restartTargets = null; retirementRecoveryRestart = false;
+                Interlocked.Exchange(ref restartApplicationAdmission, null)?.Dispose();
+                return; // Pending evidence still fences both IDs; no DLL or application is resumed.
+            }
             // Validate the entire set before changing even one member.
             foreach (var (id, version) in targets)
                 if (!slots.TryGetValue(id, out var slot) || !slot.IsRestartPrepared(operation, version))
                     throw new InvalidOperationException("Подготовка restart не соответствует исходным UUID/ID/версиям; доступ не изменён.");
             foreach (var (id, _) in targets) slots[id].CancelRestart(operation);
             preparedRestart = Guid.Empty; restartTargets = null;
+            Interlocked.Exchange(ref restartApplicationAdmission, null)?.Dispose();
         }
         finally { restartPreparation.Release(); }
     }
@@ -90,6 +128,7 @@ public sealed partial class IsolatedPluginRuntime(PluginCatalog catalog, IServic
         await mutationStopping.CancelAsync();
         foreach (var (manifest, _) in catalog.IsolatedPackages().Reverse())
             if (slots.TryGetValue(manifest.Id, out var slot)) await slot.StopAsync(token);
+        Interlocked.Exchange(ref restartApplicationAdmission, null)?.Dispose();
     }
     internal Task InvokeAsync(string id, HttpContext http) => slots[id].InvokeAsync(http);
     internal IsolatedLaunchCapabilities? LaunchEngineCapabilities(string id) => slots.TryGetValue(id, out var slot) ? slot.LaunchEngineCapabilities : null;

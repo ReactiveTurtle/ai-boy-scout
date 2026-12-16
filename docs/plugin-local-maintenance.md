@@ -111,6 +111,48 @@ journal/backup и согласуйте отдельный проверяемый
 
 ## Адресный offline restart repair
 
+### Coordinated retirement — source ITR-055–058, ещё не установлен
+
+Для command-only replacement существующий helper принимает zero-engine future
+catalog только после полного manifest/guard preflight и при отсутствии оставшихся
+managed engine/provider consumers или dependencies на retired ID. Старый вариант
+с единственным future engine+provider сохраняется. Сам helper не является готовым
+публичным installer и не разрешает ручную замену installed пакетов.
+
+До первого rename создаётся pending evidence в прежнем canonical namespace
+`<update-store>.retirements/pairs/<retired>/<replacement>/<original-UUID>`.
+Existing host startup fence блокирует оба ID и зависимых до исполнения DLL.
+Журналы/backups не удаляются. После checked publication + durable execution intent
+либо полного pre-execution restore evidence переносится в audit-каталог transaction;
+убираются только собственные пустые namespaces, не рекурсивно. После ExecutionPossible
+file-only rollback по-прежнему запрещён; single-package recovery не восстанавливает
+половину pair. Старые draft journals без original operation/fence identity отказываются.
+
+Для восстановления после crash обычный `RestartPrepare` не превращает отсутствие
+slot в idle. Узкий internal source `RestartRecoverPrepare` использует **прежнюю**
+RestartPrepared receipt/UUID/exact pair versions, завершённый host startup, actual
+pending evidence и две реальные Exclusive leases текущего updater. Любой slot у
+участника, включая failed generation, запрещает admission. Проверка не исполняет
+DLL, не снимает startup fence и не останавливает приложения; Cancel отменяет только
+administrative admission. Это CurrentUserOnly native maintenance seam, не HTTP/SDK
+capability или разрешение мастерской. Связка с полным publisher/операционная выкладка
+требуют последующих checks; наличие source не выдаётся за установленную возможность.
+
+### Незавершённый checkpoint ITR-059/060
+
+Сохранённый source добавляет обязательную root application admission перед restart
+и подключает coordinated replacement/retirement к полному updater. Это незавершённая
+работа, не релиз: последняя попытка root-проверки остановилась на недоступном API
+типе контракта; контракт затем перенесён в ModuleContracts.Applications. До повторной
+проверки нельзя считать исправление подтверждённым. Последняя связка полного updater
+также требует проверки аргументов, preflight, отказов и восстановления на собственных
+fixtures. Ранее выполненные component proofs ITR-056–058 не доказывают эту связку.
+
+Эти изменения не установлены; production command-only cutover не выполнен. Продолжение
+вести в отдельном worktree. Не запускать настоящий ServiceManagement Start/Stop/build
+или удаление пользовательского worktree для проверки; сохранять исходные UUID,
+журналы, backups и legacy history. Не выдавать сохранение коммита за готовую выкладку.
+
 ### Host-only update с admission прежней пары
 
 Source unified-service-management-launch ITR-052 подключает **существующий** local

@@ -170,6 +170,7 @@ public static class TodoGraphModule
         services.AddSingleton(new ApplicationProfileStore(Path.Combine(Path.GetDirectoryName(databasePath)!, "application-profiles")));
         services.AddSingleton<ApplicationLaunchBindings>();
         services.AddSingleton<ApplicationLaunchAttempts>();
+        services.AddSingleton<ModuleContracts.Applications.IPluginRestartApplicationAdmission, ApplicationRestartAdmission>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ApplicationLaunchRecovery>();
         services.AddHostedService<ApplicationLaunchRecoveryWorker>();

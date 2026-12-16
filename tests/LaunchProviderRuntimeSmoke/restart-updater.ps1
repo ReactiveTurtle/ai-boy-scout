@@ -5,7 +5,7 @@ $root = Join-Path (Get-Location) ('artifacts/restart-updater-wiring/' + [guid]::
 [IO.Directory]::CreateDirectory($root) | Out-Null
 $api = Join-Path $root 'TodoGraph.Api.dll'
 [IO.File]::WriteAllText($api, 'Own inert PluginMaintenanceClient marker; never executed.')
-[IO.File]::WriteAllText((Join-Path $root 'TodoGraph.Plugins.Host.dll'), 'Own inert PluginRestartController marker; never executed.')
+[IO.File]::WriteAllText((Join-Path $root 'TodoGraph.Plugins.Host.dll'), 'Own inert PluginRestartController PrepareRetirementRecoveryRestartAsync markers; never executed.')
 $session = $env:BOY_SCOUT_VERIFY_SESSION
 $operation = [guid]::NewGuid()
 $priorSession = $env:BOY_SCOUT_UPDATE_SESSION; $priorMode = $env:BOY_SCOUT_UPDATE_MODE
@@ -28,6 +28,8 @@ try {
     $env:BOY_SCOUT_UPDATE_SESSION = $session; $env:BOY_SCOUT_UPDATE_MODE = 'Exclusive'
     Reply 'RestartPrepared'; Enter-TodoGraphRestartAdmission @argsForGate
     Check ($script:calls[0].PluginId -ceq 'owner-fixture' -and $script:calls[0].SecondPluginId -ceq 'engine-fixture') 'Exact pair was not forwarded.'
+    Reply 'RestartPrepared'; Enter-TodoGraphRestartAdmission @argsForGate -RetirementRecovery
+    Check ($script:calls[1].Action -ceq 'RestartRecoverPrepare') 'Addressed pair recovery silently used ordinary Prepare or a new operation.'
     Reply 'Succeeded'; Refuses { Enter-TodoGraphRestartAdmission @argsForGate }
     Reply 'RestartPreparing' 2; Refuses { Enter-TodoGraphRestartAdmission @argsForGate }
     Reply 'RestartPrepared'; Reply 'RestartCancelled'

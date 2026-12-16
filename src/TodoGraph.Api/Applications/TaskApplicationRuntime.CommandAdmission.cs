@@ -39,6 +39,8 @@ public sealed partial class TaskApplicationRuntime
 
     private void DemandNoCommandDispatch(Guid projectId)
     {
+        if (restartMaintenance != Guid.Empty)
+            throw new InvalidOperationException("Подготовлено обслуживание TodoGraph. Новые запуски и изменения профиля временно запрещены; дождитесь завершения либо адресной отмены обслуживания.");
         if (commandDispatches.ContainsKey(projectId))
             throw new InvalidOperationException("У проекта выполняется защищённая операция с worktree или команда запуска. Дождитесь её исхода; профиль, привязка и прежний запуск не изменены.");
     }
