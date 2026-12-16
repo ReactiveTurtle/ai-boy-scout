@@ -38,6 +38,7 @@ public sealed partial class TaskApplicationRuntime
             WorktreeApplicationAddress.Same(item.Value.WorktreePath, directory) && HoldsAdmission(item.Value)).Select(item => (Guid?)item.Key).FirstOrDefault();
     private void EnsureWorktreeAvailable(Guid projectId, Guid ownerId, string? directory)
     {
+        DemandNoCommandDispatch(projectId);
         if (OtherWorktreeOwner(projectId, ownerId, directory) is not null)
             throw new InvalidOperationException("Worktree занят другим управляемым экземпляром/попыткой. Откройте его статус; task/worktree пути не создают два запуска.");
     }

@@ -234,6 +234,13 @@ namespace TodoGraph.Infrastructure.Persistence.Migrations
                     b.Property<int>("ReceivedHandles")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("RecoveryJson")
+                        .HasMaxLength(32768)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("RecoveryPending")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("Revision")
                         .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
@@ -1180,6 +1187,16 @@ namespace TodoGraph.Infrastructure.Persistence.Migrations
                     b.Property<long>("Revision")
                         .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("WorktreeGuardContract")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WorktreeGuardRepository")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(4096)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("ProjectId");
 

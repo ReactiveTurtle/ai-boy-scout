@@ -8,7 +8,7 @@ using ModuleContracts.Applications;
 namespace TodoGraph.Plugins.Host;
 
 // Host implementation, deliberately not part of ModuleContracts or exposed through plugin DI/HTTP.
-public sealed class IsolatedPluginRuntime(PluginCatalog catalog, IServiceScopeFactory scopes, ILogger<IsolatedPluginRuntime> logger)
+public sealed partial class IsolatedPluginRuntime(PluginCatalog catalog, IServiceScopeFactory scopes, ILogger<IsolatedPluginRuntime> logger)
 {
     private readonly ConcurrentDictionary<string, IsolatedPluginSlot> slots = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim restartPreparation = new(1, 1);
@@ -85,6 +85,9 @@ public sealed class IsolatedPluginRuntime(PluginCatalog catalog, IServiceScopeFa
     }
     internal async Task StopAsync(CancellationToken token)
     {
+        // A private worker can hold a mutation admission while awaiting cancellation.
+        // Signal BEFORE sequential slot drain; cancellation never releases its lease early.
+        await mutationStopping.CancelAsync();
         foreach (var (manifest, _) in catalog.IsolatedPackages().Reverse())
             if (slots.TryGetValue(manifest.Id, out var slot)) await slot.StopAsync(token);
     }

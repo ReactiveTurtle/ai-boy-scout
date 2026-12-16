@@ -1,0 +1,66 @@
+@use 'todograph:tokens' as *;
+
+:host { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.indicator-strip { display: inline-flex; align-items: center; gap: .15rem; height: 1.75rem; }
+.indicator-group, .indicator-warning { display: inline-flex; align-items: center; justify-content: center; height: 1.75rem; min-height: 0; gap: .5rem; padding: .3rem .4rem; border: 0; border-radius: .3rem; background: transparent; }
+.indicator-group { border: 1px solid $line; }
+.indicator-warning { color: #8c601b; }
+.indicator-warning .material-symbols-rounded { font-size: 1.125rem; }
+.service-dot { display: inline-flex; flex: none; align-items: center; justify-content: center; width: .875rem; height: .875rem; border: 2px solid #718079; border-radius: 50%; color: #53615b; font-size: $text-caption; line-height: 1; font-weight: 650; }
+.service-dot.running { background: #087c45; border-color: #087c45; }
+.service-dot.starting, .service-dot.queued { background: #c58b22; border-color: #9a6b16; }
+.service-dot.starting { animation: launch-pulse 1.2s ease-in-out infinite; }
+.service-dot.failed { background: #b73535; border-color: #b73535; color: #fff; }
+.service-dot.building { background: #2463b1; border-color: #2463b1; }
+.service-dot.building::after { content: ''; width: .4rem; height: .125rem; background: #fff; }
+.service-dot.unknown { border-style: dotted; }
+.launch-popover { position: fixed; inset: auto; margin: 0; width: min(44rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); overflow: auto; padding: .875rem; border: 1px solid $line; border-radius: .5rem; background: $surface; color: $ink; }
+.launch-popover-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .65rem; }
+.launch-popover-header h2 { font-size: $text-section; }
+.launch-popover .summary-row { display: block; }
+.launch-popover .components { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+.launch-popover .component-status { flex-wrap: wrap; min-height: 2.25rem; padding: .25rem 0; border: 0; border-bottom: 1px solid $line; }
+.launch-popover .component-status:last-child { border-bottom: 0; }
+.launch-popover .component-status.error { padding-inline: .4rem; }
+.launch-popover .component-buttons { flex-wrap: wrap; }
+.launch-popover .summary-meta { align-items: flex-start; margin-top: .55rem; }
+.summary { display: flex; flex-direction: column; gap: .25rem; min-width: 0; padding-block: .1rem; }
+.summary-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; min-width: 0; }
+.components { display: flex; flex: 1 1 47rem; flex-wrap: wrap; align-items: center; gap: .25rem 0; padding: 0; margin: 0; list-style: none; min-width: 0; }
+.component-status { display: flex; flex: 0 0 auto; align-items: center; gap: .45rem; min-width: 0; padding: 0 .5rem; border-left: 1px solid $line; color: $ink; font-size: $text-small; line-height: $leading-body; }
+.component-status:first-child { border-left: 0; padding-left: 0; }
+.component-copy { display: contents; }
+.component-copy strong { min-width: 0; font-size: $text-small; font-weight: 650; white-space: nowrap; }
+.component-label { display: inline-flex; align-items: center; gap: .3rem; min-width: 0; color: $muted; white-space: nowrap; }
+.component-label .material-symbols-rounded { font-size: 1rem; flex-shrink: 0; }
+.component-status.running .component-label { color: $accent-strong; }
+.component-status.pending .component-label, .component-status.attention .component-label, .secondary-status.attention { color: #71501b; }
+.component-status.error .component-label, .secondary-status.error { color: #a12e31; }
+.component-buttons { display: flex; align-items: center; min-height: 2.25rem; gap: .3rem; margin-left: auto; }
+.component-buttons > button:not(.tg-button) { min-height: 2rem; padding: .3rem .5rem; gap: .2rem; font-size: $text-small; color: $accent-strong; background: transparent; }
+.component-buttons .stop-command { color: $ink; }
+.component-buttons button:not(.tg-button):hover:not(:disabled) { background: $accent-soft; }
+.secondary-status { font-size: $text-caption; color: $muted; }
+.summary-meta { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; margin-left: auto; min-width: 0; color: $muted; font-size: $text-caption; line-height: $leading-body; }
+.summary-meta > span { display: inline-flex; flex-wrap: wrap; gap: .2rem; }
+.summary-checked { align-items: center; font-variant-numeric: tabular-nums; }
+.summary-checked .material-symbols-rounded { font-size: 14px; }
+.compact-action { display: inline-flex; flex-direction: column; align-items: center; gap: .1rem; }
+.action-result { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3rem; }
+.action-outcome { color: $muted; font-size: $text-small; line-height: $leading-body; }
+.action-outcome.attention { color: #a12e31; }
+.verification-result { margin: 0; font-size: $text-small; line-height: $leading-body; overflow-wrap: anywhere; }
+.launch-recovery { border-top: 1px solid $line; margin-top: .75rem; padding-top: .75rem; overflow-wrap: anywhere; }
+.launch-recovery p { margin: .4rem 0; white-space: pre-line; }
+.recovery-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .5rem; }
+button:focus-visible { outline: 2px solid $accent-strong; outline-offset: 3px; }
+time { font-size: inherit; }
+.read-error { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: #a12e31; font-size: $text-small; overflow-wrap: anywhere; }
+.read-error button { display: inline-flex; align-items: center; gap: .3rem; font-size: $text-small; }
+.check-processes { color: $muted; background: transparent; border-color: transparent; padding: 4px 0; }
+.launch-loading { padding: .5rem 0; }
+.unsupported { display: inline-flex; align-items: center; gap: .3rem; color: $muted; font-size: $text-small; }
+.spinner { width: 1rem; height: 1rem; flex-shrink: 0; border: 2px solid $line; border-top-color: $accent-strong; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes launch-pulse { 50% { opacity: .4; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-style: dotted; } .service-dot.starting { animation: none; } }

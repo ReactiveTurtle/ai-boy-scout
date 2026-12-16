@@ -13,10 +13,20 @@ param(
     [ValidateSet('repository-review-v1')]
     [string]$ImportLegacyData,
     [Guid]$ImportOperationId = [Guid]::NewGuid(),
-    [switch]$RemoveLegacyApiLog
+    [switch]$RemoveLegacyApiLog,
+    [ValidatePattern('^[a-z][a-z0-9-]{1,63}$')][string]$RestartPluginId,
+    [ValidatePattern('^\d+\.\d+(\.\d+){0,2}$')][string]$RestartPluginVersion,
+    [ValidatePattern('^[a-z][a-z0-9-]{1,63}$')][string]$RestartDependencyId,
+    [ValidatePattern('^\d+\.\d+(\.\d+){0,2}$')][string]$RestartDependencyVersion,
+    [Guid]$RestartOperationId = [Guid]::Empty
 )
 
 $ErrorActionPreference = "Stop"
+$restartRequested = $RestartPluginId -or $RestartPluginVersion -or $RestartDependencyId -or $RestartDependencyVersion -or $RestartOperationId -ne [Guid]::Empty
+if ($restartRequested -and (!$RestartPluginId -or !$RestartPluginVersion -or !$RestartDependencyId -or !$RestartDependencyVersion -or
+    $RestartPluginId -ceq $RestartDependencyId -or $RestartOperationId -eq [Guid]::Empty -or $PluginPackagePath -or $UpdatePlugin -or $RecoverPluginUpdate -or $ImportLegacyData)) {
+    throw 'Host-only guarded restart requires two exact different plugin IDs/versions and one saved RestartOperationId; package replacement/import is separate.'
+}
 if ($env:BOY_SCOUT_UPDATE_SESSION -and $env:BOY_SCOUT_UPDATE_MODE -eq 'Shared') {
     throw 'Full host installation/update requires Exclusive deployment admission; Shared is only for non-stopping static publication.'
 }
@@ -26,6 +36,10 @@ if ($env:BOY_SCOUT_VERIFY_SESSION -and -not $env:BOY_SCOUT_UPDATE_SESSION) {
 
 . (Join-Path $PSScriptRoot "todograph-administrator.ps1")
 $elevationArguments = @("-SessionId `"$SessionId`"")
+if ($restartRequested) {
+    $elevationArguments += @("-RestartPluginId $RestartPluginId", "-RestartPluginVersion $RestartPluginVersion",
+        "-RestartDependencyId $RestartDependencyId", "-RestartDependencyVersion $RestartDependencyVersion", "-RestartOperationId $RestartOperationId")
+}
 if ($RemoveLegacyApiLog) {
     if ($PluginPackagePath -or $RecoverPluginUpdate -or $UpdatePlugin) { throw 'Legacy log cleanup must be a host-only update.' }
     $elevationArguments += '-RemoveLegacyApiLog'
@@ -71,6 +85,9 @@ Invoke-TodoGraphAdministrator -ScriptPath $PSCommandPath -ScriptArguments $eleva
 
 if (-not $env:BOY_SCOUT_UPDATE_SESSION) {
     $command = "& './scripts/install-todograph-autostart.ps1' -SessionId '$SessionId'"
+    if ($restartRequested) {
+        $command += " -RestartPluginId '$RestartPluginId' -RestartPluginVersion '$RestartPluginVersion' -RestartDependencyId '$RestartDependencyId' -RestartDependencyVersion '$RestartDependencyVersion' -RestartOperationId '$RestartOperationId'"
+    }
     if ($RemoveLegacyApiLog) { $command += ' -RemoveLegacyApiLog' }
     if ($PluginPackagePath) { $command += " -PluginPackagePath '" + $PluginPackagePath.Replace("'", "''") + "'" }
     if ($null -ne $PluginProjectId) { $command += " -PluginProjectId '$PluginProjectId'" }
@@ -220,7 +237,16 @@ $waitApplication = {
 $applicationStopped = $false
 $stopAttempted = $false
 $packageApplied = $false
+$restartAttempted = $false
+$restartHostDll = Join-Path $repositoryRoot 'artifacts/todo-graph/TodoGraph.Api.dll'
+. (Join-Path $PSScriptRoot 'todograph-restart-admission.ps1')
 try {
+    if ($restartRequested) {
+        Write-Host "Checking exact restart admission $RestartOperationId; live handles/callbacks must refuse before Stop."
+        $restartAttempted = $true
+        Enter-TodoGraphRestartAdmission -HostDll $restartHostDll -SessionId $SessionId -OperationId $RestartOperationId `
+            -PluginId $RestartPluginId -Version $RestartPluginVersion -SecondPluginId $RestartDependencyId -SecondVersion $RestartDependencyVersion
+    }
     Write-Host 'TodoGraph preparation verified. Stopping application for ready host publication.'
     $stopAttempted = $true # Removal can already unregister tasks/terminate the process before throwing.
     & $removeScript -PreserveOpenCodeServer -SessionId $SessionId
@@ -294,6 +320,10 @@ try {
     }
 } catch {
     $failure = $_
+    if ($restartAttempted -and -not $stopAttempted) {
+        try { Undo-TodoGraphRestartAdmission -HostDll $restartHostDll -SessionId $SessionId -OperationId $RestartOperationId }
+        catch { throw "Host was not stopped. Original failure: $($failure.Exception.Message) Restart admission needs addressed recovery: $($_.Exception.Message)" }
+    }
     if ($stopAttempted -and -not $applicationStopped) {
         . (Join-Path $PSScriptRoot 'todograph-process-stop.ps1')
         try {

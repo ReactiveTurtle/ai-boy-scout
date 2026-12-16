@@ -22,6 +22,9 @@ if (args is ["--guards", var guardRoot]) { await AssignmentGuardScenario.RunAsyn
 if (args is ["--engines", var engineRoot]) { await LaunchEngineScenario.RunAsync(engineRoot); return; }
 if (args is ["--restart-admission", var restartRoot]) { await RestartAdmissionScenario.RunAsync(restartRoot); return; }
 if (args is ["--imports", var importsRoot]) { await HostImportScenario.RunAsync(importsRoot); return; }
+if (args is ["--membership-imports", var membershipRoot]) { await HostImportScenario.RunMembershipAsync(membershipRoot); return; }
+if (args is ["--mutation-guards", var mutationRoot]) { await WorktreeMutationScenario.RunAsync(mutationRoot); return; }
+if (args is ["--consumer-mutation", var consumerMutationRoot]) { await ConsumerMutationScenario.RunAsync(consumerMutationRoot); return; }
 if (args is ["--providers", var providersRoot]) { await LaunchProviderScenario.RunAsync(providersRoot); return; }
 if (args is ["--transaction-child", var childRoot]) { await DurableRuntimeScenario.RunInterruptedChildAsync(childRoot); return; }
 if (args is not [var fixtureRoot]) throw new Exception("Pass the owned fixture root.");

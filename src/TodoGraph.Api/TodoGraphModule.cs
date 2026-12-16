@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.DataProtection;
 using ModuleContracts.Sessions.Transport;
 using TodoGraph.Api.Endpoints;
@@ -169,7 +170,13 @@ public static class TodoGraphModule
         services.AddSingleton(new ApplicationProfileStore(Path.Combine(Path.GetDirectoryName(databasePath)!, "application-profiles")));
         services.AddSingleton<ApplicationLaunchBindings>();
         services.AddSingleton<ApplicationLaunchAttempts>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ApplicationLaunchRecovery>();
+        services.AddHostedService<ApplicationLaunchRecoveryWorker>();
+        services.AddScoped<ModuleContracts.Applications.IApplicationCommandAdmission, ApplicationCommandAdmission>();
+        services.AddScoped<ModuleContracts.Applications.IWorktreeMutationAdmission, TodoGraph.Api.Worktrees.WorktreeMutationAdmission>();
         services.AddScoped<WorktreeApplicationLaunch>();
+        services.AddSingleton<WorktreeLaunchIndicators>();
         // Real hosts always require the authoritative DB binding. File-only legacy test fixtures have no routing DB.
         services.AddSingleton(provider => new TaskApplicationRuntime(provider.GetRequiredService<ApplicationProfileStore>(),
             provider.GetRequiredService<ApplicationLaunchBindings>(),

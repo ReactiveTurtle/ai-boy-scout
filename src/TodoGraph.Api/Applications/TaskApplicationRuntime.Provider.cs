@@ -30,6 +30,7 @@ public sealed partial class TaskApplicationRuntime
         if (providers is null || attempts is null) throw new InvalidOperationException(ApplicationLaunchBindings.LegacyDisabledReason(binding));
         // Reading restores a durable abandoned attempt before idempotency; it never resumes its callback.
         await GetApplicationAsync(project, task, worktreePath, token);
+        await DemandManagedProviderAsync(project.Id, binding.PluginId, token);
         Instance instance;
         ApplicationProfile profile;
         IReadOnlyList<ApplicationServiceLaunchRequest> requests;
@@ -58,6 +59,13 @@ public sealed partial class TaskApplicationRuntime
         }
         await RunProvider(project, task, instance, profile, requests, binding, token);
         return await GetApplicationAsync(project, task, worktreePath, token);
+    }
+
+    private async Task DemandManagedProviderAsync(Guid projectId, string pluginId, CancellationToken token)
+    {
+        var selected = providers is null ? null : (await providers.ReadAsync(projectId, token)).SingleOrDefault(item => item.PluginId == pluginId);
+        if (selected?.Commands is not null)
+            throw new InvalidOperationException("Выбран независимый командный запуск. Используйте объявленные команды владельца; managed callback/новая попытка не создавались.");
     }
 
     private static void EnsureSameLaunch(Instance current, Project project, ApplicationProfile profile, string root,

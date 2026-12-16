@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModuleContracts.Plugins;
+using ModuleContracts.GitWorkspaces;
 using TodoGraph.Plugins.Host;
 
 internal static class ObservationChecks
@@ -32,9 +33,12 @@ internal static class ObservationChecks
         await Git(repository, ["init", "--initial-branch=main"], token);
         await Git(repository, ["-c", "user.name=Own fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "Own fixture"], token);
         await Git(repository, ["worktree", "add", "--no-track", "-b", "feature/TRAVELLINE-1-observation", worktree], token);
+        var fastWorktree = Path.Combine(output, "fast linked worktree");
+        await Git(repository, ["worktree", "add", "--detach", fastWorktree, "HEAD"], token);
         var project = Guid.NewGuid(); var ownerId = Guid.NewGuid();
         await File.WriteAllTextAsync(Path.Combine(packages, id, PluginInstallation.FileName), JsonSerializer.Serialize(new { projectId = project }), token);
         await using var owner = new ObservationOwner(repository, worktree, project, ownerId);
+        await using var fastOwner = new ObservationOwner(repository, fastWorktree, project, Guid.NewGuid()); fastOwner.Update("ready");
         var runs = Path.GetDirectoryName(Path.GetDirectoryName(owner.Manifest))!;
         var slowPaths = new List<string>();
         foreach (var runId in new[] { Guid.Parse("00000000-0000-4000-8000-000000000001"), Guid.Parse("00000000-0000-4000-8000-000000000002") })
@@ -50,6 +54,7 @@ internal static class ObservationChecks
         var settings = new ObservationSettings();
         var builder = WebApplication.CreateBuilder(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Logging.SetMinimumLevel(LogLevel.Critical);
         builder.Services.AddGitWorkspaces(); builder.Services.AddSingleton<IPluginProjectContext>(new ObservationProjects(project, repository));
+        builder.Services.AddSingleton<IGitWorktreeIdentityReader>(new ObservationForbiddenIdentity());
         builder.Services.AddSingleton<IPluginProjectSettings>(settings);
         using var logger = LoggerFactory.Create(options => options.SetMinimumLevel(LogLevel.Critical));
         var catalog = PluginCatalog.Discover(builder.Services, packages, logger.CreateLogger("Plugins"));
@@ -60,7 +65,18 @@ internal static class ObservationChecks
         async Task<JsonObject> Read() => await Get(http, pathBase + query, token);
         var initial = await Read();
         Check(initial["state"]!.GetValue<string>() == "loading" && initial["activeCount"] is null, "Initial is not a confirmed zero.");
-        await Until(async () => { var value = await Read(); return Find(value, owner.Id)?["state"]?.GetValue<string>() == "building" && !value["complete"]!.GetValue<bool>(); }, token);
+        async Task<JsonObject> ReadFast() => await Get(http, pathBase + "?directory=" + Uri.EscapeDataString(fastWorktree), token);
+        await ReadFast();
+        string? lastStage = null;
+        await Until(async () =>
+        {
+            var value = await Read(); var state = Find(value, owner.Id)?["state"]?.GetValue<string>();
+            var stage = $"{value["state"]} complete={value["complete"]} runs={value["runs"]?.AsArray().Count} owner={state} error={value["error"]}";
+            if (stage != lastStage) Console.WriteLine(lastStage = stage);
+            var fast = await ReadFast();
+            return state == "building" && !value["complete"]!.GetValue<bool>() && fast["complete"]!.GetValue<bool>() &&
+                Find(fast, fastOwner.Id)?["state"]?.GetValue<string>() == "ready";
+        }, token);
         var watch = Stopwatch.StartNew(); var partial = await Read(); watch.Stop();
         Check(watch.Elapsed < TimeSpan.FromSeconds(1) && partial["sourceCoverage"]!.GetValue<string>() == "sm-local-launch-schema1-only", "GET waited for IPC or hid coverage.");
         await Until(async () => (await Read())["complete"]!.GetValue<bool>(), token);
@@ -79,6 +95,12 @@ internal static class ObservationChecks
             Check(foreign.StatusCode == HttpStatusCode.Forbidden, "Another project read source data.");
         using (var main = await http.GetAsync(pathBase + "?directory=" + Uri.EscapeDataString(repository), token))
             Check(main.StatusCode == HttpStatusCode.Conflict, "Main checkout accepted as linked worktree.");
+        var unregistered = Path.Combine(output, "unregistered"); Directory.CreateDirectory(unregistered);
+        var unregisteredPath = pathBase + "?directory=" + Uri.EscapeDataString(unregistered);
+        var unvalidated = await Get(http, unregisteredPath, token);
+        Check(unvalidated["state"]!.GetValue<string>() == "loading" && unvalidated["activeCount"] is null, "Unregistered path immediately exposed a result");
+        await Until(async () => (await Get(http, unregisteredPath, token))["state"]!.GetValue<string>() == "unavailable", token);
+        Check((await Get(http, unregisteredPath, token))["runs"]!.AsArray().Count == 0, "Unregistered path exposed registry data");
         owner.Update("ready");
         await Until(async () => Find(await Read(), owner.Id)?["state"]?.GetValue<string>() == "ready", token);
         var ready = await Read(); var observedAt = Find(ready, owner.Id)!["observedAt"]!.GetValue<string>();
@@ -116,7 +138,8 @@ internal static class ObservationChecks
         await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new
         {
             passed = true, privateHostHttp = true, controlledPublicRead = true, sourceCoverageExplicit = true,
-            partialBeforeSlowIpc = true, ownershipAndDisabled = true, lastGoodRecovery = true, collections = 6,
+            partialBeforeSlowIpc = true, independentWorktreeBeforeSlowIpc = true, membershipOnly = true,
+            unregisteredDenied = true, ownershipAndDisabled = true, lastGoodRecovery = true, collections = 6,
             standaloneOwnedEngine = ownsEngine,
             realServiceManagementStarted = false, productionPackagesInstalled = false, initialReadMilliseconds = watch.Elapsed.TotalMilliseconds,
         }), token);

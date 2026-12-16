@@ -26,7 +26,12 @@ public interface IPluginPublicApi
 /// <summary>Host-attached feature on the actual target HTTP request, never read from client input.
 /// Attribution is not human approval; owners must check their own bounded, current authority.</summary>
 public sealed record PluginPublicCommandContext(string CallerId, string OperationId, string ContractVersion,
-    Guid ProjectId, Guid RequestId);
+    Guid ProjectId, Guid RequestId)
+{
+    /// <summary>Exact host-enforced admission contract, or null. Never read from caller input.
+    /// Presence is not user consent, native ownership or proof of command completion.</summary>
+    public string? HostAdmission { get; init; }
+}
 
 /// <summary>The POST may have executed. Preserve its input/address and reconcile with the owner;
 /// neither cancellation nor a missing/malformed response authorizes resubmission.</summary>

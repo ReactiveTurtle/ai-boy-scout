@@ -1,5 +1,167 @@
 # Provider → managed runtime proof
 
+## Addressed abandoned launch recovery — source ITR-051
+
+Установленный read-only entry-point проверяется отдельным сохраняемым сценарием
+(никаких Check/reply/Start/Stop):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'node tests/LaunchProviderRuntimeSmoke/recovery-installed.mjs artifacts/recovery-installed-<новый-уникальный-output>'
+```
+
+Он требует application-launch1.3.5 + неизменный SM owner1.0.7.2, открывает оригинальный
+Unknown nginx34756 в maximized visible Chrome/viewport:null, проверяет доступность
+адресной сверки, геометрию/типографику и Enter/Escape/focus. Все записи блокируются
+перед сетью. Это proof установленного GET/UI, не реального close/human consent.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'pwsh -NoProfile -File tests/LaunchProviderRuntimeSmoke/run-addressed-recovery.ps1 -ProviderSourceDirectory "C:/projects/service-management/.todograph/plugins/service-management-launch"'
+```
+
+Runner prepares a fresh project package, own command-only evidence fixture and proof
+binary. Actual private read/SQLite/HTTP AInbox client verifies original UUID/intent/
+history preservation, previous-schema upgrade, current-owned/stale refusal before
+evidence/Inbox, intervening revision CAS, changed/disabled owner, lost publish/reply,
+defer/cancel, shared one-active/zero-wait budget, cached Unknown release and restart.
+Actual SM DLL proof uses only an owned process and Docker-reader fixture: live generation,
+held lease, missing manifest, wrong profile and Docker error refuse closure; six private
+generations collect. No real ServiceManagement Start/Stop/build or AInbox decisions.
+
+The runner also opens visible maximized Google Chrome with `viewport:null`, using
+`recovery-chrome.mjs` against the real recovery API and local AInbox HTTP fixture.
+Prompt-before-delivery, defer/recheck/close and no native command posts are asserted.
+Evidence/screenshots: `artifacts/addressed-launch-recovery/<UUID>/chrome/`;
+legacy DLL evidence: `artifacts/legacy-launch-evidence/<UUID>/result.json`.
+The test-owned status projection is explicitly a fixture, not proof of deployed SM status.
+
+For the existing generic popover, build only its UI into a **fresh** output through
+`node scripts/build-plugin-ui.mjs <output> --package src/Plugins/Optional/ApplicationLaunch`
+inside invoke-verify; then run `dotnet run --project tests/LaunchProviderRuntimeSmoke
+-c Release -- --addressed-recovery <prepared-command-fixture> <output>/application-launch
+tg-application-launch-summary` in the same protected command. The project element is
+`tg-service-management-launch-summary`. UI builds do not create an installable backend
+baseline and never authorize installation. The known good full fixture/package paths
+are recorded in ITR-051; do not substitute installed data as the original package.
+
+Source/fixture PASS does not prove a safe first host restart or close real claims.
+Production migration, bootstrap maintenance/drain, installation and live addressed
+human decisions require their separate supported checks and authorization.
+
+### Bootstrap maintenance — ITR-052
+
+`--maintenance-boundary` использует actual project-settings HTTP/SQLite и прежний
+private managed provider/engine с собственным coordinator: project disable не
+останавливает pending callback или выданный process handle; новый callback запрещён,
+исходные flags/profile/binding восстанавливаются. Только own fixture получает exact
+Stop для cleanup; реальный updater обязан отказать при таком активном состоянии.
+Для old package inputs — `APPLICATION_LAUNCH_UI_PACKAGE` и
+`LAUNCH_RUNTIME_PROVIDER_PACKAGE`, как в прежних worktree runtime checks.
+
+`restart-updater.ps1` под invoke-verify проверяет PS5.1 wiring existing native admission:
+exact pair/version/UUID/session, Prepare до Stop, lost reply → Status, addressed Cancel,
+elevation/update re-entry и синтаксис. Native CLI в этой проверке mocked; сам CurrentUserOnly
+pipe/live-handle/drain проверяется existing `IsolatedPluginRuntimeSmoke --restart-admission`.
+`prepare-recovery-ui.ps1 -Original <clean-original> -Output <fresh> [-OldVersion ... -NewVersion ...]` только готовит UI-only пакет
+с byte-identical backend/licenses и прежними exports/dependencies/UI slots, не устанавливает.
+`bootstrap-response-shape.ps1 -BootstrapScript <trusted-task-workflow.ps1>` отдельно
+проверяет его GetJson на top-level arrays0/1/2 с mocked HTTP, без запуска workflow.
+Он принимает явный script input, а не требует наличия task-local `.agent-work` в clone.
+
+## Command-only catalog/selection — ITR-048
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'pwsh -NoProfile -File tests/LaunchProviderRuntimeSmoke/run-command-catalog.ps1'
+```
+
+Actual private command-only DLL + caller SDK, own SQLite/Git/project/profile. No root
+or private imported engine, no managed process handle. Existing catalog and selector
+bind the same row; ownership/disabled preserve binding; legacy Start/component routes
+refuse before a new instance/attempt. Declared SDK command uses original UUID and
+mandatory host admission; six owner generations collect. Sixteen malformed manifests
+are refused by actual data-only host parser and PS installer validators. Preparation
+stages only an owned fixture; it does NOT install it. Changed mode metadata is refused
+by scoped compatibility and directed to host update, not silent hot replacement.
+No real SM processes/builds/Stop or production data. This does not verify installed UI.
+Evidence: `artifacts/command-launch-catalog-binaries/<UUID>/proof-<UUID>/result.json`.
+Metadata-only rerun: `command-catalog-metadata.ps1 -Cases '<proof>/cases' -OwnerPackage '<binary-root>/owner'`
+inside invoke-verify; no repeat of the already-successful native proof is needed for
+documentation/metadata-only changes.
+
+## Actual protected removal — ITR-046
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'pwsh -NoProfile -File tests/LaunchProviderRuntimeSmoke/run-guarded-removal.ps1'
+```
+
+Own actual git-worktrees private DLL/HTTP/enqueue/worker + real API policy/SQLite/Git
+and private guard fixture. Normal/permanent/archive/missing own-worktree execution,
+one host-owned repository lease/project gate, selected guard before first pin,
+read-only original receipt after deletion, disabled during acquisition refusal,
+held cleanup blocks consumer publication, durable missing owner after restart.
+Mode-specific incarnation/HEAD/absence/journal checks remain real plugin code.
+Guard markers/locks stay OUTSIDE deletion targets. Only owned fixtures are removed;
+no real ServiceManagement launch/build/Stop, production DB, actual AInbox decision
+or installation. ProcessRun start races and real canonical adapter are not this proof.
+Evidence: `artifacts/guarded-worktree-removal/<UUID>/result.json`.
+
+## Durable owner guard binding — ITR-043
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'pwsh -NoProfile -File tests/LaunchProviderRuntimeSmoke/run-durable-worktree-guard.ps1'
+```
+
+Два собственных CommandFixture output (owner с guard export и caller без него),
+actual private HTTP/SDK/host admission/SQLite и linked native Git fixture. Upgrade
+старой binding row, default отказ старого admission, trigger-induced pin-write
+failure до permissive callback, post-effect409 с прежним RequestId, durable pin и
+deterministic stale rebind CAS race через тестовый DbCommandInterceptor (без production
+hooks), restart/disabled/missing export/package, owner swap/root mismatch/corrupt pair.
+Изменения БД — только собственная fixture. Ни настоящие SM ресурсы, ни production
+migration, ни worktree/ветки/ZIP deletions не выполняются. Guard Enter при Start не
+вызывается: здесь pin/dispatch, lifetime/export проверяется отдельным ITR-042.
+Результат: `artifacts/durable-worktree-guard/<UUID>/result.json`.
+
+## Обязательный host guard публичной команды — ITR-038
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'pwsh -NoProfile -File tests/LaunchProviderRuntimeSmoke/run-command-boundary.ps1'
+```
+
+Runner публикует только собственную fixture DLL в новый output и выполняет
+`--public-command-admission <fixture>`. Проверяемая граница: actual installed-caller
+SDK/private HTTP/host ticket/реальный ApplicationCommandAdmission, собственные SQLite
+и native Git linked worktree. Намеренно permissive callback пишет только fixture
+счётчик; отказ обязан происходить до него. Нет настоящих SM/app native processes.
+
+Проверяются missing capability/direct HTTP/profile/binding/main/unregistered/
+archived context/shared repo lock, удержанный handler и OnCompleted, cancellation
+после эффекта, явный409 после callback exception без потери RequestId, освобождение
+project/repo scopes и6collections private target generations. Old Unknown остаётся
+неизменным. Не проверяет длинную native activity после ACK/restart/удаление, UI или
+установку. Результат: `artifacts/public-command-admission/<UUID>/result.json`.
+Unchanged fixture можно повторно использовать без publish через тот же mode;
+успешная сборка не является доказательством всех runtime ветвей.
+
+## Короткий host admission независимой команды — ITR-037
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой ID>' -Command 'dotnet run --project tests/LaunchProviderRuntimeSmoke -- --command-admission; if ($LASTEXITCODE -eq 0) { dotnet run --project tests/LaunchProviderRuntimeSmoke -- --component-journal }'
+```
+
+Собственные SQLite/profile fixtures без native callbacks: короткий project scope
+не становится running Instance/receipt, блокирует смену profile/binding и второй
+dispatch; другой проект проходит независимо. До32проектов, явный отказ переполнения,
+stale/cancelled request не остаётся занятым, dispose идемпотентен. Старый Unknown
+отклоняет допуск и после создания другого runtime, UUID/history сохраняются.
+Результат: `artifacts/short-command-admission/<UUID>/result.json`.
+
+Это host-internal шов, не готовый SDK/import/HTTP guard. Его нельзя выдавать
+плагинам как добровольно освобождаемое разрешение: scope будет держать обязательный
+host dispatcher вокруг ограниченного вызова. Actual plugin command callback,
+координация удаления через общий repository mutation lease, native activity после
+ACK/restart, UI и installed cutover ещё не проверены/не подключены. Этот mode не
+запускает SM, Git mutations/удаления или AInbox и не устанавливает код.
+
 ## Четыре точки / row-tags / popover —1.3.2 / ITR-012/013
 
 ```powershell

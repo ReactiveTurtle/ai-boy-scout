@@ -7,4 +7,13 @@
     <ProjectReference Include="../../src/Modules/GitWorkspaces/GitWorkspaces.csproj" />
     <ProjectReference Include="../../src/Plugins/Host/TodoGraph.Plugins.Host.csproj" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(LocalLaunchFixtureSource)' != ''">
+    <DefineConstants>$(DefineConstants);LOCAL_LAUNCH_FIXTURE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(LocalLaunchFixtureSource)' != ''">
+    <Compile Include="$(LocalLaunchFixtureSource)/checks/support/NativeFixture.cs" Link="CanonicalFixture/NativeFixture.cs" />
+    <Compile Include="$(LocalLaunchFixtureSource)/checks/support/NativeRun.cs" Link="CanonicalFixture/NativeRun.cs" />
+    <Compile Include="$(LocalLaunchFixtureSource)/checks/support/JsonLines.cs" Link="CanonicalFixture/JsonLines.cs" />
+    <Compile Include="$(LocalLaunchFixtureSource)/runtime/windows/ProcessImage.cs" Link="CanonicalFixture/ProcessImage.cs" />
+  </ItemGroup>
 </Project>

@@ -4,6 +4,25 @@
 
 ## Текущий контракт
 
+- Подготовка ITR-030 (unified-service-management-launch):
+  `IGitWorktreeMembershipReader.ReadAsync(repositoryPath, token)` — общий read-only
+  снимок принадлежности linked worktree. Три repository-level Git команды (root,
+  common-dir, NUL-delimited registrations), затем ограниченные чтения служебных
+  `.git`/`commondir`/обратного `gitdir`, без Git-процессов на каждую строку и без
+  status/diff/fetch, веток, БД или обзора рабочих файлов. Повторно проверяются
+  двусторонние ссылки; reparse/junction/повреждённые или неподдержанные метаданные
+  не дают Ready. Это наблюдение, не атомарная lease и не permission Start/Stop.
+  Общий singleton: одна активная проверка,16ожидающих разных корней, совпадающий
+  normalized root делит выполняющуюся операцию. Переполнение — Unavailable;
+  completed cache отсутствует. Отмена одного читателя не отменяет соседей,
+  async disposal отменяет и ожидает все операции; активный read ограничен30s.
+  Snapshot Ready означает успешный inventory; строки отдельно имеют Ready,
+  MainWorktree или Unavailable. Ошибка всего источника не получает ObservedAt;
+  last-good хранит потребитель и не выдаёт его за свежий. Main/неизвестный путь не
+  становятся linked worktree. Ownership/disabled и полные управляющие guards
+  сохраняются у вызывающего адаптера. Для isolated import нужен новый host/SDK;
+  наличие исходников не означает установленную возможность или миграцию observer.
+
 - Repository-first список/open/status/Diff без Task/ProcessRun: [рабочее пространство репозитория](repository-workspace.md). Новый `IGitWorktreeReader` допускает primary checkout для read-only просмотра; прежние task readers сохраняют прежние ограничения. Общий Git/Diff engine один.
 
 - `IGitWorktreeIdentityReader.ReadAsync(repositoryPath, directory, token)` — отдельная

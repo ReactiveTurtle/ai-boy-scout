@@ -17,6 +17,8 @@ public sealed class ApplicationLaunchAttemptRecord
     public int ReceivedHandles { get; set; }
     public long Revision { get; set; }
     public string? Error { get; set; }
+    public string? RecoveryJson { get; set; }
+    public bool RecoveryPending { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

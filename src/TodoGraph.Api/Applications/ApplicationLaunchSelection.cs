@@ -22,6 +22,7 @@ public sealed partial class TaskApplicationRuntime
             try { EnsureProjectStopped(projectId); }
             catch (ApplicationInstancesRunningException) { reason = "Есть работающий экземпляр или выполняющаяся попытка запуска. Сначала остановите приложение соответствующей задачи."; }
             catch (InvalidOperationException error) { reason = error.Message; }
+            reason ??= ApplicationLaunchBindings.GuardChangeReason(binding);
             return new(binding.PluginId, binding.Revision, catalog, reason);
         }
     }

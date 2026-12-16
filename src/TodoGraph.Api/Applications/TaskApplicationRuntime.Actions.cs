@@ -77,6 +77,8 @@ public sealed partial class TaskApplicationRuntime
             return ReadComponentActionOperation(prior);
         }
         var available = (await providers.ReadAsync(project.Id, token)).SingleOrDefault(item => item.PluginId == binding.PluginId);
+        if (available?.Commands is not null)
+            throw new InvalidOperationException("Выбран независимый командный запуск; действие вызывается только по объявленному command API. Managed попытка не создавалась.");
         var action = available is { Enabled: true } ? available.ComponentActions.SingleOrDefault(item => item.Component == input.ComponentName &&
             item.Id == request.ActionId && item.Contract == request.ExpectedContract) : null;
         if (action is null) throw new InvalidOperationException("Действие/contract недоступны. Запросите настройку или совместимое обновление провайдера; Start не выполняется.");

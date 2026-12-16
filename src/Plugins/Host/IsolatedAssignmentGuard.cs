@@ -11,9 +11,10 @@ internal static class IsolatedExports
     internal const string LaunchEngine = "application-launch-engine";
     internal const string LaunchProvider = "application-launch-provider";
     internal const string DevelopmentChatFeature = "development-chat-feature";
+    internal const string WorktreeMutationGuard = IPluginWorktreeMutationGuard.ContractId;
     internal static void Validate(PluginManifest manifest)
     {
-        if (manifest.Exports is null || manifest.Exports.Any(item => item is not (AssignmentGuard or LaunchEngine or LaunchProvider or DevelopmentChatFeature)) ||
+        if (manifest.Exports is null || manifest.Exports.Any(item => item is not (AssignmentGuard or LaunchEngine or LaunchProvider or DevelopmentChatFeature or WorktreeMutationGuard)) ||
             manifest.Exports.Distinct(StringComparer.Ordinal).Count() != manifest.Exports.Count ||
             manifest.Exports.Count != 0 && manifest.RuntimeMode != "isolated-v1")
             throw new InvalidDataException("exports: только поддержанные уникальные capabilities у isolated-v1; неизвестные capabilities и startup exports не поддержаны.");
@@ -21,6 +22,10 @@ internal static class IsolatedExports
 
     internal static void ValidateRegistrations(PluginManifest manifest, ServiceDescriptor[] added)
     {
+        var mutationGuards = added.Where(item => item.ServiceType == typeof(IPluginWorktreeMutationGuard)).ToArray();
+        if (mutationGuards.Length != (manifest.Exports.Contains(WorktreeMutationGuard, StringComparer.Ordinal) ? 1 : 0) ||
+            mutationGuards.Any(item => item.IsKeyedService || item.Lifetime != ServiceLifetime.Scoped))
+            throw new InvalidOperationException("worktree-mutation-guard-v1 требует ровно одну обычную scoped регистрацию своего guard в private DI.");
         var guards = added.Where(item => item.ServiceType == typeof(IPluginAssignmentGuard)).ToArray();
         var declared = manifest.Exports.Contains(AssignmentGuard, StringComparer.Ordinal);
         if (guards.Length != (declared ? 1 : 0) || guards.Any(item => item.IsKeyedService || item.Lifetime != ServiceLifetime.Scoped))
@@ -46,6 +51,12 @@ internal static class IsolatedExports
         if (guard.PluginId != id || string.IsNullOrWhiteSpace(contract) || Encoding.UTF8.GetByteCount(contract) > 64 * 1024)
             throw new InvalidOperationException("assignment-guard должен подтвердить manifest PluginId и непустой Contract до 64 КиБ UTF-8.");
         return contract;
+    }
+
+    internal static void DemandMutationGuard(IPluginWorktreeMutationGuard guard, string id)
+    {
+        if (guard.PluginId != id || guard.Contract != WorktreeMutationGuard)
+            throw new InvalidOperationException("Guard должен подтвердить manifest PluginId и точный worktree-mutation-guard-v1 контракт.");
     }
 }
 

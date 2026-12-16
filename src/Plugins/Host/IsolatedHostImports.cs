@@ -12,13 +12,14 @@ namespace TodoGraph.Plugins.Host;
 internal static class IsolatedHostImports
 {
     private static readonly object EngineScope = new();
-    internal static void Add(IServiceCollection services, bool importsEngine, IServiceScopeFactory hostScopes, string pluginId, string directory)
+    internal static void Add(IServiceCollection services, bool importsEngine, IServiceScopeFactory hostScopes, string pluginId, string directory, Guid generationId)
     {
         // Intentionally explicit. Never import Sessions.Transport, a root IServiceProvider,
         // host implementations, or interfaces discovered in a package assembly.
         Add<IGitFileContextReader>(services); Add<IGitReviewFileReader>(services); Add<IGitParentDiffReader>(services); Add<IGitParentMetadataReader>(services);
         Add<IGitWorkspaceCreator>(services); Add<IGitWorktreeReader>(services); Add<IGitWorktreeSummaryReader>(services);
         Add<IGitWorktreeIdentityReader>(services);
+        Add<IGitWorktreeMembershipReader>(services);
         Add<IInboxChoiceRequests>(services); Add<IInboxTextRequests>(services);
         Add<IDevelopmentDialog>(services); Add<IPluginApprovedAssignments>(services); Add<IPluginGitChangesReader>(services);
         Add<IPluginPackageScripts>(services); Add<IPluginWorktreePlanningAgent>(services);
@@ -28,6 +29,7 @@ internal static class IsolatedHostImports
         services.AddScoped<IPluginAiProfiles>(provider => new IsolatedPluginAiProfiles(provider.GetRequiredService<IsolatedHostScope>(), pluginId));
         // Unlike generic bridges, this capability carries an immutable host-supplied caller ID.
         services.AddScoped<IPluginPublicApi>(provider => new IsolatedPluginPublicApi(provider.GetRequiredService<IsolatedHostScope>(), pluginId));
+        services.AddScoped<IPluginWorktreeMutations>(provider => new IsolatedWorktreeMutations(provider.GetRequiredService<IsolatedHostScope>(), pluginId, generationId));
         var owner = PluginInstallation.Read(directory).ProjectId;
         services.AddScoped<IPluginImportSnapshots>(provider => new IsolatedPluginImportSnapshots(
             provider.GetRequiredService<IsolatedHostScope>(), pluginId, directory, owner));

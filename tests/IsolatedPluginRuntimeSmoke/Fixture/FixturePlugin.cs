@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using ModuleContracts.Plugins;
 using ModuleContracts.Applications;
 using ModuleContracts.Sessions;
+using ModuleContracts.GitWorkspaces;
 using Microsoft.Extensions.Configuration;
 
 namespace IsolatedRuntimeFixture;
@@ -35,6 +36,8 @@ public sealed class FixturePlugin : ITodoGraphPlugin
 
     public void ConfigureServices(IServiceCollection services)
     {
+        FixtureMutationGuard.Configure(services);
+        if (LocalState.PluginId == "mutation-consumer") services.AddHostedService<MutationConsumerWorker>();
         services.AddSingleton<LocalState>(); services.AddScoped<LocalRequest>(); services.AddHostedService<FixtureWorker>();
         if (typeof(LocalState).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(item => item.Key == "LaunchExport").Value == "engine")
             services.AddSingleton<IApplicationLaunchEngine, FixtureLaunchEngine>();
@@ -58,6 +61,13 @@ public sealed class FixturePlugin : ITodoGraphPlugin
     }
     public void MapEndpoints(IEndpointRouteBuilder routes)
     {
+        MutationConsumerCallbacks.Map(routes);
+        routes.MapGet("/projects/{projectId:guid}/membership", async (Guid projectId, [FromServices] IGitWorktreeMembershipReader membership,
+            [FromServices] IPluginProjectContext projects, CancellationToken token) =>
+        {
+            var value = await membership.ReadAsync(await projects.RepositoryAsync(projectId, token), token);
+            return Results.Text(value.State + "|" + value.Worktrees.Single().Directory);
+        });
         routes.MapGet("/projects/{projectId:guid}/imports", async (Guid projectId, [FromServices] IChatSessions sessions,
             [FromServices] IConfiguration configuration, CancellationToken token) =>
             Results.Text((await sessions.GetAsync(projectId, token))!.Title + "|" + configuration["OwnedImportFixture"]));

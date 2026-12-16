@@ -111,6 +111,33 @@ journal/backup и согласуйте отдельный проверяемый
 
 ## Адресный offline restart repair
 
+### Host-only update с admission прежней пары
+
+Source unified-service-management-launch ITR-052 подключает **существующий** local
+`RestartPrepare/RestartStatus/RestartCancel` к штатному host-only updater:
+
+```powershell
+npm.cmd run update:todo-graph -- -SessionId '<свой-id>' -RestartPluginId '<owner-id>' -RestartPluginVersion '<точная-версия>' -RestartDependencyId '<engine-id>' -RestartDependencyVersion '<точная-версия>' -RestartOperationId '<сохранённый-UUID>'
+```
+
+Два разных явно выбранных ID/точные версии и исходный UUID обязательны. Это не
+замена пакетов, migration ownership, разрешение на Stop или обход scoped updater.
+Комбинация с install/update/recover/import пакета запрещена. Обычная подготовка
+UI/host выполняется при работающем приложении; затем под прежними Exclusive
+deployment→build leases установленный client-only AppHost запрашивает admission
+**до** stop. Host закрывает новые обращения к паре и требует завершения запросов/
+native handles; живой handle не останавливается ради обновления. Проверять остальные
+managed workloads всё равно необходимо: admission адресует только выбранную пару.
+
+Только подтверждённый `RestartPrepared` исходной операции допускает штатный stop.
+После потери ответа — исходный Status, не новый Prepare/UUID. Если подготовка
+обновления отменена до stop, выполняется только адресная Cancel подтверждённого
+admission; неизвестный/недоступный исход честно требует восстановления, без fallback.
+Старый host без client-only/restart capability не исполняется как обычный сервер.
+Наличие этого пути не делает command-only retirement реализованным и не закрывает
+старые launch claims. Статус фактической выкладки — ITR-052; native admission и
+updater-wiring proofs используют только owned fixtures.
+
 Если подтверждённая утечка старого поколения препятствует scoped update, исправленная
 новая DLL сама его не выгрузит. После адресного Recover и отдельного согласия человека
 штатный полный updater имеет узкий repair-путь:

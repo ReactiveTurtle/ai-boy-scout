@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ModuleContracts.Applications;
 using ModuleContracts.Plugins;
+using System.Text.Json.Nodes;
 
 namespace TodoGraph.Plugins.Host;
 
@@ -34,6 +35,17 @@ internal sealed class ApplicationLaunchProviders(PluginCatalog catalog, IService
             result.Add(new(entry.Manifest.Id, manifest.Name, manifest.Version, error is null, error)
                 { SupportsIndependentComponents = error is null && components, ComponentActions = error is null ? actions : [],
                     LaunchPresentation = error is null ? ApplicationLaunchPresentationContracts.Snapshot(manifest) : [] });
+        }
+        foreach (var manifest in catalog.PublicManifests(projectId).Where(value => value.LaunchCommands is not null))
+        {
+            var error = await catalog.PublicUnavailableAsync(manifest.Id, projectId, scope.ServiceProvider.GetRequiredService<IPluginProjectSettings>(), token);
+            var commands = ApplicationLaunchCommandContracts.Snapshot(manifest)!;
+            result.Add(new(manifest.Id, manifest.Name, manifest.Version, error is null, error)
+            {
+                Commands = commands, SupportsIndependentComponents = true,
+                LaunchPresentation = ApplicationLaunchPresentationContracts.Snapshot(manifest),
+                ComponentActions = commands.Actions.Select(value => new ApplicationComponentAction(value.Id, value.Component, value.Title, value.Description, value.Contract)).ToArray()
+            });
         }
         token.ThrowIfCancellationRequested();
         return result.AsReadOnly();
@@ -99,8 +111,26 @@ internal sealed class ApplicationLaunchProviders(PluginCatalog catalog, IService
     {
         if (!catalog.Allows(pluginId, request.ProjectId)) throw Refused(pluginId, "Пакет не принадлежит проекту.");
         var entries = registrations.Where(item => item.Manifest.Id == pluginId).ToArray();
-        if (entries.Length != 1) throw Refused(pluginId, "Не подтверждён единственный провайдер.");
         await using var scope = scopes.CreateAsyncScope();
+        if (entries.Length == 0)
+        {
+            // Read-only discovery for a command-only owner. Never restore an engine/handle export.
+            var api = scope.ServiceProvider.GetRequiredService<IPluginPublicApi>();
+            var descriptor = await api.DescribeAsync(pluginId, request.ProjectId, token);
+            if (descriptor["available"]?.GetValue<bool>() != true) throw Refused(pluginId, descriptor["reason"]?.GetValue<string>() ?? "Владелец недоступен.");
+            var operations = descriptor["api"]?["operations"]?.AsArray().Where(operation => operation?["responseSchema"]?["properties"]?["contract"]?["enum"] is JsonArray contracts &&
+                contracts.Any(value => value?.GetValue<string>() == ApplicationLaunchRecoveryCheck.ContractId)).ToArray() ?? [];
+            if (operations.Length != 1 || operations[0] is not JsonObject operation || operation["method"]?.GetValue<string>() != "GET" || operation["readOnly"]?.GetValue<bool>() != true)
+                throw Refused(pluginId, "Владелец не объявил единственную read-only операцию сверки старого запуска.");
+            var reply = await api.ReadAsync(pluginId, operation["id"]!.GetValue<string>(), descriptor["api"]!["contractVersion"]!.GetValue<string>(), request.ProjectId,
+                new JsonObject { ["directory"] = request.WorktreePath, ["ownerId"] = request.OwnerId.ToString(), ["profileVersion"] = request.ProfileVersion, ["component"] = request.ComponentName ?? "" }, token);
+            if (reply["statusCode"]?.GetValue<int>() != 200 || reply["body"] is not JsonObject body || body["contract"]?.GetValue<string>() != ApplicationLaunchRecoveryCheck.ContractId ||
+                body["ownerId"]?.GetValue<string>() != request.OwnerId.ToString() || body["profileVersion"]?.GetValue<string>() != request.ProfileVersion ||
+                body["component"]?.GetValue<string>() != (request.ComponentName ?? "") || body["directory"]?.GetValue<string>() != request.WorktreePath)
+                throw Refused(pluginId, "Адресный ответ сверки не подтверждён.");
+            return new(body["canClose"]!.GetValue<bool>(), body["fingerprint"]!.GetValue<string>(), body["summary"]!.GetValue<string>());
+        }
+        if (entries.Length != 1) throw Refused(pluginId, "Не подтверждён единственный провайдер.");
         var settings = scope.ServiceProvider.GetRequiredService<IPluginProjectSettings>();
         var provider = Resolve(scope.ServiceProvider, entries[0]);
         var state = await catalog.ProjectCatalog(request.ProjectId, settings, token);

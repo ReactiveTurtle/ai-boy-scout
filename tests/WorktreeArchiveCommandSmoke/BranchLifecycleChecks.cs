@@ -24,6 +24,7 @@ internal static class BranchLifecycleChecks
         var store = new RemovalQueueStore(config); var projects = new OwnProjects(project, root); var settings = new ToggleSettings(); var inbox = new Inbox();
         using var reader = new ArchiveAvailabilityReader(store, TimeProvider.System);
         var registrations = new ServiceCollection(); registrations.AddSingleton<IPluginProjectScope>(new Scope(project)); registrations.AddSingleton<IPluginProjectSettings>(settings);
+        registrations.AddSingleton<IPluginWorktreeMutations, OwnMutationImport>();
         registrations.AddSingleton<IInboxChoiceRequests>(inbox); registrations.AddSingleton(reader); using var services = registrations.BuildServiceProvider();
         var archived = new ArchivedRemoval(store, new ArchiveSettings(store), projects, services); var commands = new ArchiveCommands(store, projects, services, TimeProvider.System);
         var guard = typeof(ArchivedRemoval).Assembly.GetType("TodoGraph.GitWorktreesPlugin.UnavailableWorktree")!.GetMethod("Guard", BindingFlags.NonPublic | BindingFlags.Static)!;
