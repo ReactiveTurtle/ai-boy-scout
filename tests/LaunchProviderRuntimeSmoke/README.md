@@ -1,5 +1,17 @@
 # Provider → managed runtime proof
 
+## Atomic root restart admission — ITR-059
+
+Under `invoke-verify.ps1`, run `powershell.exe -NoProfile -File
+tests/LaunchProviderRuntimeSmoke/run-restart-root-admission.ps1 -ApplicationPackage
+<verified-managed-application-launch-package>`. The package is a prepared test input,
+not an installed catalog; the runner builds only the owned provider fixture into a
+fresh output. Actual production application policy, HTTP, SQLite, linked Git worktree
+and owned native process check idle freeze, refusal of new projects/profile writes,
+pending dispatch/callback, live process and original Unknown journal. Release restores
+admission without replay. Unknown is preserved, not forcibly completed for cleanup.
+No real ServiceManagement launch/build/Stop, production data or AInbox delivery.
+
 ## Addressed abandoned launch recovery — source ITR-051
 
 Установленный read-only entry-point проверяется отдельным сохраняемым сценарием

@@ -138,15 +138,23 @@ administrative admission. Это CurrentUserOnly native maintenance seam, не H
 capability или разрешение мастерской. Связка с полным publisher/операционная выкладка
 требуют последующих checks; наличие source не выдаётся за установленную возможность.
 
-### Незавершённый checkpoint ITR-059/060
+### Checkpoint ITR-059/060 — source проверен, не установлен
 
 Сохранённый source добавляет обязательную root application admission перед restart
-и подключает coordinated replacement/retirement к полному updater. Это незавершённая
-работа, не релиз: последняя попытка root-проверки остановилась на недоступном API
-типе контракта; контракт затем перенесён в ModuleContracts.Applications. До повторной
-проверки нельзя считать исправление подтверждённым. Последняя связка полного updater
-также требует проверки аргументов, preflight, отказов и восстановления на собственных
-fixtures. Ранее выполненные component proofs ITR-056–058 не доказывают эту связку.
+и подключает coordinated replacement/retirement к полному updater. Контракт находится
+в ModuleContracts.Applications. Actual production root policy/HTTP/SQLite/own process
+proof подтверждает freeze, отказ при callback/live/Unknown и release без replay.
+Native private host/CurrentUserOnly pipe proof подтверждает original receipt/two leases,
+absent-generation recovery, missing-policy отказ и сохранение pending fence при Cancel.
+Прежний managed pair/live-handle/drain/replay regression также PASS.
+
+`tests/PluginPackageUpdateSmoke/full-retirement-updater.ps1` проверяет семь сценариев
+на owned inert filesystem fixtures через копию самого installer: success, preparation
+failure, unconfirmed admission, locked-file rename failure, post-execution start failure,
+original-UUID pre-execution pair recovery и post-execution recovery refusal. В этом
+прогоне native/build/elevation/Task Scheduler/readiness mocked; production DLL/службы
+не исполняются. Это wiring proof, не E2E установленного перехода. Повтор и ограничения
+описаны в README затронутых test suites.
 
 Эти изменения не установлены; production command-only cutover не выполнен. Продолжение
 вести в отдельном worktree. Не запускать настоящий ServiceManagement Start/Stop/build

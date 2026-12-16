@@ -98,17 +98,18 @@ internal static class WorktreeRuntimeChecks
                 await File.WriteAllTextAsync(Path.Combine(directory, "api.release"), "own fixture only", token);
                 using (var started = await pendingStart) Check(started.IsSuccessStatusCode, "Owned callback did not resume after refused restart");
                 await Until(() => !Free(port)); await RefuseFreeze(); Check(!Free(port), "Refused restart stopped its owned live process");
-                var running = await Read(http); await Post(http, "/stop", new StopWorktreeApplication(directory, running.InstanceId!.Value));
+                var restartRunning = await Read(http); await Post(http, "/stop", new StopWorktreeApplication(directory, restartRunning.InstanceId!.Value));
                 await Until(() => Free(port));
-                var attempts = app.Services.GetRequiredService<ApplicationLaunchAttempts>();
-                var ownService = new ApplicationServiceLaunchRequest(project.Id, Guid.NewGuid(), "Own journal uncertainty", directory, profile.Version,
-                    "Api", ".", "api.ps1", [], ["Api"]) { ComponentName = "Api" };
-                var unknown = await attempts.ReserveComponentAsync("launch-runtime-proof", 1, new([ownService], null), Guid.NewGuid(), token);
-                unknown = await attempts.MarkUnknownAsync(unknown.Key, "Own fixture uncertainty; no process was dispatched", token);
-                await RefuseFreeze();
-                await attempts.CompleteCleanupAsync(unknown.Key, token); // Only this known non-dispatched fixture row.
                 using (await policy.EnterAsync(Guid.NewGuid(), token)) { }
                 Check((await Read(http)).CanStart && ProfileHash() == profileBefore && Callbacks() == 1, "Cancel/release replayed a launch or failed to restore admission");
+                var attempts = app.Services.GetRequiredService<ApplicationLaunchAttempts>();
+                var ownService = new ApplicationServiceLaunchRequest(project.Id, restartRunning.OwnerId!.Value, "Own journal uncertainty", directory, profile.Version,
+                    "Api", ".", "api.ps1", [], ["Api"]) { ComponentName = "Api" };
+                var restartUnknown = await attempts.ReserveComponentAsync("launch-runtime-proof", 1, new([ownService], null), Guid.NewGuid(), token);
+                restartUnknown = await attempts.BeginDispatchAsync(restartUnknown.Key, token); // Journal-only fixture; deliberately no callback.
+                restartUnknown = await attempts.MarkUnknownAsync(restartUnknown.Key, "Own fixture uncertainty; no process was dispatched", token);
+                await RefuseFreeze();
+                Check((await attempts.ReadByIdAsync(project.Id, restartUnknown.Key.Id, token))?.State == "Unknown", "Refused maintenance cleared the unknown journal fence");
                 await app.StopAsync(token);
                 await File.WriteAllTextAsync(Path.Combine(output, "restart-root-result.json"), JsonSerializer.Serialize(new
                 { passed = true, actualProductionPolicyHttpSqliteRuntime = true, idleFreezeBlocksNewProjectsAndProfile = true,

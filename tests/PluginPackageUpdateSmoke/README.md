@@ -1,5 +1,23 @@
 # External package update smoke
 
+## Full updater retirement orchestration — ITR-060
+
+Run `powershell.exe -NoProfile -File tests/PluginPackageUpdateSmoke/full-retirement-updater.ps1`
+inside `invoke-verify.ps1`. Seven owned cases execute a copy of the actual installer
+with only its literal port redirected to an unused fixture port. The production
+package/retirement validators, file moves, journals and error/recovery branches are
+unchanged. Host build, elevation, Task Scheduler, readiness and native admission are
+mocked; inert fixture DLLs are never executed. No production service is touched.
+
+Cases: complete command-only replacement/retirement; preparation failure and unconfirmed
+admission before Stop; a real locked fixture file causing rename failure; start failure
+after durable ExecutionPossible without file rollback; addressed whole-pair recovery;
+refusal of recovery after ExecutionPossible. Original pair/version/UUID/session,
+prepare → admission → Stop, execution fences before Start and retained history are
+checked. Native admission/pipe and actual root application freeze are separately
+verified by IsolatedPluginRuntimeSmoke and LaunchProviderRuntimeSmoke. This wiring
+proof is not an end-to-end production installation or evidence of live quiescence.
+
 ## Command-only coordinated retirement — source ITR-056/057
 
 `coordinated-retirement.ps1 -Output <fresh> [-CommandOnly]` runs owned inert filesystem
