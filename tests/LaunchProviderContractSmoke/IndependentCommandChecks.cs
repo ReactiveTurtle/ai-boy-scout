@@ -60,9 +60,11 @@ internal static class IndependentCommandChecks
             var release = Path.Combine(fixture.Ui, "release-build.txt"); if (File.Exists(release)) File.Delete(release);
             var urlFile = config + ".url"; if (File.Exists(urlFile)) File.Delete(urlFile);
             if (File.Exists(config + ".stop")) File.Delete(config + ".stop");
-            var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
+            var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             info.ArgumentList.Add("--independent-command-host"); info.ArgumentList.Add(config); info.Environment["SM_FIXTURE_HOLD"] = "1";
             using var host = Process.Start(info)!;
+            var hostOutput = host.StandardOutput.ReadToEndAsync();
+            var hostError = host.StandardError.ReadToEndAsync();
             JsonObject? accepted = null;
             using var http = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(60) };
             string address = "";
@@ -106,11 +108,11 @@ internal static class IndependentCommandChecks
                     Check(missing.IsSuccessStatusCode && state["state"]!.GetValue<string>() == "not-found", "Missing UUID became stopped or triggered Start");
                 }
                 await PublishAsync(config + ".settings", "off", token);
-                await Until(async () => File.Exists(config + ".settings-applied") && await File.ReadAllTextAsync(config + ".settings-applied", token) == "off", token);
+                await Until(async () => File.Exists(config + ".settings-applied") && await ReadMarkerAsync(config + ".settings-applied", token) == "off", token);
                 var disabledId = Guid.NewGuid(); var disabled = await Command("start", Body(disabledId));
                 Check(disabled["error"] is not null && !Directory.Exists(Path.Combine(fixture.Runtime, "runs", disabledId.ToString("N"))), "Disabled command reached the canonical launcher");
                 await PublishAsync(config + ".settings", "on", token);
-                await Until(async () => File.Exists(config + ".settings-applied") && await File.ReadAllTextAsync(config + ".settings-applied", token) == "on", token);
+                await Until(async () => File.Exists(config + ".settings-applied") && await ReadMarkerAsync(config + ".settings-applied", token) == "on", token);
                 var watch = Stopwatch.StartNew(); startSent = true; accepted = await Command("start", Body(run)); watch.Stop();
                 Check(accepted["runId"]?.GetValue<string>() == run.ToString() && accepted["component"]?.GetValue<string>() == "ExtranetWeb" &&
                     accepted["outcome"]?.GetValue<string>() == "observed" && accepted["state"]?.GetValue<string>() == "building", "Start was not an accepted independent building run: " + accepted);
@@ -123,7 +125,11 @@ internal static class IndependentCommandChecks
                 {
                     var ticket = mode + "-" + round;
                     await PublishAsync(config + ".reload", ticket, token);
-                    await Until(async () => File.Exists(config + ".reloaded") && await File.ReadAllTextAsync(config + ".reloaded", token) == ticket, token);
+                    await Until(async () =>
+                    {
+                        if (host.HasExited) throw new Exception("Owned reload host exited before " + ticket + ": " + await hostError);
+                        return File.Exists(config + ".reloaded") && await ReadMarkerAsync(config + ".reloaded", token) == ticket;
+                    }, token);
                     using var surviving = Process.GetProcessById(ownerPid);
                     Check(!surviving.HasExited, "Plugin update stopped the independent supervisor");
                 }
@@ -154,6 +160,7 @@ internal static class IndependentCommandChecks
                 // canonical run, and its short clients neither replay Start nor own Stop cleanup.
                 if (File.Exists(config + ".stop")) File.Delete(config + ".stop");
                 File.Delete(urlFile);
+                info.RedirectStandardOutput = false; info.RedirectStandardError = false;
                 using var resumedHost = Process.Start(info)!;
                 try
                 {
@@ -197,6 +204,8 @@ internal static class IndependentCommandChecks
             {
                 await File.WriteAllTextAsync(release, "release own fixture for cleanup");
                 if (!host.HasExited) { host.Kill(entireProcessTree: false); await host.WaitForExitAsync(CancellationToken.None); }
+                await File.WriteAllTextAsync(Path.Combine(fixture.Evidence, "host-" + mode + ".stdout.log"), await hostOutput);
+                await File.WriteAllTextAsync(Path.Combine(fixture.Evidence, "host-" + mode + ".stderr.log"), await hostError);
                 if (!stopSent && startSent)
                 {
                     var stop = fixture.Info(executable, ["stop", "--worktree", fixture.Worktree, "--component", "ExtranetWeb", "--run-id", run.ToString(), "--json"]);
@@ -287,6 +296,13 @@ internal static class IndependentCommandChecks
         { var target = Path.Combine(destination, Path.GetRelativePath(source, file)); Directory.CreateDirectory(Path.GetDirectoryName(target)!); File.Copy(file, target); }
     }
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+    private static async Task<string> ReadMarkerAsync(string path, CancellationToken token)
+    {
+        // Маркеры публикуются atomic rename; чтение не должно запрещать замену файла в Windows.
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, useAsync: true);
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync(token);
+    }
     private static async Task PublishAsync(string path, string value, CancellationToken token)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

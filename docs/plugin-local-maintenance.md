@@ -140,6 +140,19 @@ capability или разрешение мастерской. Связка с п�
 
 ### Checkpoint ITR-059/060 — source проверен, не установлен
 
+Продолжение17Dec: root admission и seven-case updater wiring повторно PASS после
+интеграции main; финальный project command-only2.0.0 + готовый canonical control
+прошли actual private HTTP/native exit/crash/reconnect/12collections/guard/build и
+maximized Chrome fixtures. Плагин и канонический kit сохранены в отдельных локальных
+Git владельцев, без remote; SM-пакет по выбору пользователя не публикуется удалённо.
+`IndependentCommandChecks` сохраняет stdout/stderr собственного reload-host и сразу
+объясняет его ранний exit; marker readers допускают atomic replacement в Windows.
+Первый timeout handshake4 не имел stderr capture, его точная причина не доказана;
+последующие diagnostic/final native proofs PASS. Chrome fixture дополнен отсутствовавшим
+read-only recovery GET; никаких production recovery решений для теста не повторяли.
+Installed cutover пока не выполнен: сначала проверяются live quiescence, original
+baselines и наличие root restart policy у установленного host.
+
 Сохранённый source добавляет обязательную root application admission перед restart
 и подключает coordinated replacement/retirement к полному updater. Контракт находится
 в ModuleContracts.Applications. Actual production root policy/HTTP/SQLite/own process

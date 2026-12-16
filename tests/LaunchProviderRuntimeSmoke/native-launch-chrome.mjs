@@ -45,6 +45,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/api/plugin-catalog') return res.end(body({ plugins: [{ id: manifest.id, name: manifest.name, contractVersion: '1.0', ownerProjectId: projectId }] }));
     if (url.pathname === '/api/plugin-catalog/' + manifest.id) return res.end(body({ ...manifest, available: true, ownerProjectId: projectId }));
     if (url.pathname.endsWith('/worktree/application')) return res.end(body(host()));
+    if (url.pathname.endsWith('/worktree/application/recovery')) return res.end(body([])); // У этого fixture нет старых managed attempts.
     if (url.pathname.endsWith('/launch-observations')) return res.end(body({ contract: 'application-launch-observation-v1', sourceCoverage: 'sm-local-launch-schema1-only',
       worktree: directory, state: 'ready', complete: true, sequence: posts.length + 1, catalogObservedAt: at(), runs: run ? [{ ...run, observedAt: at(), checkedAt: at() }] : [] }));
     if (url.pathname.endsWith('/launch-control/status')) return res.end(body(receipt(url.searchParams.get('runId'), 'status', run?.state ?? 'not-found')));
