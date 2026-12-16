@@ -1,5 +1,27 @@
 # External package update smoke
 
+## Command-only coordinated retirement — source ITR-056/057
+
+`coordinated-retirement.ps1 -Output <fresh> [-CommandOnly]` runs owned inert filesystem
+fixtures with the production helpers. Managed engine+provider mode is preserved;
+command-only requires the real manifest validator/guard and refuses remaining managed
+consumers, dependencies on the retired ID, a fake contract and mixed managed exports.
+All three rename faults, data/disabled/original changes, pre-execution whole-pair restore
+and refusal after ExecutionPossible are covered. No real DLL/process/installed file is touched.
+
+The pair now requires a saved original `-OperationId`; pending evidence is written to
+the existing canonical retirement namespace before the first move. Complete publication
+intent/whole-pair restore archives it in the transaction, retaining audit/backups and
+removing only exact empty namespaces without recursive deletion. A single child restore
+cannot claim to recover the pair. Old pre-operation draft journals are not silently upgraded.
+
+`IsolatedPluginRuntimeSmoke --retirement-artifacts <filesystem-proof-output>` consumes
+these exact helper artifacts with the actual host reader: pending fences both exact IDs;
+restored/committed evidence does not remain pending. Actual private DLL/API/constructor
+startup fencing is separately repeatable through `run-retirement-startup.ps1` in that
+test directory. These component proofs do not establish production cutover or readiness
+of a publisher not yet connected to the standard full updater.
+
 Из `D:\Projects\boy-scout`:
 
 ```powershell

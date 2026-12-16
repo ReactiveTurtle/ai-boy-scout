@@ -142,12 +142,39 @@ public sealed class WorkshopService(WorkshopStore store, PluginApprovedAssignmen
                 backend startup/root-DI loading has been removed and is refused before DLL execution.
                 This is a non-positional ABI v1 extension, not permission to install or convert existing packages automatically.
                 isolated-v1 owns private DI/routes/workers and cannot export ModuleContracts instances into the root host.
-                Optional non-positional manifest exports supports ["assignment-guard", "application-launch-engine", "development-chat-feature", "application-launch-provider"] on isolated-v1;
+                Optional non-positional manifest exports supports ["assignment-guard", "application-launch-engine", "development-chat-feature", "application-launch-provider", "worktree-mutation-guard-v1"] on isolated-v1;
                 null/unknown/duplicate exports and nonempty startup exports are rejected. Register exactly one ordinary
                 scoped IPluginAssignmentGuard in private DI, with PluginId equal to manifest ID and a stable nonempty
                 Contract up to 64 KiB UTF-8. The host exposes only its own typed proxy and holds a generation lease
                 through validation and private scope disposal; ownership/enablement/dependency checks remain mandatory.
                 Do not return/store private service instances, plugin exceptions or untracked work outside that lifetime.
+                worktree-mutation-guard-v1 requires exactly one ordinary scoped IPluginWorktreeMutationGuard,
+                matching PluginId and exact Contract worktree-mutation-guard-v1. EnterAsync returns a private
+                IAsyncDisposable held ONLY by a host-owned execution scope through callback and async cleanup.
+                This is not a plugin import, HTTP/model operation, process handle or authorization. Dispose NEVER
+                sends Stop. For application-command-v1 plus this export, host persists the required contract/root
+                in the existing launch binding BEFORE native callback, without changing selection revision.
+                Restart/disabled/missing export never clear it; owner/root changes require a separate checked
+                quiescent transition, not manual data edits. Source policy/removal integration does NOT establish installed SM cutover.
+                IPluginWorktreeMutations.ExecuteAsync is a caller-GENERATION-bound import for actual awaited
+                mutation, not enqueue/consent/journal. Host chooses owner and holds both generations through
+                callback/finally and async cleanup. Use the CALLBACK token, not only worker stoppingToken;
+                shutdown signals mutation cancellation BEFORE slot drain, never Stop or early release.
+                Host-only IWorktreeMutationAdmission is NOT a plugin import; missing policy refuses execution.
+                Shared4active/0waiting includes acquisition/cleanup across API and workers. Controlled private
+                worker proof does not establish production binding/Git policy or actual deletion safety.
+                Source ITR-046 connects actual deletion to host policy and ONE host-owned repository lease;
+                retain consumer consent/incarnation/HEAD/absence/journal checks and read-only reconciliation.
+                ProcessRun idle observation is not an atomic start lock; no nested PluginGit.Lease in callbacks.
+                launchCommands/application-launch-commands-v1 is the command-only mode of the SAME catalog/binding,
+                not an engine/process handle or a second registry. Declare isolated backend + owner guard + ordered
+                presentation and exact public API refs/version: start/stop admitted project POST, status/observations
+                worktree GET; optional explicit actions declare command/status refs. Never mix managed exports.
+                Use actual discovered launchCommandContracts, not an old-host fallback. Mode/declaration changes
+                require the host update path; source catalog support is not installed UI/canonical SM cutover.
+                Missing guard is refusal, not direct storage/shell fallback.
+                Cancellation requests do not prove callback/cleanup completion. The native fixture is not the
+                bounded workshop verifier: this export remains compile-only Partial/Blocked there.
                 Export metadata grants no permissions. application-launch-engine requires one ordinary singleton
                 IApplicationLaunchEngine in private DI; only one engine is selected in root. The host exposes its own
                 proxy and wraps returned process handles with a generation lease through Stop/Read/probes/disposal.

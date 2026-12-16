@@ -11,5 +11,6 @@
     <AssemblyMetadata Include="PluginId" Value="$(FixturePluginId)" />
     <AssemblyMetadata Include="GuardExport" Value="$(GuardExport)" />
     <AssemblyMetadata Include="LaunchExport" Value="$(LaunchExport)" />
+    <AssemblyMetadata Include="MutationGuardExport" Value="$(MutationGuardExport)" />
   </ItemGroup>
 </Project>

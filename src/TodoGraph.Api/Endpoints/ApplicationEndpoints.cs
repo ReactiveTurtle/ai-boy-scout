@@ -34,6 +34,14 @@ public static class ApplicationEndpoints
 
         group.MapApplicationPanel();
         group.MapApplicationLaunchSelection();
+        group.MapApplicationLaunchRecovery();
+        group.MapGet("/worktree/application/indicators", async Task<IResult> (Guid projectId, string directory,
+            [Microsoft.AspNetCore.Mvc.FromServices] WorktreeApplicationLaunch application,
+            [Microsoft.AspNetCore.Mvc.FromServices] WorktreeLaunchIndicators indicators, CancellationToken token) =>
+        {
+            try { return Results.Ok(await indicators.ReadAsync(application, projectId, directory, token)); }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+        });
         group.MapGet("/worktree/application", async Task<IResult> (Guid projectId, string directory, [Microsoft.AspNetCore.Mvc.FromServices] WorktreeApplicationLaunch application, CancellationToken token) =>
             await Worktree(() => application.ReadAsync(projectId, directory, token)));
         group.MapPost("/worktree/application/start", async Task<IResult> (Guid projectId, StartWorktreeApplication request, [Microsoft.AspNetCore.Mvc.FromServices] WorktreeApplicationLaunch application, CancellationToken token) =>

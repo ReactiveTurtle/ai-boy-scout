@@ -34,6 +34,7 @@ internal static class RestartAdmissionScenario
         }
         var builder = WebApplication.CreateBuilder(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Logging.SetMinimumLevel(LogLevel.Critical);
         builder.Services.AddSingleton<IPluginProjectContext>(new Context(data)); builder.Services.AddSingleton<IPluginProjectSettings>(new Settings());
+        builder.Services.AddSingleton<IPluginRestartApplicationAdmission, NoApplicationsRestartAdmission>();
         using var logger = LoggerFactory.Create(options => options.SetMinimumLevel(LogLevel.Critical));
         var catalog = PluginCatalog.Discover(builder.Services, plugins, logger.CreateLogger("Plugins"));
         var scripts = Path.Combine(root, "workspace", "scripts"); Directory.CreateDirectory(scripts);

@@ -99,6 +99,33 @@ public static class WorkshopPluginDiscovery
         declarations still fail closed. There is no global command, raw HTTP/shell or old-host fallback.
         The bounded public-read-json-v1 verifier does NOT verify command execution; use a separately approved
         actual-runtime fixture. SDK/source knowledge grants no installation, activation or new native permission.
+        Independent application start/build commands use hostAdmission: "application-command-v1" on a
+        controlled project POST. Required input: requestId UUID, directory string, expectedProfileVersion
+        string, expectedBindingRevision integer. Current host enforces legacy/project/Git/mutation admission
+        BEFORE the plugin callback and holds the short scope through response completion; the plugin must
+        not replace it with a voluntary local check or request IApplicationCommandAdmission as an import.
+        PluginPublicCommandContext.HostAdmission is supplied only by the host, never input. It is not consent,
+        process ownership, a native receipt or protection of long-lived activity after ACK/restart. Missing
+        host capability/old host is explicit refusal, not direct HTTP/shell/old-engine fallback. The limits
+        hostAdmissionContracts list describes parser/enforcement support, not provider availability. Keep
+        the ORIGINAL UUID/input on any uncertain outcome; even an explicit HTTP409 is not rollback proof.
+        worktree-mutation-guard-v1 is a scoped owner export, not an import/tool; PluginId/exact Contract must match.
+        Host pins contract/root in the existing launch binding BEFORE native callback, without changing selection revision.
+        Restart/disabled/missing export never clear it; changing owner/root needs a checked quiescent transition.
+        Do not clear pins or receipts manually. Source integration does NOT establish installed SM cutover.
+        IPluginWorktreeMutations.ExecuteAsync is caller-GENERATION-bound for actual awaited mutation, not enqueue/consent/journal.
+        Host chooses owner; consumer gets no guard/release. Use the CALLBACK token, not just worker stoppingToken.
+        Shutdown signals cancellation BEFORE slot drain; host holds both generations through callback/finally/cleanup.
+        Dispose NEVER sends Stop or releases early on cancellation; scoped reload waits or refuses publication.
+        IWorktreeMutationAdmission is host-only, NOT a plugin import. Missing policy refuses without direct/shell fallback.
+        One shared4active/0waiting budget covers API/workers including admission/cleanup. ITR-045's controlled fixture is
+        not production binding/Git admission. ITR-046 deletion uses ONE host-owned repository lease; retain
+        consent/incarnation/HEAD/absence/journal checks. No nested PluginGit.Lease; ProcessRun idle is not an atomic start lock.
+        Normal receipt reconciliation stays read-only after removal. Native proof is not a bounded verifier profile:
+        unsupported exports remain compile-only Partial/Blocked. Read canonical docs/SDK in owner_rules before use/recovery.
+        launchCommands/application-launch-commands-v1 declares command-only owners in the SAME catalog/binding:
+        guard export + admitted API refs + presentation, NEVER managed engine/provider exports or fake handles.
+        application-launch-recovery-v1 is read-only original-owner evidence, not consent or a claim-release API.
         Plugin-owned data/meaning stay with their owner. A consumer discovers compatible API/contribution
         declarations, never guesses semantics by package ID/name or imports another package's implementation.
         Optional sources do not duplicate owner storage or transfer ordinary data via AInbox.

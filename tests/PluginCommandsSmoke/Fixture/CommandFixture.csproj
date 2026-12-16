@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <PropertyGroup Condition="'$(WorktreeGuardExport)' == 'true'"><DefineConstants>$(DefineConstants);EXPORT_WORKTREE_GUARD</DefineConstants></PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../../src/Modules/Contracts/ModuleContracts.csproj" />

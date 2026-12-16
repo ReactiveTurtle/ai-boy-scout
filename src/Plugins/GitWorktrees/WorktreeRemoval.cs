@@ -7,7 +7,7 @@ namespace TodoGraph.GitWorktreesPlugin;
 
 public sealed class RemovalRepositoryBusyException(string message) : InvalidOperationException(message);
 
-public sealed class WorktreeRemoval(IPluginProjectContext projects, IGitWorktreeSummaryReader reader)
+public sealed class WorktreeRemoval(IPluginProjectContext projects, IGitWorktreeSummaryReader reader, IPluginWorktreeMutations mutations)
 {
     // Pin the incarnation as well as HEAD/branch: reusing the path is not consent
     // to delete a replacement created while this request was waiting.
@@ -24,15 +24,38 @@ public sealed class WorktreeRemoval(IPluginProjectContext projects, IGitWorktree
     public async Task<PluginReceipt> ExecuteAsync(Guid projectId, Remove request, CancellationToken token,
         string? expectedRepository = null, string? expectedIdentity = null)
     {
+        var root = await projects.RepositoryAsync(projectId, token);
+        if (expectedRepository is not null && !PluginGit.Same(root, expectedRepository)) throw new InvalidOperationException("Репозиторий проекта изменился после постановки в очередь.");
+        // Reconciliation is read-only and must still work after successful removal:
+        // an absent registration cannot require replay merely to read its original receipt.
+        var common = await PluginGit.Required(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"], token);
+        var data = PluginGit.DataDirectory(common, "git-worktrees/" + projectId.ToString("N"));
+        if (MutationJournal.Read(data, request.RequestId) is not null)
+            return await MutationJournal.Execute(data, request.RequestId, request, _ => throw new InvalidOperationException("Прежнее удаление не повторяется при сверке."), token, WorktreeJson.Options);
+        PluginReceipt? result = null; var entered = false;
+        try
+        {
+            await mutations.ExecuteAsync(new(projectId, request.RequestId, root, request.Directory), async ct =>
+            { entered = true; result = await ExecuteGuardedAsync(projectId, request, ct, root, expectedIdentity); }, token);
+        }
+        catch (Exception error) when (result is not null && error is not OutOfMemoryException and not StackOverflowException)
+        { return new(request.RequestId, "Unknown", "Выполнение callback завершилось, но cleanup защиты не подтверждён. Проверьте прежнюю квитанцию, не повторяйте удаление: " + error.Message); }
+        catch (UnauthorizedAccessException error) when (!entered)
+        { throw new InvalidOperationException("Удаление не началось: " + error.Message); }
+        catch (InvalidOperationException error) when (error.Message.StartsWith("В репозитории уже выполняется", StringComparison.Ordinal))
+        { throw new RemovalRepositoryBusyException(error.Message); }
+        return result ?? throw new InvalidOperationException("Host не подтвердил выполнение callback удаления.");
+    }
+
+    private async Task<PluginReceipt> ExecuteGuardedAsync(Guid projectId, Remove request, CancellationToken token,
+        string expectedRepository, string? expectedIdentity)
+    {
         if (request.ArchiveUnavailable || request.ArchiveWorktree || request.ArchiveOnly || request.Permanent || request.Replaces is not null || request.ReplaceArchives is not null) throw new ArgumentException("Этот режим доступен только через адресную серверную очередь.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(90)); token = deadline.Token;
         var root = await projects.RepositoryAsync(projectId, token);
         if (expectedRepository is not null && !PluginGit.Same(root, expectedRepository)) throw new InvalidOperationException("Репозиторий проекта изменился после постановки в очередь.");
         var common = await PluginGit.Required(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"], token);
-        FileStream lease;
-        try { lease = PluginGit.Lease(common); }
-        catch (InvalidOperationException error) { throw new RemovalRepositoryBusyException(error.Message); }
-        using (lease)
+        // Host owns the same repository lease through this actual callback and cleanup.
         {
             var data = PluginGit.DataDirectory(common, "git-worktrees/" + projectId.ToString("N"));
             if (MutationJournal.Read(data, request.RequestId) is not null) return await MutationJournal.Execute(data, request.RequestId, request, _ => throw new InvalidOperationException(), token, WorktreeJson.Options);

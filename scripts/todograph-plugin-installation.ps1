@@ -119,7 +119,7 @@ function Assert-TodoGraphPluginPublicApi([string]$Json, $Manifest) {
     $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $routes = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($operation in (BoundedArray $api 'operations' 64)) {
-        Fields $operation @('id','description','method','path','context','readOnly','parameters','requestSchema','responseSchema','permissions','largeRead')
+        Fields $operation @('id','description','method','path','context','readOnly','parameters','requestSchema','responseSchema','permissions','largeRead','hostAdmission')
         $id = Text $operation 'id' 80
         if ($id -cnotmatch '^[a-z][a-zA-Z0-9.-]{0,79}$' -or -not $ids.Add($id)) { throw 'Invalid or duplicate API operation ID.' }
         $null = Text $operation 'description' 4000
@@ -158,6 +158,13 @@ function Assert-TodoGraphPluginPublicApi([string]$Json, $Manifest) {
                 'requestId' -cnotin @($request.properties.PSObject.Properties.Name) -or $request.properties.requestId.type -cne 'string' -or
                 $request.properties.requestId.format -cne 'uuid' -or 'requestId' -cnotin @($request.required)) {
                 throw 'Command requestSchema requires a project/worktree POST with readOnly=false and required string requestId (format uuid).'
+            }
+        }
+        if ('hostAdmission' -cin @($operation.PSObject.Properties.Name)) {
+            if ($operation.hostAdmission -cne 'application-command-v1' -or $method -cne 'POST' -or $operation.readOnly -or
+                $context -cne 'project' -or 'requestSchema' -cnotin @($operation.PSObject.Properties.Name)) { throw 'hostAdmission requires application-command-v1 on a controlled project POST.' }
+            foreach ($pair in @(@('directory','string'),@('expectedProfileVersion','string'),@('expectedBindingRevision','integer'))) {
+                if ($pair[0] -cnotin @($operation.requestSchema.required) -or $operation.requestSchema.properties.($pair[0]).type -cne $pair[1]) { throw 'Application admission requires typed directory/profile/binding fields.' }
             }
         }
         $permissions = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -222,7 +229,7 @@ function New-TodoGraphPluginInstallation {
     $manifestJson = [IO.File]::ReadAllText($manifestFile)
     $manifest = $manifestJson | ConvertFrom-Json
     foreach ($property in $manifest.PSObject.Properties.Name) {
-        if ($property -cnotin @('id', 'name', 'version', 'apiVersion', 'assembly', 'contributions', 'dependencies', 'runtimeMode', 'exports', 'api', 'launchPresentation', 'releasedAt', 'icon')) { throw "Unknown manifest field: $property" }
+        if ($property -cnotin @('id', 'name', 'version', 'apiVersion', 'assembly', 'contributions', 'dependencies', 'runtimeMode', 'exports', 'api', 'launchPresentation', 'launchCommands', 'releasedAt', 'icon')) { throw "Unknown manifest field: $property" }
     }
     Assert-TodoGraphPluginPublicApi $manifestJson $manifest
     if ('icon' -cin @($manifest.PSObject.Properties.Name) -and ($manifest.icon -isnot [string] -or $manifest.icon -cnotmatch '\A[a-z][a-z0-9_]{0,63}\z')) {
@@ -230,6 +237,7 @@ function New-TodoGraphPluginInstallation {
     }
     Assert-TodoGraphPluginContributions $manifest
     Assert-TodoGraphLaunchPresentation $manifest
+    Assert-TodoGraphLaunchCommands $manifest
     Assert-TodoGraphReleaseMetadata $manifest
     $version = $null
     if ($manifest.id -cnotmatch '^[a-z][a-z0-9-]{1,63}$' -or [string]::IsNullOrWhiteSpace($manifest.name) -or
@@ -242,7 +250,7 @@ function New-TodoGraphPluginInstallation {
         throw 'Unsupported runtimeMode; isolated-v1 requires a backend DLL and a compatible host.'
     }
     if ('exports' -cin @($manifest.PSObject.Properties.Name)) {
-        if ($manifest.exports -isnot [Array] -or @($manifest.exports | Where-Object { $_ -cnotin @('assignment-guard','application-launch-engine','application-launch-provider','development-chat-feature') }).Count -gt 0 -or
+        if ($manifest.exports -isnot [Array] -or @($manifest.exports | Where-Object { $_ -cnotin @('assignment-guard','application-launch-engine','application-launch-provider','development-chat-feature','worktree-mutation-guard-v1') }).Count -gt 0 -or
             @($manifest.exports | Select-Object -Unique).Count -ne @($manifest.exports).Count -or ($manifest.exports.Count -gt 0 -and $runtimeMode -cne 'isolated-v1')) {
             throw 'Unsupported exports; use unique supported capabilities on isolated-v1.'
         }
@@ -282,7 +290,7 @@ function Assert-TodoGraphReleaseMetadata($Manifest) {
 function Assert-TodoGraphLaunchPresentation($Manifest) {
     if ('launchPresentation' -cnotin @($Manifest.PSObject.Properties.Name)) { return }
     if ($Manifest.launchPresentation -isnot [Array] -or $Manifest.launchPresentation.Count -gt 32 -or
-        'application-launch-provider' -cnotin @($Manifest.exports)) { throw 'launchPresentation requires a launch-provider export and at most32 entries.' }
+        ('application-launch-provider' -cnotin @($Manifest.exports) -and 'launchCommands' -cnotin @($Manifest.PSObject.Properties.Name))) { throw 'launchPresentation requires a launch-provider or command mode and at most32 entries.' }
     $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $Manifest.launchPresentation) {
         if ($entry -isnot [pscustomobject]) { throw 'Invalid launchPresentation entry.' }
@@ -291,6 +299,61 @@ function Assert-TodoGraphLaunchPresentation($Manifest) {
         }
         if ($entry.component -isnot [string] -or $entry.component -cnotmatch '^[A-Za-z][A-Za-z0-9_-]{0,63}$' -or -not $names.Add($entry.component) -or
             ('infrastructure' -cin @($entry.PSObject.Properties.Name) -and $entry.infrastructure -isnot [bool])) { throw 'Invalid or duplicate launchPresentation component.' }
+    }
+}
+
+function Assert-TodoGraphLaunchCommands($Manifest) {
+    if ('launchCommands' -cnotin @($Manifest.PSObject.Properties.Name)) { return }
+    function Fields($Value, [string[]]$Allowed) {
+        if ($Value -isnot [pscustomobject]) { throw 'launchCommands metadata must be an object.' }
+        foreach ($name in $Value.PSObject.Properties.Name) { if ($name -cnotin $Allowed) { throw "Unknown launchCommands field: $name" } }
+    }
+    function Text($Value, [string]$Name, [int]$Limit = 80) {
+        $text = $Value.$Name
+        if ($text -isnot [string] -or [string]::IsNullOrWhiteSpace($text) -or $text.Length -gt $Limit -or $text -cne $text.Trim() -or $text -match '[\x00-\x1f\x7f-\x9f]') { throw "Invalid launchCommands text: $Name" }
+        return $text
+    }
+    $commands = $Manifest.launchCommands
+    Fields $commands @('contract','apiContractVersion','resultContract','start','stop','status','observations','actions')
+    foreach ($name in @('contract','apiContractVersion','resultContract','start','stop','status','observations')) { $null = Text $commands $name }
+    if ($commands.contract -cne 'application-launch-commands-v1' -or $Manifest.runtimeMode -cne 'isolated-v1' -or !$Manifest.assembly -or
+        'worktree-mutation-guard-v1' -cnotin @($Manifest.exports) -or @($Manifest.exports | Where-Object { $_ -cin @('application-launch-provider','application-launch-engine') }).Count -or
+        !$Manifest.api -or $commands.apiContractVersion -cne $Manifest.api.contractVersion -or $Manifest.launchPresentation -isnot [Array] -or $Manifest.launchPresentation.Count -eq 0 -or
+        $commands.resultContract -cnotmatch '^[a-z][a-zA-Z0-9.-]{0,79}$') { throw 'Command mode requires isolated backend, owner guard, presentation and matching API version, not managed exports.' }
+    $used = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    function Operation([string]$Id, [bool]$Command, [string[]]$Parameters) {
+        if ($Id -cnotmatch '^[a-z][a-zA-Z0-9.-]{0,79}$' -or !$used.Add($Id)) { throw 'Invalid or duplicate command operation reference.' }
+        $found = @($Manifest.api.operations | Where-Object { $_.id -ceq $Id })
+        if ($found.Count -ne 1) { throw "Undeclared command operation: $Id" }
+        $op = $found[0]
+        if (@($op.permissions).Count -ne 0 -or $op.readOnly -ne (!$Command)) { throw 'Invalid command operation permission/mutability.' }
+        if ($Command) {
+            if ($op.method -cne 'POST' -or $op.context -cne 'project' -or $op.hostAdmission -cne 'application-command-v1') { throw 'Command requires admitted project POST.' }
+            foreach ($pair in @(@('requestId','string'),@('directory','string'),@('component','string'),@('expectedProfileVersion','string'),@('expectedBindingRevision','integer'))) {
+                if ($pair[0] -cnotin @($op.requestSchema.required) -or $op.requestSchema.properties.($pair[0]).type -cne $pair[1]) { throw 'Command requires typed UUID/component/directory/profile/binding fields.' }
+            }
+            if ($op.requestSchema.properties.requestId.format -cne 'uuid') { throw 'Command requires UUID format.' }
+        } else {
+            if ($op.method -cne 'GET' -or $op.context -cne 'worktree') { throw 'Command status requires worktree GET.' }
+            foreach ($name in $Parameters) {
+                if (!@($op.parameters | Where-Object { $_.name -ceq $name -and $_.location -ceq 'query' -and $_.required -eq $true -and $_.schema.type -ceq 'string' }).Count) { throw "Missing command-read string parameter: $name" }
+            }
+            if (@($op.parameters | Where-Object { $_.name -cne 'projectId' -and $_.name -cnotin $Parameters }).Count) { throw 'Unsupported command-read parameter binding.' }
+        }
+    }
+    Operation $commands.start $true @(); Operation $commands.stop $true @()
+    Operation $commands.status $false @('directory','component','runId'); Operation $commands.observations $false @('directory')
+    if ('actions' -cin @($commands.PSObject.Properties.Name)) {
+        if ($commands.actions -isnot [Array] -or $commands.actions.Count -gt 32) { throw 'At most32 command actions.' }
+        $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($action in $commands.actions) {
+            Fields $action @('id','component','title','description','contract','command','status')
+            foreach ($name in @('id','component','title','contract','command','status')) { $null = Text $action $name }
+            $null = Text $action 'description' 4000
+            if ($action.id -cnotmatch '^[a-z][a-zA-Z0-9.-]{0,79}$' -or $action.contract -cnotmatch '^[a-z][a-zA-Z0-9.-]{0,79}$' -or
+                $action.component -cnotin @($Manifest.launchPresentation | ForEach-Object { $_.component }) -or !$keys.Add($action.component + "`0" + $action.id)) { throw 'Invalid or duplicate command action.' }
+            Operation $action.command $true @(); Operation $action.status $false @('directory','component','operationId')
+        }
     }
 }
 
@@ -310,7 +373,7 @@ function Assert-TodoGraphUpdateRequiresHost([string]$PreviousDirectory, [string]
     if ($previous.runtimeMode -cne 'isolated-v1' -or $next.runtimeMode -cne 'isolated-v1') { return }
     function HostContract($Manifest) {
         [ordered]@{ id=$Manifest.id; apiVersion=$Manifest.apiVersion; assembly=$Manifest.assembly;
-            dependencies=@($Manifest.dependencies | Where-Object { $null -ne $_ }); exports=@($Manifest.exports | Where-Object { $null -ne $_ });
+            dependencies=@($Manifest.dependencies | Where-Object { $null -ne $_ }); exports=@($Manifest.exports | Where-Object { $null -ne $_ }); launchCommands=$Manifest.launchCommands;
             contributions=@(foreach ($item in $Manifest.contributions) { [ordered]@{ slot=$item.slot; entry=$item.entry; element=$item.element; order=[int]$item.order; title=$item.title; aliases=@($item.aliases | Where-Object { $null -ne $_ }); optionalInformation=[bool]$item.optionalInformation } }) } | ConvertTo-Json -Depth 8 -Compress
     }
     if ((HostContract $previous) -ceq (HostContract $next)) {

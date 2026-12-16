@@ -109,6 +109,9 @@ internal static class WorkshopDiscoverySmoke
         await using var recovered = Tools();
         do { var page = JsonSerializer.SerializeToNode(await recovered.RulesAsync(project.Id.ToString(), token, offset))!; rules += page["text"]!.GetValue<string>(); if (page["nextOffset"] is null) break; offset = page["nextOffset"]!.GetValue<int>(); } while (true);
         Check(rules.Contains(WorkshopPluginDiscovery.Guide) && rules.Contains("interface IPluginPublicApi") && rules.Contains("ContributionSlotController") && rules.Contains("RemarkSourceConnection"), "Recovery owner_rules supplies actual public SDK, dynamic UI registration contracts and pinned canonical guidance before edits.");
+        Check(rules.Contains("interface IGitWorktreeMembershipReader") && rules.Contains("No completed result is cached") &&
+            rules.Contains("not an atomic path lease") && rules.Contains("does not cancel others"),
+            "Actual pre-work/recovery owner_rules supplies shared membership SDK, freshness, permission and cancellation limits before use.");
         Check(rules.Contains("registerTooltip") && rules.Contains("tg-tooltip") && rules.Contains("native top layer") && rules.Contains("Hover/focus, Escape"),
             "Actual pre-work/recovery owner_rules supplies the black tooltip SDK, registration/usage and top-layer lifecycle without adding host DOM or permission bypasses.");
         Check(rules.Contains(WorkshopPluginDiscovery.ConcurrencyGuide) && rules.Contains("owner-wide") && rules.Contains("concurrent API requests AND background workers") && rules.Contains("one result") && rules.Contains("release acquired slots in finally"),
@@ -127,6 +130,27 @@ internal static class WorkshopDiscoverySmoke
         Check(rules.Contains("Task<JsonObject> CommandAsync") && rules.Contains("sealed record PluginPublicCommandContext") &&
             rules.Contains("PluginCommandOutcomeUnknownException") && rules.Contains("root invocation is refused"),
             "Actual pre-work/recovery owner_rules includes the command SDK, host attribution, refusal and reconciliation contract.");
+        Check(rules.Contains("hostAdmission: \"application-command-v1\"") && rules.Contains("PluginPublicCommandContext.HostAdmission") &&
+            rules.Contains("not replace it with a voluntary local check") && rules.Contains("long-lived activity after ACK/restart"),
+            "Actual pre-work/recovery owner_rules delivers mandatory host admission, non-import boundary and its lifecycle limits.");
+        Check(rules.Contains("interface IPluginWorktreeMutationGuard") && rules.Contains("sealed record WorktreeMutationContext") &&
+            rules.Contains("worktree-mutation-guard-v1") && rules.Contains("Dispose NEVER") && rules.Contains("does NOT establish installed SM cutover"),
+            "Actual pre-work/recovery owner_rules delivers owner guard SDK, host-only lifetime and uninstalled cutover boundary before use.");
+        Check(rules.Contains("existing launch binding BEFORE native callback") && rules.Contains("without changing selection revision") &&
+            rules.Contains("Do not clear pins") && rules.Contains("checked quiescent transition"),
+            "Actual pre-work/recovery owner_rules delivers durable guard obligation and refuses manual owner/root bypass before use.");
+        Check(rules.Contains("interface IPluginWorktreeMutations") && rules.Contains("interface IWorktreeMutationAdmission") &&
+            rules.Contains("caller-GENERATION-bound") && rules.Contains("CALLBACK token") && rules.Contains("BEFORE slot drain") &&
+            rules.Contains("NOT a plugin import") && rules.Contains("not production binding/Git admission"),
+            "Actual pre-work/recovery owner_rules delivers consumer generation/cancellation SDK and the unimplemented production-policy boundary before use.");
+        Check(rules.Contains("ONE host-owned") && rules.Contains("consent/incarnation/HEAD/absence/journal") &&
+            rules.Contains("Normal receipt reconciliation stays read-only") && rules.Contains("not an atomic start lock"),
+            "Actual pre-work/recovery owner_rules delivers host-owned lease transfer and preserves consumer safety/reconciliation without claiming ProcessRun atomicity.");
+        Check(rules.Contains("sealed record ApplicationLaunchCommands") && rules.Contains("sealed record ApplicationLaunchCommandAction") &&
+            rules.Contains("SAME catalog/binding") && rules.Contains("NEVER managed engine/provider exports") && rules.Contains("launchCommandContracts"),
+            "Actual pre-work/recovery owner_rules delivers inert command-only catalog SDK and non-engine/permission/cutover limits before use.");
+        Check(rules.Contains("application-launch-recovery-v1") && rules.Contains("ApplicationLaunchRecoveryCheck") && rules.Contains("not consent or a claim-release API"),
+            "Actual owner_rules delivers addressed legacy evidence contract without granting a human reply/DB-write capability.");
         try { await ((IPluginPublicApi)api).CommandAsync("runtime-only", "command.run", "1.0", api.Target, new(), JsonSerializer.SerializeToElement(new { requestId = Guid.NewGuid() }), token); throw new Exception("Old implementation acquired command support."); }
         catch (NotSupportedException) { }
         Check(rules.Contains("project.content") && rules.Contains("/projects/<projectId>/content"), "Actual paginated owner_rules delivers project screen guidance before source edits and on recovery.");

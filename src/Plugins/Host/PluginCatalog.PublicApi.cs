@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Extensions;
 using ModuleContracts.Plugins;
+using ModuleContracts.Applications;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace TodoGraph.Plugins.Host;
 
@@ -57,14 +60,15 @@ public sealed partial class PluginCatalog
     // This runs AFTER acquiring the actual target generation, before private routing/handler.
     // The one-use host ticket closes the discovery-to-dispatch reload race without retaining a
     // plugin instance/delegate, and cannot be supplied through public API arguments.
-    internal async Task DemandPublicCallAsync(string id, PluginManifest current, HttpContext http, IPluginProjectSettings settings)
+    internal async Task<IDisposable?> DemandPublicCallAsync(string id, PluginManifest current, HttpContext http, IServiceProvider services)
     {
+        var settings = services.GetRequiredService<IPluginProjectSettings>();
         var command = http.Request.Headers.ContainsKey(PublicCommandHeader);
         if (!command && PluginPublicApiDeclaration.RequiresCommandAdmission(current, http.Request))
             throw new UnauthorizedAccessException("Declared public commands require installed caller-bound admission; direct HTTP cannot bypass it.");
         if (command && http.Request.Headers.ContainsKey(PublicReadHeader)) throw new UnauthorizedAccessException("Ambiguous public API admission.");
         var header = command ? PublicCommandHeader : PublicReadHeader;
-        if (!http.Request.Headers.TryGetValue(header, out var key)) return;
+        if (!http.Request.Headers.TryGetValue(header, out var key)) return null;
         http.Request.Headers.Remove(header);
         if (key.Count != 1 || !publicCalls.TryRemove(key.ToString(), out var ticket) || ticket.PluginId != id || ticket.Expires <= DateTimeOffset.UtcNow ||
             (ticket.RequestId is not null) != command || http.Request.Method != (command ? "POST" : "GET") ||
@@ -80,10 +84,30 @@ public sealed partial class PluginCatalog
             if (ticket.CallerId is null || ticket.ProjectId is null || ticket.BodyDigest is null || ticket.RequestId is null)
                 throw new UnauthorizedAccessException("Public command requires installed caller-bound project admission.");
             await PluginPublicCommand.DemandBodyAsync(http.Request, ticket.BodyLength, ticket.BodyDigest, http.RequestAborted);
-            http.Features.Set(new PluginPublicCommandContext(ticket.CallerId, ticket.OperationId, ticket.ContractVersion, ticket.ProjectId.Value, ticket.RequestId.Value));
+            IDisposable? lease = null;
+            try
+            {
+                var admission = operation["hostAdmission"]?.GetValue<string>();
+                if (admission is not null)
+                {
+                    var guard = services.GetService<IApplicationCommandAdmission>() ?? throw new InvalidOperationException("Host admission недоступен. Требуется совместимый host; прямого callback fallback нет.");
+                    using var input = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
+                    http.Request.Body.Position = 0;
+                    var worktreeGuardContract = current.Exports.Contains(IsolatedExports.WorktreeMutationGuard, StringComparer.Ordinal) ? IsolatedExports.WorktreeMutationGuard : null;
+                    lease = await guard.EnterAsync(ticket.ProjectId.Value, id, input.RootElement, worktreeGuardContract, http.RequestAborted)
+                        ?? throw new InvalidOperationException("Host admission не подтвердил короткий scope команды.");
+                    await DemandPublicCallerAsync(ticket.CallerId, ticket.ProjectId, settings, http.RequestAborted);
+                    if (await PublicUnavailableAsync(id, ticket.ProjectId, settings, http.RequestAborted) is { } changed) throw new UnauthorizedAccessException(changed);
+                }
+                http.RequestAborted.ThrowIfCancellationRequested();
+                http.Features.Set(new PluginPublicCommandContext(ticket.CallerId, ticket.OperationId, ticket.ContractVersion, ticket.ProjectId.Value, ticket.RequestId.Value) { HostAdmission = admission });
+                return lease;
+            }
+            catch { lease?.Dispose(); throw; }
         }
         else if (ticket.CallerId is { } caller)
             http.Features.Set(new PluginPublicReadContext(caller, ticket.OperationId, ticket.ContractVersion, ticket.ProjectId));
+        return null;
     }
     internal static JsonObject DemandPublicOperation(PluginManifest manifest, string operationId, string contractVersion, Guid? projectId, bool command = false)
     {

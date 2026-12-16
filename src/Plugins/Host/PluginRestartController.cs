@@ -4,7 +4,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace TodoGraph.Plugins.Host;
 
-internal sealed record PluginRestartReceipt(int Format, PluginMaintenanceRequest Request, string State, string Message);
+internal sealed record PluginRestartReceipt(int Format, PluginMaintenanceRequest Request, string State, string Message, bool RetirementRecovery = false);
 
 internal sealed class PluginRestartController(PluginCatalog catalog, IsolatedPluginRuntime runtime, IHostApplicationLifetime lifetime, string artifacts)
 {
@@ -18,7 +18,7 @@ internal sealed class PluginRestartController(PluginCatalog catalog, IsolatedPlu
     internal PluginMaintenanceReply Dispatch(PluginMaintenanceRequest request)
     {
         if (!OperatingSystem.IsWindows() || !string.Equals(request.Catalog, catalog.PackageDirectory, StringComparison.OrdinalIgnoreCase) ||
-            request.Action is not ("RestartPrepare" or "RestartStatus" or "RestartCancel") || request.OperationId == Guid.Empty)
+            request.Action is not ("RestartPrepare" or "RestartRecoverPrepare" or "RestartStatus" or "RestartCancel") || request.OperationId == Guid.Empty)
             throw new ArgumentException("Требуется исходная restart операция этого локального catalog.");
         lock (sync)
         {
@@ -41,9 +41,21 @@ internal sealed class PluginRestartController(PluginCatalog catalog, IsolatedPlu
             if (File.Exists(PathFor(request.OperationId)))
             {
                 var previous = Read(request.OperationId);
-                if ((previous.Request with { SessionId = null }) != (request with { SessionId = null })) throw new InvalidOperationException("UUID уже связан с другим restart payload.");
+                if ((previous.Request with { SessionId = null }) != (request with { SessionId = null, Action = "RestartPrepare" })) throw new InvalidOperationException("UUID уже связан с другим restart payload.");
+                if (request.Action == "RestartRecoverPrepare")
+                {
+                    if (!lifetime.ApplicationStarted.IsCancellationRequested) throw new InvalidOperationException("Host ещё не завершил startup; отсутствие поколений не подтверждено.");
+                    if (prepared == request.OperationId && previous.RetirementRecovery) return Reply(previous);
+                    if (prepared != Guid.Empty || active is { IsCompleted: false } ||
+                        previous.State != "RestartPrepared" && !(previous.RetirementRecovery && previous.State == "RestartFailed"))
+                        throw new InvalidOperationException("Исходная операция не подтверждает прерванный prepared restart для retirement recovery.");
+                    Begin(previous with { Request = previous.Request with { SessionId = request.SessionId }, State = "RestartPreparing",
+                        Message = "Проверяем отсутствие поколений исходной pending retirement пары. Ничего не останавливаем.", RetirementRecovery = true }, cancel: false);
+                    return Reply(Read(request.OperationId));
+                }
                 return Reply(previous);
             }
+            if (request.Action == "RestartRecoverPrepare") throw new InvalidOperationException("Исходная RestartPrepared receipt отсутствует; новая операция не является recovery.");
             if (prepared != Guid.Empty || active is { IsCompleted: false }) throw new InvalidOperationException("Уже выполняется или ожидает решения другая подготовка restart; используйте её UUID.");
             Begin(new(1, request, "RestartPreparing", "Закрываем новые запросы выбранной пары; живые process handles не завершаются."), cancel: false);
             return Reply(Read(request.OperationId));
@@ -66,10 +78,13 @@ internal sealed class PluginRestartController(PluginCatalog catalog, IsolatedPlu
                 }
                 else
                 {
-                    await runtime.PrepareRestartAsync(receipt.Request.OperationId, Targets(receipt.Request), TimeSpan.FromSeconds(30), lifetime.ApplicationStopping);
+                    if (receipt.RetirementRecovery) await runtime.PrepareRetirementRecoveryRestartAsync(receipt.Request.OperationId, Targets(receipt.Request), lifetime.ApplicationStopping);
+                    else await runtime.PrepareRestartAsync(receipt.Request.OperationId, Targets(receipt.Request), TimeSpan.FromSeconds(30), lifetime.ApplicationStopping);
                     admitted = true; DemandLocks(receipt.Request.SessionId);
                     lock (sync) prepared = receipt.Request.OperationId;
-                    Save("RestartPrepared", "Оба пакета закрыты для новых запросов, запросы/handles завершены. Разрешена только дальнейшая штатная проверка/выкладка либо адресная отмена.");
+                    Save("RestartPrepared", receipt.RetirementRecovery
+                        ? "У исходной pending retirement пары нет загруженных поколений; startup fence сохранён. Разрешена только дальнейшая штатная проверка восстановления либо адресная отмена."
+                        : "Оба пакета закрыты для новых запросов, запросы/handles завершены. Разрешена только дальнейшая штатная проверка/выкладка либо адресная отмена.");
                 }
             }
             catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)

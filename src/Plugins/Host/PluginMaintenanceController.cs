@@ -18,7 +18,7 @@ internal sealed class PluginMaintenanceController(PluginCatalog catalog, Isolate
 
     internal PluginMaintenanceReply Dispatch(PluginMaintenanceRequest request)
     {
-        if (request.Action is "RestartPrepare" or "RestartStatus" or "RestartCancel") return restarts.Dispatch(request);
+        if (request.Action is "RestartPrepare" or "RestartRecoverPrepare" or "RestartStatus" or "RestartCancel") return restarts.Dispatch(request);
         Validate(request);
         if (request.Action == "Info") return new("Available", catalog.PackageDirectory, Environment.ProcessId,
             "Локальный updater готов. Только явно установленный isolated-v1 того же ID/ownership; new-ID/изменение dependencies или UI contract требуют явного штатного updater. Backend startup loader удалён: сначала подготовьте explicit isolated-v1. Доступ: тот же Windows user и elevation.");

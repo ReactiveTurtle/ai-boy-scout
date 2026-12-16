@@ -77,6 +77,7 @@ public sealed partial class TaskApplicationRuntime
             reason ??= instance?.StoppingComponents == true ? "Останавливаем выбранный экземпляр worktree. Новый компонент не добавляется до завершения очистки." : null;
             reason ??= binding?.PluginId is null ? "Выберите провайдера запуска проекта. Установка и выбор не выполняются автоматически."
                 : capability is not { Enabled: true } ? capability?.Reason ?? "Провайдер недоступен для проекта. Запросите настройку и проверьте подключение."
+                : capability.Commands is not null ? "Выбран независимый командный запуск; используйте объявленные команды владельца. Managed callback не поддерживается."
                 : !capability.SupportsIndependentComponents ? "Провайдер не поддерживает независимые компоненты. Требуется отдельное штатное обновление проверенного пакета."
                 : !profile.IndependentComponents || instance is not null && HoldsAdmission(instance) && instance.ProfileVersion != profile.Version ? "Профиль компонентов изменился. Сначала завершите исходные экземпляры и перечитайте статус." : null;
             var services = status.Services.Select(view =>
@@ -125,6 +126,7 @@ public sealed partial class TaskApplicationRuntime
                 throw new InvalidOperationException("UUID команды уже относится к другому намерению. Новая операция не выполнена.");
             return await GetComponentApplicationAsync(project, owner, directory, token);
         }
+        await DemandManagedProviderAsync(project.Id, binding.PluginId, token);
         await GetComponentApplicationAsync(project, owner, directory, token);
         Instance instance; ProviderLaunch launch;
         lock (gate)

@@ -3,11 +3,12 @@ namespace ModuleContracts.Applications;
 /// <summary>Host-owned discovery and guarded dispatch of loaded provider registrations, not launch admission or an instance registry.</summary>
 public interface IApplicationLaunchProviders
 {
-    /// <summary>Only actual provider registrations allowed in this project; reading does not start an application.
+    /// <summary>Actual running managed registrations OR declared command-only owners allowed in this project; reading does not start an application.
     /// A missing/offline selected ID is not an instruction to clear a binding or fall back to legacy.</summary>
     Task<IReadOnlyList<ApplicationLaunchProviderInfo>> ReadAsync(Guid projectId, CancellationToken token);
 
     /// <summary>Checks registration identity, ownership and effective dependencies immediately before one provider callback.
+    /// Command-only owners are not dispatched here: use their declared caller-bound command API, never a fake engine/handle.
     /// The caller still owns saved binding/profile/preset fences, admission and idempotency. Do not automatically retry an uncertain call.
     /// Dispose the returned handle to clean up its process and provider scope, even after the package becomes unavailable.</summary>
     Task<IManagedApplicationProcess> StartAsync(string pluginId, ApplicationServiceLaunchRequest request, CancellationToken token);

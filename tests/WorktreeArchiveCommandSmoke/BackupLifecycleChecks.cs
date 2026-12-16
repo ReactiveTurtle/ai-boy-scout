@@ -27,6 +27,7 @@ internal static class BackupLifecycleChecks
         var store = new RemovalQueueStore(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["WorktreeRemovalQueue:DataDirectory"] = data }).Build());
         using var availability = new ArchiveAvailabilityReader(store, TimeProvider.System); using var admission = new WorktreeBackupAdmission();
         var registrations = new ServiceCollection(); registrations.AddSingleton<IPluginProjectScope>(new Scope(project)); registrations.AddSingleton<IPluginProjectSettings>(settings); registrations.AddSingleton(availability); registrations.AddSingleton(admission);
+        registrations.AddSingleton<IPluginWorktreeMutations, OwnMutationImport>();
         using var services = registrations.BuildServiceProvider(); var backups = new WorktreeBackups(store, projects, services); var archived = new ArchivedRemoval(store, new ArchiveSettings(store), projects, services); var commands = new ArchiveCommands(store, projects, services, TimeProvider.System);
         QueuedRemoval Current(QueuedRemoval job) => store.Read().Single(row => row.Request.RequestId == job.Request.RequestId);
         WorktreeArchive Zip(QueuedRemoval job) => Current(job).Archive!.Archives.Last();

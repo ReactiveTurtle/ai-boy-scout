@@ -1,5 +1,25 @@
 # Запуск приложений — общий пакет
 
+## 1.3.3 — краткие статусы до открытия панели (требуется новый host)
+
+Вначале обновляется host, затем `application-launch`. В списке и toolbar для каждого
+адреса используется `GET /api/projects/{projectId}/worktree/application/indicators?directory=…`.
+Это состояние учёта запусков по пути, не проверка регистрации Git и не разрешение
+на действие. Ответ: `directory`, `observedAt`, `launchPresentation`, `services[]`
+с `name`, `state`, `actions[{id,state}]`. Нет команд, PID, вывода, прав или идентификаторов
+операций. Сведения о неподтверждённых запусках остаются Unknown. Снимок хранится
+в памяти host до двух секунд (128 записей); проверка провайдера предшествует выдаче.
+Опрос активных карточек раз в три секунды; у API и клиента не более трёх активных
+чтений индикаторов, до 48 ожидающих. Ошибка сохраняет последние данные с предупреждением.
+Открытие панели загружает полный статус с проверками Git. Командные проверки и
+инструкции агентам прежние: только полный статус используется для управления.
+
+Повторить на изолированном экземпляре в Chrome, указав подготовленный пакет:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой-id>' -Command 'pwsh -NoProfile -File tests/LaunchProviderRuntimeSmoke/run-indicators.ps1 -Package artifacts/fast-indicators-8a3c91-r1/application-launch'
+```
+
 ## Текущий UI1.3.2 — индикаторы и popover
 
 По прямому выбору пользователя ITR-012/013 вместо строки controls на карточке —

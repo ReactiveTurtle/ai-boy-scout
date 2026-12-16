@@ -23,6 +23,19 @@ using TodoGraph.Plugins.Host;
 
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERIFY_SESSION"))) throw new Exception("Use invoke-verify.ps1.");
 if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Native Windows Job proof.");
+if (args.Contains("--command-admission")) { await CommandAdmissionChecks.RunAsync(); return; }
+if (args is ["--public-command-admission", var admissionFixture]) { await PublicCommandAdmissionChecks.RunAsync(admissionFixture); return; }
+if (args is ["--durable-worktree-guard", var ownerFixture, var callerFixture]) { await DurableWorktreeGuardChecks.RunAsync(ownerFixture, callerFixture); return; }
+if (args is ["--guarded-removal", var removalFixture, var removalOwner]) { await GuardedRemovalChecks.RunAsync(removalFixture, removalOwner); return; }
+if (args is ["--command-catalog", var commandCatalogFixture, var commandCatalogCaller]) { await CommandCatalogChecks.RunAsync(commandCatalogFixture, commandCatalogCaller); return; }
+if (args is ["--command-catalog-compatibility"]) { CommandCatalogChecks.CheckCompatibility(); return; }
+if (args is ["--addressed-recovery", var recoveryOwner]) { await AddressedRecoveryChecks.RunAsync(recoveryOwner); return; }
+if (args is ["--addressed-recovery", var recoveryUiOwner, var recoveryUiPackage]) { await AddressedRecoveryChecks.RunAsync(recoveryUiOwner, recoveryUiPackage); return; }
+if (args is ["--addressed-recovery", var recoveryUiOwner2, var recoveryUiPackage2, var recoveryUiElement]) { await AddressedRecoveryChecks.RunAsync(recoveryUiOwner2, recoveryUiPackage2, recoveryUiElement); return; }
+if (args is ["--legacy-recovery-evidence", var legacyOwner]) { await LegacyRecoveryEvidenceChecks.RunAsync(legacyOwner); return; }
+if (args is ["--recovery-owned-child", var recoveryRelease]) { await LegacyRecoveryEvidenceChecks.Child(recoveryRelease); return; }
+if (args.Length > 0 && args[0] == "ps") { LegacyRecoveryEvidenceChecks.Docker(args); return; }
+if (args.Contains("--fast-indicators")) { await WorktreeLaunchUiChecks.RunAsync(components: true, actions: true, fastIndicators: true); return; }
 if (args.Contains("--observations-browser")) { await WorktreeLaunchUiChecks.RunAsync(components: true, componentBrowser: true, summaryBrowser: true, observationsBrowser: true); return; }
 if (args.Contains("--summary-actions-browser")) { await WorktreeLaunchUiChecks.RunAsync(components: true, componentBrowser: true, summaryBrowser: true, summaryActionsBrowser: true); return; }
 if (args.Contains("--summary-browser")) { await WorktreeLaunchUiChecks.RunAsync(components: true, componentBrowser: true, summaryBrowser: true); return; }
@@ -36,6 +49,8 @@ if (args.Contains("--actions-shutdown")) { await WorktreeLaunchUiChecks.RunAsync
 if (args.Contains("--actions-browser")) { await WorktreeLaunchUiChecks.RunAsync(components: true, componentBrowser: true, actions: true); return; }
 if (args.Contains("--component-contract")) { ComponentContractChecks.Run(); return; }
 if (args.Contains("--component-journal")) { await ComponentJournalChecks.RunAsync(); return; }
+if (args.Contains("--maintenance-boundary")) { await WorktreeRuntimeChecks.RunAsync(maintenanceOnly: true); return; }
+if (args.Contains("--restart-root-admission")) { await WorktreeRuntimeChecks.RunAsync(restartRootOnly: true); return; }
 if (args.Contains("--components-runtime")) { await WorktreeLaunchUiChecks.RunAsync(components: true); return; }
 if (args.Contains("--components-browser")) { await WorktreeLaunchUiChecks.RunAsync(components: true, componentBrowser: true); return; }
 if (args.Contains("--links-browser")) { await WorktreeLaunchUiChecks.RunAsync(components: true, componentBrowser: true, linksBrowser: true); return; }

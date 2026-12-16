@@ -23,6 +23,9 @@ if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("This 
 if (args is ["--observations", var observationEngine, var observationProvider]) { await ObservationChecks.RunAsync(observationEngine, observationProvider); return; }
 if (args is ["--standalone-observations", var standaloneProvider]) { await ObservationChecks.RunAsync(null, standaloneProvider); return; }
 if (args is ["--observation-admission", var admissionProvider]) { await ObservationAdmissionChecks.RunAsync(admissionProvider); return; }
+if (args is ["--independent-commands", var commandProvider, var commandCaller, var controlExecutable, var commandEvidence, var launcherDirectory])
+{ await IndependentCommandChecks.RunAsync(commandProvider, commandCaller, controlExecutable, commandEvidence, launcherDirectory); return; }
+if (args is ["--independent-command-host", var commandHost]) { await IndependentCommandChecks.ServeAsync(commandHost); return; }
 if (args is ["--nginx-owner-discovery"]) { NginxOwnerImageChecks.Discover(); return; }
 if (args is ["--nginx-owner-image", var imageProvider]) { NginxOwnerImageChecks.Discover(imageProvider); return; }
 if (args is ["--component-runner", var enginePackage, var providerPackage]) { await IndependentRunnerChecks.RunAsync(enginePackage, providerPackage); return; }

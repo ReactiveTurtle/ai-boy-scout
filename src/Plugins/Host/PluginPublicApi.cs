@@ -49,6 +49,7 @@ internal sealed class PluginPublicApi(PluginCatalog catalog, IPluginProjectSetti
         var result = await SummaryAsync(manifest, projectId, token);
         // Manifest DOM is host-parsed JSON. Detach to prevent consumers mutating authoritative metadata.
         result["api"] = manifest.Api?.DeepClone();
+        result["launchCommands"] = JsonSerializer.SerializeToNode(ApplicationLaunchCommandContracts.Snapshot(manifest), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         result["dependencies"] = new JsonArray((manifest.Dependencies ?? []).Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
         result["contributions"] = PluginUiSlots.ProjectContributions(manifest);
         result["limits"] = Limits(); return result;
@@ -127,6 +128,9 @@ internal sealed class PluginPublicApi(PluginCatalog catalog, IPluginProjectSetti
         ["controlledMethods"] = new JsonArray("GET"), ["requiresExplicitReadOnly"] = true, ["supportedPermissions"] = new JsonArray(),
         ["controlledCommandMethods"] = new JsonArray("POST"), ["commandCallerBound"] = true, ["commandProjectRequired"] = true,
         ["commandBytes"] = PluginPublicApiDeclaration.CommandBytes, ["commandDepth"] = PluginPublicApiDeclaration.CommandDepth,
+        ["hostAdmissionContracts"] = new JsonArray("application-command-v1"),
+        ["launchCommandContracts"] = new JsonArray(ModuleContracts.Applications.ApplicationLaunchCommands.ContractId),
+        ["hostAdmissionNotice"] = "Parser/enforcement support, not runtime provider availability or consent. A missing host admission implementation refuses before callback; no plugin import or fallback.",
         ["commandAdmission"] = "Installed caller SDK only; explicit readOnly=false/requestSchema/UUID requestId. Transport is not user consent, durable deduplication or proof of completion; reconcile unknown outcomes with the owner, never retry automatically.",
         ["schemaKeywords"] = new JsonArray("type", "description", "properties", "required", "items", "enum", "format", "additionalProperties"),
         ["schemaDepth"] = 8, ["schemaProperties"] = 64, ["schemaEnumValues"] = 64, ["pathCharacters"] = 1024, ["argumentCharacters"] = 4096,

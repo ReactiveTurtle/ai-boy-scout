@@ -256,7 +256,8 @@ internal sealed class PluginPackageTransaction
     }
     private static bool Compatible(PluginManifest before, PluginManifest after) => before.Id == after.Id && before.Assembly == after.Assembly &&
         Version.Parse(after.Version) > Version.Parse(before.Version) && (before.Dependencies ?? []).SequenceEqual(after.Dependencies ?? []) &&
-        before.Exports.SequenceEqual(after.Exports) && PluginUiSlots.SameContributions(before.Contributions, after.Contributions);
+        before.Exports.SequenceEqual(after.Exports) && ApplicationLaunchCommandContracts.Same(before.LaunchCommands, after.LaunchCommands) &&
+        PluginUiSlots.SameContributions(before.Contributions, after.Contributions);
     private static void DemandBaseline(PluginPackageTree previous, string installed)
     {
         var actual = PluginPackageTree.Read(installed).Entries.ToDictionary(item => item.Path, StringComparer.OrdinalIgnoreCase);

@@ -13,10 +13,34 @@ param(
     [ValidateSet('repository-review-v1')]
     [string]$ImportLegacyData,
     [Guid]$ImportOperationId = [Guid]::NewGuid(),
-    [switch]$RemoveLegacyApiLog
+    [switch]$RemoveLegacyApiLog,
+    [ValidatePattern('^[a-z][a-z0-9-]{1,63}$')][string]$RestartPluginId,
+    [ValidatePattern('^\d+\.\d+(\.\d+){0,2}$')][string]$RestartPluginVersion,
+    [ValidatePattern('^[a-z][a-z0-9-]{1,63}$')][string]$RestartDependencyId,
+    [ValidatePattern('^\d+\.\d+(\.\d+){0,2}$')][string]$RestartDependencyVersion,
+    [Guid]$RestartOperationId = [Guid]::Empty,
+    [ValidatePattern('^[a-z][a-z0-9-]{1,63}$')][string]$RetirePluginId,
+    [ValidatePattern('^\d+\.\d+(\.\d+){0,2}$')][string]$ExpectedRetiredPluginVersion,
+    [string]$RetiredPreviousPluginPackagePath,
+    [string]$RecoverCoordinatedRetirement
 )
 
 $ErrorActionPreference = "Stop"
+$retirementRequested = $RetirePluginId -or $ExpectedRetiredPluginVersion -or $RetiredPreviousPluginPackagePath
+if ($retirementRequested -and (!$RetirePluginId -or !$ExpectedRetiredPluginVersion -or !$RetiredPreviousPluginPackagePath -or
+    !$UpdatePlugin -or !$PluginPackagePath -or $RecoverPluginUpdate -or $RecoverCoordinatedRetirement -or $ImportLegacyData -or $RestartRecoveredPluginUpdate -ne [Guid]::Empty -or
+    $RetirePluginId -cne $RestartDependencyId -or $ExpectedRetiredPluginVersion -cne $RestartDependencyVersion -or $ExpectedPluginVersion -cne $RestartPluginVersion -or $RestartOperationId -eq [Guid]::Empty)) {
+    throw 'Coordinated retirement requires explicit replacement update, exact retired original/version and matching original restart pair/UUID. No import or single-package recovery.'
+}
+if ($RecoverCoordinatedRetirement -and ($PluginPackagePath -or $UpdatePlugin -or $RecoverPluginUpdate -or $ImportLegacyData -or $ConfirmPluginDataCompatible -or $null -ne $PluginProjectId -or $RestartOperationId -ne [Guid]::Empty -or $RestartPluginId -or $RestartPluginVersion -or $RestartDependencyId -or $RestartDependencyVersion)) {
+    throw 'Pair recovery takes only its original journal and SessionId. Restart identity is derived from that checked journal; replacement or post-execution rollback is separate.'
+}
+$restartRequested = $RestartPluginId -or $RestartPluginVersion -or $RestartDependencyId -or $RestartDependencyVersion -or $RestartOperationId -ne [Guid]::Empty
+if ($restartRequested -and (!$RestartPluginId -or !$RestartPluginVersion -or !$RestartDependencyId -or !$RestartDependencyVersion -or
+    $RestartPluginId -ceq $RestartDependencyId -or $RestartOperationId -eq [Guid]::Empty -or
+    (!$retirementRequested -and ($PluginPackagePath -or $UpdatePlugin)) -or $RecoverPluginUpdate -or $ImportLegacyData)) {
+    throw 'Host-only guarded restart requires two exact different plugin IDs/versions and one saved RestartOperationId; package replacement/import is separate.'
+}
 if ($env:BOY_SCOUT_UPDATE_SESSION -and $env:BOY_SCOUT_UPDATE_MODE -eq 'Shared') {
     throw 'Full host installation/update requires Exclusive deployment admission; Shared is only for non-stopping static publication.'
 }
@@ -26,8 +50,13 @@ if ($env:BOY_SCOUT_VERIFY_SESSION -and -not $env:BOY_SCOUT_UPDATE_SESSION) {
 
 . (Join-Path $PSScriptRoot "todograph-administrator.ps1")
 $elevationArguments = @("-SessionId `"$SessionId`"")
+if ($restartRequested) {
+    $elevationArguments += @("-RestartPluginId $RestartPluginId", "-RestartPluginVersion $RestartPluginVersion",
+        "-RestartDependencyId $RestartDependencyId", "-RestartDependencyVersion $RestartDependencyVersion", "-RestartOperationId $RestartOperationId")
+}
+if ($retirementRequested) { $elevationArguments += @("-RetirePluginId $RetirePluginId", "-ExpectedRetiredPluginVersion $ExpectedRetiredPluginVersion") }
 if ($RemoveLegacyApiLog) {
-    if ($PluginPackagePath -or $RecoverPluginUpdate -or $UpdatePlugin) { throw 'Legacy log cleanup must be a host-only update.' }
+    if ($PluginPackagePath -or $RecoverPluginUpdate -or $UpdatePlugin -or $RecoverCoordinatedRetirement) { throw 'Legacy log cleanup must be a host-only update.' }
     $elevationArguments += '-RemoveLegacyApiLog'
 }
 if ($ImportLegacyData) {
@@ -48,7 +77,7 @@ if ($RestartRecoveredPluginUpdate -ne [Guid]::Empty) {
     $elevationArguments += "-RestartRecoveredPluginUpdate `"$($RestartRecoveredPluginUpdate.ToString('D'))`""
 }
 if ($ConfirmPluginDataCompatible) { $elevationArguments += '-ConfirmPluginDataCompatible' }
-foreach ($name in @('PreviousPluginPackagePath', 'RecoverPluginUpdate')) {
+foreach ($name in @('PreviousPluginPackagePath', 'RecoverPluginUpdate', 'RetiredPreviousPluginPackagePath', 'RecoverCoordinatedRetirement')) {
     $value = Get-Variable -Name $name -ValueOnly
     if ($value) {
         $value = [IO.Path]::GetFullPath($value)
@@ -71,6 +100,13 @@ Invoke-TodoGraphAdministrator -ScriptPath $PSCommandPath -ScriptArguments $eleva
 
 if (-not $env:BOY_SCOUT_UPDATE_SESSION) {
     $command = "& './scripts/install-todograph-autostart.ps1' -SessionId '$SessionId'"
+    if ($restartRequested) {
+        $command += " -RestartPluginId '$RestartPluginId' -RestartPluginVersion '$RestartPluginVersion' -RestartDependencyId '$RestartDependencyId' -RestartDependencyVersion '$RestartDependencyVersion' -RestartOperationId '$RestartOperationId'"
+    }
+    if ($retirementRequested) {
+        $command += " -RetirePluginId '$RetirePluginId' -ExpectedRetiredPluginVersion '$ExpectedRetiredPluginVersion' -RetiredPreviousPluginPackagePath '" + $RetiredPreviousPluginPackagePath.Replace("'", "''") + "'"
+    }
+    if ($RecoverCoordinatedRetirement) { $command += " -RecoverCoordinatedRetirement '" + $RecoverCoordinatedRetirement.Replace("'", "''") + "'" }
     if ($RemoveLegacyApiLog) { $command += ' -RemoveLegacyApiLog' }
     if ($PluginPackagePath) { $command += " -PluginPackagePath '" + $PluginPackagePath.Replace("'", "''") + "'" }
     if ($null -ne $PluginProjectId) { $command += " -PluginProjectId '$PluginProjectId'" }
@@ -89,7 +125,8 @@ $removeScript = Join-Path $PSScriptRoot "remove-todograph-autostart.ps1"
 $apiRunner = Join-Path $PSScriptRoot "run-todograph-api-background.ps1"
 $apiProject = Join-Path $repositoryRoot "src\AppHost\AppHost.csproj"
 $preparedPlugin = $null
-if ($PluginPackagePath -or $RecoverPluginUpdate) {
+$preparedRetirement = $null
+if ($PluginPackagePath -or $RecoverPluginUpdate -or $RecoverCoordinatedRetirement) {
     $defaultPluginDirectory = [IO.Path]::GetFullPath((Join-Path $repositoryRoot 'artifacts\todo-graph\plugins'))
     if ($env:TODOGRAPH_PLUGINS -and [IO.Path]::GetFullPath($env:TODOGRAPH_PLUGINS).TrimEnd('\', '/') -ne $defaultPluginDirectory) {
         throw 'External package installation currently supports the standard plugin directory only. The custom TODOGRAPH_PLUGINS directory was left unchanged.'
@@ -105,9 +142,20 @@ if ($PluginPackagePath -or $RecoverPluginUpdate) {
     }
     . (Join-Path $PSScriptRoot 'todograph-plugin-installation.ps1')
     . (Join-Path $PSScriptRoot 'todograph-plugin-update.ps1')
-    $transactionId = if ($ImportLegacyData) { $ImportOperationId.ToString('N') } else { [Guid]::NewGuid().ToString('N') }
+    . (Join-Path $PSScriptRoot 'todograph-plugin-retirement.ps1')
+    $transactionId = if ($retirementRequested) { $RestartOperationId.ToString('N') } elseif ($ImportLegacyData) { $ImportOperationId.ToString('N') } else { [Guid]::NewGuid().ToString('N') }
     $transaction = Join-Path $repositoryRoot "artifacts\plugin-installation\$transactionId"
-    if ($RecoverPluginUpdate) {
+    if ($RecoverCoordinatedRetirement) {
+        $preparedRetirement = Read-TodoGraphCoordinatedRetirement -JournalPath $RecoverCoordinatedRetirement -InstalledDirectory $defaultPluginDirectory
+        $canonicalPairJournal = Join-Path $repositoryRoot ('artifacts/plugin-installation/' + $preparedRetirement.OperationId + '/retirement-state.json')
+        if ($preparedRetirement.Journal -cne $canonicalPairJournal) { throw 'Pair recovery journal is not the standard updater transaction for this original operation.' }
+        if ($preparedRetirement.ExecutionPossible -or $preparedRetirement.Replacement.ExecutionPossible -or $preparedRetirement.State -notin @('Prepared','RetiredMoved','Published')) { throw 'Pair recovery is pre-execution only. Preserve both journals/backups and agree a data-compatible plan; no automatic rollback.' }
+        $preparedPlugin = $preparedRetirement.Replacement
+        $RestartOperationId = [Guid]::ParseExact($preparedRetirement.OperationId,'N')
+        $RestartPluginId = $preparedPlugin.Id; $RestartPluginVersion = $preparedPlugin.PreviousVersion
+        $RestartDependencyId = $preparedRetirement.Id; $RestartDependencyVersion = $preparedRetirement.PreviousVersion
+        $restartRequested = $true
+    } elseif ($RecoverPluginUpdate) {
         $preparedPlugin = Restore-TodoGraphPluginUpdate -JournalPath $RecoverPluginUpdate -CheckOnly -ConfirmDataCompatible:$ConfirmPluginDataCompatible
         if ([IO.Path]::GetDirectoryName($preparedPlugin.Destination) -ne $defaultPluginDirectory) { throw 'Recovery journal belongs to another installation.' }
     } elseif ($UpdatePlugin) {
@@ -134,6 +182,11 @@ if ($PluginPackagePath -or $RecoverPluginUpdate) {
         $preparedPlugin = New-TodoGraphPluginInstallation -PackagePath $PluginPackagePath `
             -InstalledDirectory $defaultPluginDirectory -StageDirectory (Join-Path $transaction 'package') -ProjectId $PluginProjectId -ProjectName $projectName
         Assert-TodoGraphPreparedBackendLifecycle $preparedPlugin.Directory
+    }
+    if ($retirementRequested) {
+        if ($preparedPlugin.Id -cne $RestartPluginId) { throw 'Prepared replacement differs from the original restart participant.' }
+        $preparedRetirement = New-TodoGraphCoordinatedRetirement -Replacement $preparedPlugin -RetiredId $RetirePluginId `
+            -ExpectedRetiredVersion $ExpectedRetiredPluginVersion -RetiredOriginalPackage $RetiredPreviousPluginPackagePath -OperationId $RestartOperationId
     }
     # All package IDs use the same explicit publisher; host publish never overwrites bundled files.
     if ($ImportLegacyData -and $null -ne $preparedPlugin.ProjectId) { throw 'A global historical archive cannot be assigned to a project-owned package.' }
@@ -220,7 +273,16 @@ $waitApplication = {
 $applicationStopped = $false
 $stopAttempted = $false
 $packageApplied = $false
+$restartAttempted = $false
+$restartHostDll = Join-Path $repositoryRoot 'artifacts/todo-graph/TodoGraph.Api.dll'
+. (Join-Path $PSScriptRoot 'todograph-restart-admission.ps1')
 try {
+    if ($restartRequested) {
+        Write-Host "Checking exact restart admission $RestartOperationId; live handles/callbacks must refuse before Stop."
+        $restartAttempted = $true
+        Enter-TodoGraphRestartAdmission -HostDll $restartHostDll -SessionId $SessionId -OperationId $RestartOperationId `
+            -PluginId $RestartPluginId -Version $RestartPluginVersion -SecondPluginId $RestartDependencyId -SecondVersion $RestartDependencyVersion -RetirementRecovery:([bool]$RecoverCoordinatedRetirement)
+    }
     Write-Host 'TodoGraph preparation verified. Stopping application for ready host publication.'
     $stopAttempted = $true # Removal can already unregister tasks/terminate the process before throwing.
     & $removeScript -PreserveOpenCodeServer -SessionId $SessionId
@@ -262,7 +324,10 @@ try {
             Remove-Item Env:TODOGRAPH_IMPORT_ADMISSION_SECRET -ErrorAction SilentlyContinue
         }
     }
-    if ($RecoverPluginUpdate) {
+    if ($null -ne $preparedRetirement) {
+        if ($RecoverCoordinatedRetirement) { Restore-TodoGraphCoordinatedRetirement $preparedRetirement }
+        else { Install-TodoGraphCoordinatedRetirement $preparedRetirement; $packageApplied = $true }
+    } elseif ($RecoverPluginUpdate) {
         $preparedPlugin = Restore-TodoGraphPluginUpdate -JournalPath $RecoverPluginUpdate -ConfirmDataCompatible:$ConfirmPluginDataCompatible
     } elseif ($UpdatePlugin) {
         if ($RestartRecoveredPluginUpdate -ne [Guid]::Empty) { & $assertRestartRecovery $apiDll }
@@ -270,7 +335,9 @@ try {
         $packageApplied = $true
     } elseif ($null -ne $preparedPlugin) { Install-TodoGraphPreparedPlugin $preparedPlugin }
     & (Join-Path $PSScriptRoot 'migrate-workshop.ps1') -RepositoryRoot $repositoryRoot
-    if ($UpdatePlugin) {
+    if ($retirementRequested) {
+        Set-TodoGraphRetirementExecutionPossible $preparedRetirement
+    } elseif ($UpdatePlugin) {
         # DLLs can write databases outside their package tree as soon as host starts.
         # Persist that uncertainty BEFORE start: never infer rollback safety from package hashes.
         $preparedPlugin.ExecutionPossible = $true
@@ -280,20 +347,29 @@ try {
     & $startApplication
     & $waitApplication
     if ($null -ne $preparedPlugin) {
+        $expectedLoadedVersion = if ($RecoverCoordinatedRetirement) { $preparedPlugin.PreviousVersion } else { $preparedPlugin.Version }
         $catalog = Invoke-RestMethod -Uri 'http://127.0.0.1:5207/api/plugins' -TimeoutSec 10
         $loaded = @($catalog.plugins | Where-Object { $_.id -eq $preparedPlugin.Id })
-        if (($UpdatePlugin -or $RecoverPluginUpdate) -and $preparedPlugin.Disabled) {
+        if (($UpdatePlugin -or $RecoverPluginUpdate -or $RecoverCoordinatedRetirement) -and $preparedPlugin.Disabled) {
             $disabled = @($catalog.errors | Where-Object { $_.id -eq $preparedPlugin.Id -and $_.state -eq 'Disabled' })
             $disk = [IO.File]::ReadAllText((Join-Path $preparedPlugin.Destination 'plugin.json')) | ConvertFrom-Json
-            if ($loaded.Count -or $disabled.Count -ne 1 -or $disk.version -ne $preparedPlugin.Version) { throw 'Disabled updated plugin state/version was not confirmed.' }
-        } elseif ($loaded.Count -ne 1 -or $loaded[0].version -ne $preparedPlugin.Version -or
+            if ($loaded.Count -or $disabled.Count -ne 1 -or $disk.version -ne $expectedLoadedVersion) { throw 'Disabled updated plugin state/version was not confirmed.' }
+        } elseif ($loaded.Count -ne 1 -or $loaded[0].version -ne $expectedLoadedVersion -or
             $loaded[0].ownerProjectId -ne $(if ($preparedPlugin.ProjectId) { $preparedPlugin.ProjectId.ToString() } else { $null })) {
             throw "Plugin '$($preparedPlugin.Id)' was not confirmed loaded with the requested version/ownership. Inspect /plugins; no installation success is claimed."
         }
         if ($UpdatePlugin) { Save-TodoGraphPluginUpdate $preparedPlugin 'Confirmed' }
+        if ($retirementRequested) {
+            if ((Test-Path -LiteralPath $preparedRetirement.Destination) -or @($catalog.plugins | Where-Object id -CEQ $preparedRetirement.Id).Count -or @($catalog.errors | Where-Object id -CEQ $preparedRetirement.Id).Count) { throw 'Retired participant remains in the active catalog; pair is not confirmed.' }
+            Save-TodoGraphPluginUpdate $preparedRetirement 'Confirmed'
+        }
     }
 } catch {
     $failure = $_
+    if ($restartAttempted -and -not $stopAttempted) {
+        try { Undo-TodoGraphRestartAdmission -HostDll $restartHostDll -SessionId $SessionId -OperationId $RestartOperationId }
+        catch { throw "Host was not stopped. Original failure: $($failure.Exception.Message) Restart admission needs addressed recovery: $($_.Exception.Message)" }
+    }
     if ($stopAttempted -and -not $applicationStopped) {
         . (Join-Path $PSScriptRoot 'todograph-process-stop.ps1')
         try {
@@ -306,13 +382,16 @@ try {
     }
     # Keep the existing new-ID updater failure semantics unchanged. External replacement gains
     # guarded package recovery; it must never silently roll back data written by new code.
-    if ($applicationStopped -and ($UpdatePlugin -or $RecoverPluginUpdate)) {
+    if ($applicationStopped -and ($UpdatePlugin -or $RecoverPluginUpdate -or $RecoverCoordinatedRetirement)) {
         try {
             & $removeScript -PreserveOpenCodeServer -SessionId $SessionId
-            if ($UpdatePlugin -and $preparedPlugin.ExecutionPossible) {
+            if ($null -ne $preparedRetirement) {
+                if ($preparedRetirement.ExecutionPossible -or $preparedPlugin.ExecutionPossible) { throw "New pair code may have executed. No automatic file rollback. Preserve original retirement journal '$($preparedRetirement.Journal)' and backups for an addressed data-compatible decision." }
+                if ($packageApplied -or (Test-Path -LiteralPath $preparedRetirement.FencePath) -or (Test-Path -LiteralPath $preparedRetirement.FenceArchive)) { Restore-TodoGraphCoordinatedRetirement $preparedRetirement }
+            } elseif ($UpdatePlugin -and $preparedPlugin.ExecutionPossible) {
                 throw "New plugin code may have executed. Automatic code/data rollback is not authorized or provably safe. Inspect package-owned data/schema, then use -RecoverPluginUpdate '$($preparedPlugin.Journal)' -ConfirmPluginDataCompatible only after a compatibility decision."
             }
-            if ($packageApplied -or ($UpdatePlugin -and ($preparedPlugin.State -in @('BackupMoved', 'Published', 'Confirmed') -or (Test-Path -LiteralPath $preparedPlugin.Backup)))) {
+            if ($null -eq $preparedRetirement -and ($packageApplied -or ($UpdatePlugin -and ($preparedPlugin.State -in @('BackupMoved', 'Published', 'Confirmed') -or (Test-Path -LiteralPath $preparedPlugin.Backup))))) {
                 $null = Restore-TodoGraphPluginUpdate -JournalPath $preparedPlugin.Journal
             }
             & $startApplication

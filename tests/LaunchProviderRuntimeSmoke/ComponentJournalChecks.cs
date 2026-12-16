@@ -35,8 +35,9 @@ internal static class ComponentJournalChecks
             var previous = db.Database.GetMigrations().TakeWhile(id => !id.EndsWith("_AddApplicationComponentAttempts", StringComparison.Ordinal)).Last();
             await db.GetService<IMigrator>().MigrateAsync(previous, token);
             db.Projects.AddRange(project, legacy);
-            db.ProjectApplicationLaunchBindings.Add(new() { ProjectId = project.Id, PluginId = "component-proof", Revision = 1 });
             await db.SaveChangesAsync(token);
+            // Seed only the columns present before the migration, not the current EF model.
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO project_application_launch_bindings (ProjectId,PluginId,Revision) VALUES ({project.Id},{"component-proof"},{1})", token);
             var oldJson = JsonSerializer.Serialize(oldIntent, json); var oldRuntime = Guid.NewGuid(); var now = DateTimeOffset.UtcNow;
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO application_launch_attempts (Id,ProjectId,TaskId,RuntimeId,PluginId,BindingRevision,ProfileVersion,WorktreePath,IntentJson,State,ReceivedHandles,Revision,CreatedAt,UpdatedAt) VALUES ({oldId},{legacy.Id},{oldOwner.Id},{oldRuntime},{"old-provider"},{1},{"old-version"},{oldDirectory},{oldJson},{"Reserved"},{0},{1},{now},{now})", token);
             await db.Database.MigrateAsync(token);

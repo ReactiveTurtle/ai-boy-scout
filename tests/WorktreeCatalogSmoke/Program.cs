@@ -21,6 +21,7 @@ using TodoGraph.Infrastructure.Persistence;
 
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERIFY_SESSION"))) throw new Exception("Use invoke-verify.ps1.");
 if (args.Contains("--launch-identity")) { await LaunchIdentityChecks.RunAsync(); return; }
+if (args.Contains("--membership")) { await MembershipChecks.RunAsync(); return; }
 if (args.Length == 3 && args[0] == "--profile-catalog")
 {
     await CatalogReadProfile.RunAsync(args[1], args[2]);
