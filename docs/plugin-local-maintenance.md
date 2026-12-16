@@ -153,6 +153,15 @@ read-only recovery GET; никаких production recovery решений для
 Installed cutover пока не выполнен: сначала проверяются live quiescence, original
 baselines и наличие root restart policy у установленного host.
 
+Guarded host-only bootstrap17Dec выполнен штатным updater из source
+`a1840459271fbd2859692d818a6ac30ef16b9e94`, original restart UUID
+`10fb4111-202a-448b-ac45-b9bed1385884`. Новые root/recovery binary contracts
+подтверждены; health ok. SM1.0.7.2/application-launch1.3.7 не заменялись,
+исходные project enablement flags восстановлены, четыре Completed/close decision
+UUID/revisions сохранены. Реальных SM Start/Stop/build и повторов recovery не было.
+Command-only пакет ещё требует следующего coordinated update, installed UI не
+объявляется проверенным этим host-only bootstrap.
+
 Сохранённый source добавляет обязательную root application admission перед restart
 и подключает coordinated replacement/retirement к полному updater. Контракт находится
 в ModuleContracts.Applications. Actual production root policy/HTTP/SQLite/own process
