@@ -42,7 +42,7 @@ $evidence = [ordered]@{
     observedAt = [datetimeoffset]::UtcNow.ToString('o'); issueKey = $IssueKey
     pluginVersion = $catalog.version; projectId = $ProjectId; directory = $(if ($Lookup) { $null } else { $Directory }); operation = $(if ($Lookup) { 'lookup' } else { 'find' })
     jiraMrUrls = $urls; statusCode = [int]$result.StatusCode; seconds = $timer.Elapsed.TotalSeconds
-    result = $body; matchingCandidates = $matches
+    result = $body; matchingCandidates = @($matches)
 }
 $target = [IO.Path]::GetFullPath($Output); [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
 $evidence | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $target -Encoding utf8

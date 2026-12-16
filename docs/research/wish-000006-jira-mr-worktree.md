@@ -629,6 +629,60 @@ GitLabTransport ожидаемо для порученного allowlist patch. 
 Source/tests/подготовленные новые пакеты не менялись, main не продвинулась;
 повторная сборка ради одного поиска original не выполнялась.
 
+### Установка пары и operational PASS
+
+Пользователь отдельно подтвердил новую попытку с найденным точным original и
+последующее обновление поиска. Первая отправка операции подключения была
+прервана перезапуском сервера инструментов. При восстановлении сначала выполнен
+**Status исходного UUID**, который подтвердил отсутствие request receipt;
+live catalogue по-прежнему показывал старые1.0.0/1.2.4. Только после этого отправлен
+тот же согласованный Update с **тем же UUID и тем же payload**, не новый intent.
+
+Обе штатные scoped операции завершились **Succeeded / Completed / Running**:
+
+| Пакет | Версии | OperationId |
+|---|---|---|
+| gitlab-connection | 1.0.0 → **1.0.1** | `3915db57-e92e-4d1e-8ec2-186d010f6d54` |
+| gitlab-mr-search | 1.2.4 → **1.3.0** | `0c0363e3-c50a-43c9-958a-1e4519fe1814` |
+
+Updater заново проверил correct original до stop; fingerprint/ownership/lifecycle
+не обходились. Host/другие пакеты не перезапускались, данные/привязки не менялись.
+Обновлялись только два согласованных пакета из уже проверенного final output;
+prepared gitlab-comments оставался только fixture-входом, не устанавливался.
+
+На работающем экземпляре **2026-12-16 07:44 UTC**:
+
+- Сохраняемый сценарий заново прочитал Jira remote link для TRAVELLINE-35160.
+- Новый `lookup` известного MR URL: **HTTP200 за1.1694s**, targetProjectId=385,
+  sourceProjectId=385, обе canonical path=`solutions/reservation/service-system/service-management`,
+  iid=1023, state=merged, draft=false, SourceStatus=Available, SourceHttpStatus=200,
+  exact sourceBranch=`feature/TRAVELLINE-35160-handle-invalid-public-availability-requests`.
+  В lookup-запросе **не передавался worktree directory**, Git не нужен для этого этапа.
+- Прежний `find` точного worktree: **HTTP200 за3.7468s**, тот же URL/IID/project/branch,
+  warning=null. ConnectionRevision прежняя, наблюдение подтверждено повторно.
+- Перечитанный public catalogue подтвердил live версии **1.0.1/1.3.0**,
+  available=true, операции find(worktree GET) и lookup(project GET) с contract1.0.
+- После приведения поля `matchingCandidates` operational evidence script к
+  стабильному массиву оба read-only сценария повторены и снова PASS. Это
+  исправление только сохраняемой проекции проверки, не изменение установленных пакетов.
+
+Evidence: `artifacts/wish6-installed-lookup-130.json`,
+`artifacts/wish6-installed-find-130.json`, финальные повторы —
+`artifacts/wish6-installed-lookup-130-final.json` и
+`artifacts/wish6-installed-find-130-final.json`.
+Исходник сценария и команды повтора приведены выше и входят в Git; runtime
+артефакты/секреты в коммит не включаются. Эти подробные факты в Markdown сохраняют
+результат независимо от дальнейшей уборки временной worktree.
+
+Актуальный статус ITR-004: **ready для человеческого принятия**. API и обычный
+живой MR проверены. Fork/null/deleted-or-inaccessible source/негативные случаи
+проверены на детерминированных fixtures, **живой fork не проверялся**. Новая Jira
+UI-интеграция и автоматическая привязка не реализованы; этот backend-результат не
+объявляется всей законченной пользовательской UI-фичей. UI assets сохранены
+прежними, браузерный сценарий не проверялся, скриншотов новых экранов нет.
+Причина исторических общих таймаутов остаётся отдельно unknown; успешные текущие
+прогоны не являются доказательством производительности при любой нагрузке.
+
 ## Официальные источники
 
 Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:
