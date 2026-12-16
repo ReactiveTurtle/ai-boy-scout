@@ -59,12 +59,12 @@ await RecoveryTests.Run(Path.Combine(output, "recovery"));
 
 sealed class JiraFixture : HttpMessageHandler
 {
-    public HttpStatusCode Status = HttpStatusCode.OK; public bool Malformed;
+    public HttpStatusCode Status = HttpStatusCode.OK; public bool Malformed, NoLinks;
     public List<string> Paths = []; public List<string> Methods = [];
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         Paths.Add(request.RequestUri!.AbsolutePath); Methods.Add(request.Method.Method);
-        var body = request.RequestUri.AbsolutePath.EndsWith("/myself") ? """{"active":true,"key":"me","name":"me","displayName":"Me"}""" : Malformed ? "{}" :
+        var body = request.RequestUri.AbsolutePath.EndsWith("/myself") ? """{"active":true,"key":"me","name":"me","displayName":"Me"}""" : NoLinks ? "[]" : Malformed ? "{}" :
             """[{"object":{"url":"https://git.example/target/repo/-/merge_requests/1"}},{"object":{"url":"https://git.example/target/repo/-/merge_requests/1#note"}},{"object":{"url":"https://git.example/target/repo/-/merge_requests/2"}},{"object":{"url":"https://example.org/doc"}},{"object":{"url":"https://user:pass@git.example/a/-/merge_requests/3"}},{"object":{"url":"https://git.example/a/-/merge_requests/3?x=y"}}]""";
         return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
     }

@@ -810,6 +810,38 @@ MR-ссылок продолжается; не считать один happy-pat
 концепт уже показан, идеи не применялись без согласия. Скриншот актуального UI снят
 после0.1.26. R002/R003 ещё не начаты.
 
+### ITR-006 final0.1.27 — проверка исчезнувшей ссылки
+
+Дополнительный адресный тест воспроизвёл дефект собственного0.1.26: после
+исчезновения MR remote link из Jira ответ retry приводил к ArgumentException
+в Check; общий catch помечал его как Undelivered, хотя AInbox был доступен.
+Red evidence: `artifacts/wish6-mr-recovery-edge-red`. Исправлен только этот
+контракт продолжения: устаревшие входные данные теперь дают Blocked и supported
+Resolve outcome=rejected. Дополнительно до durable start проверяются MR path
+и положительный числовой IID, даже при отсутствующем owner. Нет новых прав,
+расширения host/SDK, автоматического обновления source ссылок или потери истории.
+
+0.1.26 сохранена релизным коммитом **a5a0a11** до этой ограниченной коррекции.
+Затем установлен итоговый **tasks0.1.27**, operation
+**f4fb8b8c-977a-419e-98b7-44b3923a47e6**,
+original=`artifacts/wish6-tasks-0126-final/tasks`,
+new=`artifacts/wish6-tasks-0127-final/tasks`, Succeeded/Completed/Running.
+Повторены19matching+**29recovery** source cases,11UI cases и actual private
+HTTP/worker/missing-owner/cancel/cross-project/restart/6collections — всеPASS.
+Installed maximized Chrome0.1.27 снова показал настоящий MR1023, existing exact
+worktree/Already linked; recovery loaded=true/hasSavedRequest=false, readError="",
+writes/errors empty. Final screenshot
+`artifacts/wish6-mr-recovery-installed-0127/mr-worktree.png` фактически просмотрен.
+Непроверенные live fork/новая реальная запись связи/реальная outage/Telegram
+не объявляются PASS; typed and addressed negative cases — fixtures.
+
+ITR-006 **ready** для человеческого принятия, не accepted. Исторический остаток
+R001 (durable AInbox recovery) реализован и проверен в указанных границах.
+R002/R003 не подмешивались. Команды повтора и конечные evidence paths — README
+проверок. Финальный installed UI screenshot актуален0.1.27; image-концепт уже
+был показан в завершающем цикле ITR-005, новые концепты не запрашивались и
+не применялись автоматически.
+
 ## Официальные источники
 
 Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:

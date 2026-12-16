@@ -58,13 +58,18 @@ failure. Missing optional sources show a local recovery message/settings link;
 through the existing host Inbox capability; no live failure/real Inbox request
 was manufactured for acceptance.
 
-### Addressed recovery checks (0.1.26)
+### Addressed recovery checks (0.1.27)
 
-The source command above also runs `RecoveryTests.cs`:26 checks for before-delivery
+The source command above also runs `RecoveryTests.cs`:29 checks for before-delivery
 question visibility/durable context, same UUID/multiple tabs, offline/delivery
 retry, cross-project and wrong decision, external answer after recreated service,
 cancel/defer/recheck, lost reply/Resolve ACK, stale link, disabled worker,
 shared recovery admission/cancellation, and before-publication context check.
+The final three cases verify a removed Jira remote link becomes a rejected stale
+context (not a false AInbox outage), and non-MR/non-numeric URLs cannot create a
+durable request even while the optional owner is absent. The removed-link case
+failed on0.1.26 before the bounded correction; `artifacts/wish6-mr-recovery-edge-red`
+retains that run.0.1.27 repeats the whole suite green.
 The UI command has11 checks including held POST/full question, undelivered retry,
 reopen without duplicate, lost reply ACK and refusal from another channel.
 All Inbox writes are simulated; no real Telegram message is sent.
@@ -89,3 +94,12 @@ Evidence: `artifacts/wish6-mr-recovery-source-02/recovery/checks.json`,
 Screenshots actually viewed: pending request contents/disabled consent/retry are
 readable; canceled state is neutral rather than a persistent warning. Installed
 Chrome remains unmodified and read-only; loaded recovery has no saved request.
+
+Final0.1.27 evidence supersedes the0.1.26 runs above:
+`artifacts/wish6-mr-recovery-source-0127/recovery/checks.json` (29),
+`artifacts/wish6-mr-recovery-ui-0127/checks.json` (11),
+`artifacts/wish6-mr-recovery-private-0127` (actual private HTTP/worker/restart),
+`artifacts/wish6-mr-recovery-installed-0127/{result.json,mr-worktree.png}`
+(actual maximized Chrome, no live writes). Final installed screenshot actually
+viewed; real MR/worktree match and existing link remain visible, recovery state
+loads without an erroneous new question.

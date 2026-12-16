@@ -5,7 +5,7 @@
 
 ## Текущий срез
 
-## Адресное восстановление MR-чтения (0.1.26)
+## Адресное восстановление MR-чтения (0.1.27)
 
 При ошибке inline-поиска можно создать обращение для текущих project/issue/
 этапа/URL/worktree. Tasks сохраняет только контекст workflow/ответа, не вторую
@@ -23,14 +23,15 @@ worker обрабатывает один адрес за tick, bounded128 durabl
 Чтение status не создаёт обращений. Свои private UI POST не являются новым
 agent API. Нет изменения host/dependencies/public API/SessionManagement.
 
-Установлена0.1.26, operation `c8eb8109-9b72-493b-a39f-742976a10366`:
-Succeeded/Completed/Running.19matching+26recovery source fixtures,11Chrome
+Установлена0.1.27, operation `f4fb8b8c-977a-419e-98b7-44b3923a47e6`:
+Succeeded/Completed/Running.19matching+29recovery source fixtures,11Chrome
 fixtures, actual private HTTP/worker/restart/6collections PASS. Installed
 read-only TRAVELLINE-35160→MR1023→existing exact link PASS, recovery GET loaded,
 saved request absent, no real POST. Реальный AInbox/Telegram failure намеренно
 не создавался: negative paths проверены на addressed fixtures. Повтор —
-`tests/TasksMrLinkSmoke/README.md`. Разбор дополнительных пограничных входов
-продолжается в ITR-006; это ещё не human acceptance всей итерации.
+`tests/TasksMrLinkSmoke/README.md`.0.1.27 отклоняет неправильный MR URL до
+сохранения и корректно завершает адресный retry при исчезнувшей ссылке Jira,
+не подменяя это ошибкой доставки AInbox. Human acceptance ITR-006 ещё ожидается.
 
 ## Поиск по связанным MR (0.1.25)
 
@@ -49,8 +50,8 @@ read-only Chrome TRAVELLINE-35160→MR!1023→existing exact worktree PASS бе�
 связи.19source fixtures/6UI fixtures/actual private legacy-link restart PASS.
 Команды/скриншоты: `tests/TasksMrLinkSmoke/README.md`;
 факты/границы: `docs/research/wish-000006-jira-mr-worktree.md`.
-Missing-owner durable AInbox recovery новой read-surface ещё не реализован:
-есть локальная причина/settings/retry, не объявлять весь negative path готовым.
+В0.1.25 missing-owner durable AInbox recovery ещё не был реализован;
+последующая0.1.27 закрывает этот срез в пределах описанных выше проверок.
 Это owner UI endpoints, не новый agent API или право агента автоматически
 привязывать/запускать поиск. Контракты host и зависимости manifest не расширены.
 

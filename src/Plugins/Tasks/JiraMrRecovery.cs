@@ -60,6 +60,13 @@ internal sealed class JiraMrRecoveryService(JiraRegistry registry, JiraMrWorktre
         if (input.RequestId == Guid.Empty || input.ExpectedRevision < 0 || target is null || target.Stage is not ("links" or "candidates" or "verify")) throw new ArgumentException("Нужны original RequestId, редакция связи и исходный этап чтения.");
         if (target.Stage == "links" && (target.Url is not null || target.Directory is not null) || target.Stage == "candidates" && target.Directory is not null) throw new ArgumentException("Параметры не соответствуют исходному чтению.");
         if (target.Stage != "links" && (target.Url is not { Length: > 0 and <= 4096 } url || url.Any(char.IsControl) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)) throw new ArgumentException("Нужна исходная HTTPS ссылка MR без credentials, query и fragment.");
+        if (target.Stage != "links")
+        {
+            var path = new Uri(target.Url!).AbsolutePath; const string marker = "/-/merge_requests/";
+            var split = path.LastIndexOf(marker, StringComparison.Ordinal);
+            if (split <= 1 || !long.TryParse(path.AsSpan(split + marker.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var iid) || iid <= 0)
+                throw new ArgumentException("Нужна исходная ссылка GitLab /-/merge_requests/ с положительным числовым номером MR.");
+        }
         if (target.Stage == "verify" && (target.Directory is not { Length: > 0 and <= 4096 } directory || directory.Any(char.IsControl))) throw new ArgumentException("Нужен исходный путь worktree.");
     }
     internal async Task<JiraMrRecoveryView> Start(Guid project, string issue, StartJiraMrRecovery input, CancellationToken token)
@@ -142,7 +149,7 @@ internal sealed class JiraMrRecoveryService(JiraRegistry registry, JiraMrWorktre
                     state = reason is null ? "Ready" : "Blocked";
                     message = reason ?? "Условия исходного чтения перепроверены. Получаем свежий результат без изменения связи.";
                 }
-                catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException or JiraReadFailure)
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException or KeyNotFoundException or JiraReadFailure)
                 { state = "Blocked"; message = "Исходные условия изменились или ещё не подтверждены. Проверьте текущий аккаунт/связь и настройки, затем явно повторите чтение. Новый запрос согласия не создан."; }
             }
             await inbox.ResolveAsync(request.Id, reply.OptionId, state == "Blocked" ? "rejected" : "applied", message, token);

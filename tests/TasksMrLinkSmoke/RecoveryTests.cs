@@ -13,7 +13,7 @@ static class RecoveryTests
         var account = new JiraAccount("https://jira.example", "me", "me", "Me");
         store.Change(null, state => (state with { Monitor = new(true, 1, now, account,
             [new(new("42", "TASK-42", "Test", "1", "Open", "me", "me", "Me", now), now, now)], "refresh", 0, now, now) }, true));
-        using var http = new HttpClient(new JiraFixture()); using var gate = new JiraReadGate(); using var mrBudget = new JiraMrAdmission(); using var budget = new JiraMrRecoveryAdmission();
+        var jira = new JiraFixture(); using var http = new HttpClient(jira); using var gate = new JiraReadGate(); using var mrBudget = new JiraMrAdmission(); using var budget = new JiraMrRecoveryAdmission();
         var registry = new JiraRegistry(store); var settings = new JiraSettings(store, config, new EphemeralDataProtectionProvider(), http, gate);
         var api = new OwnerFixture { Available = false }; var reads = new JiraMrWorktrees(registry, new(settings, gate, http), new(store, api), api, mrBudget);
         var inbox = new RecoveryInbox(); var preferences = new RecoverySettings();
@@ -22,7 +22,7 @@ static class RecoveryTests
         void Check(bool condition, string label) { if (!condition) throw new Exception(label); checks.Add(label); }
         async Task Fail(Func<Task> action, string label)
         {
-            try { await action(); } catch (Exception error) when (error is JiraReadFailure or InvalidOperationException or UnauthorizedAccessException or KeyNotFoundException or IOException or OperationCanceledException) { checks.Add(label); return; }
+            try { await action(); } catch (Exception error) when (error is ArgumentException or JiraReadFailure or InvalidOperationException or UnauthorizedAccessException or KeyNotFoundException or IOException or OperationCanceledException) { checks.Add(label); return; }
             throw new Exception("Expected failure: " + label);
         }
         void Due() => store.Change(null, state => (state with { MrRecoveries = state.MrRecoveries!.Select(row => row with { NextAt = DateTimeOffset.MinValue }).ToList() }, true));
@@ -81,6 +81,13 @@ static class RecoveryTests
         Due(); await service.Tick(default);
         Check(service.Read(project, "42").Recovery!.State == "Blocked" && inbox.PublishCalls == beforeObsoletePublish, "changed context rechecked before first external publication");
         store.Change(null, state => (state with { Monitor = state.Monitor! with { Items = state.Monitor.Items.Select(row => row with { WorktreeRevision = 0 }).ToList() } }, true));
+        input = StartInput(); api.Available = false; await service.Start(project, "42", input, default); Due(); await service.Tick(default);
+        id = service.Read(project, "42").Recovery!.Problem!.DecisionId!.Value;
+        api.Available = true; jira.NoLinks = true; inbox.Answer(id, "retry", "telegram"); Due(); await service.Tick(default);
+        Check(service.Read(project, "42").Recovery!.State == "Blocked" && inbox.Outcomes.Last() == "rejected", "removed Jira MR link rejects obsolete retry rather than blaming AInbox delivery");
+        jira.NoLinks = false; api.Available = false;
+        await Fail(() => service.Start(project, "42", new(Guid.NewGuid(), 0, new("candidates", "https://git.example/document")), default), "non-MR URL rejected before durable request even when owner unavailable");
+        await Fail(() => service.Start(project, "42", new(Guid.NewGuid(), 0, new("candidates", "https://git.example/group/repo/-/merge_requests/not-an-id")), default), "non-numeric MR URL rejected before durable request");
         var final = store.Read(null, state => state.Monitor!.Items.Single());
         Check(final.Worktree is null && final.WorktreeRevision == 0, "all recovery decisions leave user link unchanged");
         await File.WriteAllTextAsync(Path.Combine(output, "checks.json"), System.Text.Json.JsonSerializer.Serialize(checks));
