@@ -683,6 +683,93 @@ UI-интеграция и автоматическая привязка не р
 Причина исторических общих таймаутов остаётся отдельно unknown; успешные текущие
 прогоны не являются доказательством производительности при любой нагрузке.
 
+## ITR-005 — установленный UI Jira → MR → worktree (16Dec2026)
+
+После backend-этапа пользователь явно попросил обновить TodoGraph **для связывания
+задач Jira с worktree**. Владелец — существующий `tasks`, без host/SDK изменения,
+новых public operations и обязательной зависимости на MR-плагины.
+
+На строке Jira теперь видна кнопка **«Найти по MR»**. Inline-поверхность запрашивает
+проект, читает remote links только выбранного numeric issue ID с закреплённым
+аккаунтом/global credentials, показывает все подходящие HTTPS MR URL. Кнопка
+«Найти worktree» у MR вызывает публичный lookup, получает точную source branch и
+source repository (не target для fork), отбирает зарегистрированные worktree с
+этой веткой. Проверка каждого кандидата — отдельный публичный find того же
+обнаруженного владельца; source remote path и connectionRevision должны совпасть.
+Результат каждого worktree показывается сразу. Общий generation budget — 2
+активных/0 ожидающих, Jira дополнительно использует прежний общий gate1.
+
+Источник MR обнаруживается по публичным lookup/source и find contracts, не по
+имени пакета и не через private storage. Операции read-only; сохранение — прежний
+`worktree` POST с original UUID/CAS/receipt. Для уже сохранённой точной связи
+показывается «Уже привязан», а не повторная запись. Ошибки источника не превращаются
+в пустые совпадения. Обычные remote links не объявляются проверкой скрытой Jira
+development-интеграции. Сохранённые данные/время не сбрасываются на повторе;
+неподтверждённое критичное чтение блокирует только сохранение соответствующей связи.
+
+### Установка и операционная проверка
+
+Exact original tasks0.1.23:
+`D:/Projects/boy-scout/artifacts/ITR-046-jira-tags-prepare-b210a9fc/package/tasks`,
+20/20 managed files совпали с installed. Не снимался original из installed данных.
+
+- 0.1.23 →0.1.24, operation `9ae87cf8-e02e-4261-9c20-2037c50f4db5`:
+  Succeeded/Completed/Running. Package `artifacts/wish6-tasks-0124-01/tasks`.
+- После саморевью last-good/bind blocking уточнён только UI:
+  0.1.24 →**0.1.25**, operation `c4e18a37-3f9f-49ac-b225-1c983a4a7c11`:
+  Succeeded/Completed/Running. Package `artifacts/wish6-tasks-0125-01/tasks`.
+- Оба scoped updates не перезапускали host и другие плагины.
+- C# production-source fixtures: **19 PASS**, включая global scope, fork/wrong
+  repository, shared budget2, backpressure, cancellation/retry, revision race,
+  неизменность сохранённой доски и отсутствие write/import.
+- Visible maximized Chrome fixtures: **6 PASS**, partial ready/slow candidate,
+  independent actions, local errors, last-good/time, stale guard, double click
+  → one mocked original UUID/CAS receipt. Реальных browser POST не было.
+- Existing explicit Jira worktree actions regression в actual private owners:
+  **PASS** с реальным scratch Git creator, restart и6collections. Первый запуск
+  не имел generated `wwwroot`; штатная локальная build:todo-graph подготовила
+  fixture shell, после неё regression PASS. Host UI **не выкладывался**.
+  Existing Angular stylesheet budget warnings имеют прежние BSR-000455/000409
+  и другие reports; не исправлялись этой задачей.
+- Installed read-only Chrome0.1.25: открыта настоящая карточка TRAVELLINE-35160,
+  выбран ServiceManagement, найден MR!1023 (merged), точная source branch и
+  существующий worktree. Показаны «Проверено по репозиторию и ветке» и «Уже
+  привязан». Все non-GET блокировались; связь пользователя не удалялась/не менялась.
+  Последняя проверка MR17:58:11+03, worktree17:58:27+03.
+- Final screenshot: `artifacts/wish6-mr-ui-installed-03/mr-worktree.png`, реально
+  просмотрен. Текст/длинные ветка/путь читаются, controls не обрезаны; главный
+  поиск виден прямо в строке, результаты inline. Узкие экраны не проверялись.
+- Сохраняемые команды/границы fixtures и installed сценария:
+  `tests/TasksMrLinkSmoke/README.md`.
+
+Два ранних browser fixture goto не дождались DOMContentLoaded, хотя HTTP200;
+последующие прогоны прошли. Причина unknown, не объявлена исправленной. В первом
+installed script был race ожидания project picker; добавлено явное ожидание
+picker либо MR surface, второй/финальный прогоны PASS.
+
+### Завершающий концепт и оставшиеся границы
+
+Actual screenshot0.1.24 передан через настроенный ChatGPT Images runtime,
+`openai/gpt-image-2`, с единственным prompt `Улучши UI`. Модель проверена в
+opencode.models. Концепт `artifacts/wish6-mr-ui-concept.png` реально просмотрен и
+показан в OpenCode. Предложены, но **не применены**: компактнее сгруппировать
+MR-метаданные/время; сделать «Уже привязан» семантически заметнее. Не переносить
+новую структуру всей доски, вложенные рамки/тени, выдуманные header controls.
+Изменения0.1.25 — независимая обязательная корректность refresh, не применение
+концепта. Final screenshot0.1.25 снят после обновления.
+
+Happy path установлен и проверен; вся задача/ITR не accepted. Остаётся отдельная
+часть R001: при отсутствующем optional owner новая read-surface пока показывает
+причину/настройки/retry, но не создаёт сохраняемое адресное ожидание AInbox.
+Эту границу нельзя считать полностью соответствующей «операциям без тупиковых
+блокировок». Живой fork/access-failure и новая запись реальной связи не проверялись;
+соответствующие matching/explicit binding сценарии проверены fixtures.
+
+Далее по настоящим просьбам пользователя, не смешано в этот patch:
+**R002** чекбоксы статусов для показа; **R003** discovery только новых задач,
+отдельное периодическое обновление известных, настраиваемые завершающие статусы
+для исключения загрузки/автопоиска при сохранении истории.
+
 ## Официальные источники
 
 Просмотрены 2026-12-15; внешняя документация не заменяет runtime evidence:

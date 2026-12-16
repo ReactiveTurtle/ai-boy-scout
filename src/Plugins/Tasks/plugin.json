@@ -2,7 +2,7 @@
   "id": "tasks",
   "name": "Доска Jira",
   "icon": "view_kanban",
-  "version": "0.1.23",
+  "version": "0.1.25",
   "apiVersion": 1,
   "runtimeMode": "isolated-v1",
   "assembly": "Tasks.Plugin.dll",

@@ -5,6 +5,28 @@
 
 ## Текущий срез
 
+## Поиск по связанным MR (0.1.25)
+
+На строке Jira — «Найти по MR», явный проект, remote links выбранной задачи,
+затем «Найти worktree» у нужного MR. Публичный источник обнаруживается по
+lookup/source и find; exact source branch и source repository (включая fork),
+тот же connectionRevision. Jira key в названии ветки не является условием.
+Кандидаты проверяются/показываются по одному, общий MR budget2 без очереди;
+Jira дополнительно использует общий gate1. Автопривязки/remote writes нет.
+«Привязать»/«Заменить связь» — прежний original UUID/CAS/receipt workflow;
+«Уже привязан» не выполняет повторную запись. Старые данные/время сохраняются
+при ошибке обновления; неподтверждённое критичное чтение блокирует сохранение.
+
+Scoped update0.1.25 `c4e18a37-3f9f-49ac-b225-1c983a4a7c11` завершён, настоящий
+read-only Chrome TRAVELLINE-35160→MR!1023→existing exact worktree PASS без изменения
+связи.19source fixtures/6UI fixtures/actual private legacy-link restart PASS.
+Команды/скриншоты: `tests/TasksMrLinkSmoke/README.md`;
+факты/границы: `docs/research/wish-000006-jira-mr-worktree.md`.
+Missing-owner durable AInbox recovery новой read-surface ещё не реализован:
+есть локальная причина/settings/retry, не объявлять весь negative path готовым.
+Это owner UI endpoints, не новый agent API или право агента автоматически
+привязывать/запускать поиск. Контракты host и зависимости manifest не расширены.
+
 ## Поиск существующего worktree и страницы (0.1.18)
 
 Кнопка «Найти worktree с ИИ» требует явного выбора проекта, сохранённого профиля
