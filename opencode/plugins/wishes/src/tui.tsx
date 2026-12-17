@@ -94,8 +94,10 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
         <Show when={state().data.counts.new}><text fg={muted}>{`○ В очереди ${state().data.counts.new}`}</text></Show>
         <For each={assigned()}>{task => <TaskLink task={task} />}</For>
         <For each={waiting()}>{task => <TaskLink task={task} />}</For>
-        <Show when={state().data.counts.waiting > waiting().length}><text fg={muted}>{`Ещё ожидают: ${state().data.counts.waiting - waiting().length}`}</text></Show>
-        <text fg={muted}>{`Проверено ${new Date(state().data.observedAt).toLocaleTimeString()}`}</text>
+        <box flexDirection="column" marginTop={1} paddingLeft={2} flexShrink={0}>
+          <Show when={state().data.counts.waiting > waiting().length}><text fg={muted}>{`Ещё ожидают: ${state().data.counts.waiting - waiting().length}`}</text></Show>
+          <text fg={muted}>{`Проверено ${new Date(state().data.observedAt).toLocaleTimeString()}`}</text>
+        </box>
       </Show>
       <box ref={node => { actionRow = node; }} flexDirection="row" marginTop={1} backgroundColor={hovered() ? info : undefined}
         onMouseOver={() => { setHovered(true); ctx.renderer.setMousePointer('pointer'); }}

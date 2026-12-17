@@ -37,7 +37,8 @@ const positionOf = (frame, phrase, color) => {
       const index = span.text.indexOf(phrase);
       // The own conversation can contain this runner's source code. Match the
       // contribution on the right, never quoted code in the chat on the left.
-      if (index >= 0 && column + index >= frame.geometry.columns * 0.75 && (!color || JSON.stringify(span.fg) === JSON.stringify(color)))
+      const minimum = frame.geometry.columns * (phrase.includes('/wishes') || phrase.includes('Ожидает ответа') || phrase.startsWith('Проверено') || phrase.startsWith('Ещё ожидают') ? 0.8 : 0.5);
+      if (index >= 0 && column + index >= minimum && (!color || JSON.stringify(span.fg) === JSON.stringify(color)))
         return { row, column: column + [...span.text.slice(0, index)].length, span };
       column += span.width;
     }
@@ -53,6 +54,9 @@ const waitFor = async (check, name) => {
   throw new Error(`TUI condition not observed: ${name}`);
 };
 const api = async path => JSON.parse((await exec('opencode', ['api', 'get', path], { encoding: 'utf8', timeout: 30000 })).stdout);
+const queue = JSON.parse((await exec('pwsh', ['-NoProfile', '-File', 'scripts/wishes.ps1', 'status', '-Json'], { encoding: 'utf8', timeout: 30000 })).stdout);
+const pendingTask = queue.tasks.find(task => task.status === 'waiting' && task.session);
+assert(pendingTask, 'Live compact navigation needs an existing waiting task');
 const watched = 'ses_d7d1a235effepYEH104r1PYVp5';
 const messagesBefore = (await api(`/api/session/${watched}/message?limit=1&order=desc`)).data.map(item => item.id);
 await drive(root, 'return', 'initial-own-session');
@@ -107,11 +111,20 @@ await drive(root, 'return', 'return-own-session');
 await waitFor(frame => frame.route.sessionID === own.session, 'returned-own');
 await drive(root, 'open', 'focus-before-compact'); await drive(root, 'close', 'closed-panel');
 await nativeMouse({ column: 0, row: 0 });
-frame = await waitFor(frame => !!positionOf(frame, '№12 · Ожидает ответа', frame.theme?.warning), 'compact-task-link');
-const pendingSession = 'ses_d7ce74bc5ffeDsLKSiZc2cHT7k';
+const pendingLabel = `№${pendingTask.id} · Ожидает ответа`;
+frame = await waitFor(frame => !!positionOf(frame, pendingLabel, frame.theme?.warning), 'compact-task-link');
+const checkedPosition = positionOf(frame, 'Проверено', frame.theme.muted);
+assert(checkedPosition, 'Sidebar must retain its last-success time');
+assert.equal(checkedPosition.column, positionOf(frame, pendingLabel, frame.theme.warning).column,
+  'Metadata is inset two cells, aligned with task numbers after their status marker');
+assert(checkedPosition.row > positionOf(frame, pendingLabel, frame.theme.warning).row + 2,
+  'Metadata needs vertical separation from task titles');
+const morePosition = positionOf(frame, 'Ещё ожидают:', frame.theme.muted);
+if (morePosition) { assert.equal(morePosition.column, checkedPosition.column); assert.equal(morePosition.row + 1, checkedPosition.row); }
+const pendingSession = pendingTask.session;
 const pendingBefore = (await api(`/api/session/${pendingSession}/message?limit=1&order=desc`)).data.map(item => item.id);
 await capture('compact-summary.png');
-await nativeMouse(positionOf(frame, '№12 · Ожидает ответа', frame.theme.warning), true);
+await nativeMouse(positionOf(frame, pendingLabel, frame.theme.warning), true);
 await waitFor(frame => frame.route.sessionID === pendingSession, 'compact-link-opened-session');
 assert.deepEqual((await api(`/api/session/${pendingSession}/message?limit=1&order=desc`)).data.map(item => item.id), pendingBefore);
 await drive(root, 'return', 'return-after-compact-link');
@@ -132,5 +145,6 @@ await writeFile(join(root, 'result.json'), JSON.stringify({ passed: true, actual
   summaryUsesNativeRunningState: true, nativeMouseHover: true, nativeMouseOpensQueue: true,
   nativeFilterDialog: true, statusColorsAndMutedMetadata: true,
   compactTaskLinkOpensExistingSessionWithoutPrompt: true,
+  sidebarMetadataInsetAndGap: true, extraWaitingMetadataShown: !!morePosition,
   screenshots: ['compact-summary.png', 'compact-hover.png', 'waiting-separated.png', 'final.png'] }, null, 2));
 console.log('PASS actual installed TUI / native keyboard / waiting reason / existing-session navigation without prompt: ' + root);

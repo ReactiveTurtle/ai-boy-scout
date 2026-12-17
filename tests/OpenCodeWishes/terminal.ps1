@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Launch','Read','Key','Mouse','Capture','Close')][string]$Action='Read',
+    [ValidateSet('Launch','Inspect','Read','Key','Mouse','Capture','Close')][string]$Action='Read',
     [Parameter(Mandatory)][string]$StatePath,
     [string]$Output,
     [ValidateSet('CtrlP','Enter','Escape','Down','Up','Text')][string]$Key,
@@ -47,6 +47,7 @@ public static class OwnedWishTerminal {
   [StructLayout(LayoutKind.Sequential)] public struct INFO { public COORD Size,Cursor; public ushort Attributes; public RECT Window; public COORD Maximum; }
   [StructLayout(LayoutKind.Sequential)] public struct WINRECT { public int Left,Top,Right,Bottom; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X,Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct SELECTION { public uint Flags; public COORD Anchor; public RECT Region; }
   [StructLayout(LayoutKind.Explicit,Size=20)] public struct INPUT {
     [FieldOffset(0)] public ushort Type;
     [FieldOffset(4)] public int Down;
@@ -76,6 +77,12 @@ public static class OwnedWishTerminal {
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool ReadConsoleOutputCharacterW(IntPtr handle,StringBuilder text,uint count,COORD start,out uint read);
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool WriteConsoleInputW(IntPtr handle,INPUT[] data,uint count,out uint written);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("kernel32.dll")] public static extern bool GetConsoleSelectionInfo(out SELECTION selection);
+  [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr handle,out uint mode);
+  public static uint InputMode() {
+    var h=Open("CONIN$",0x80000000); try { uint mode; if(!GetConsoleMode(h,out mode))throw new System.ComponentModel.Win32Exception(); return mode; }
+    finally { CloseHandle(h); }
+  }
   static IntPtr Open(string name,uint access) { var h=CreateFile(name,access,3,IntPtr.Zero,3,0,IntPtr.Zero); if(h.ToInt64()==-1)throw new System.ComponentModel.Win32Exception(); return h; }
   public static string Read() {
     var h=Open("CONOUT$",0x80000000); try {
@@ -108,10 +115,25 @@ public static class OwnedWishTerminal {
 '@
 [OwnedWishTerminal]::FreeConsole() | Out-Null
 if (![OwnedWishTerminal]::AttachConsole([uint32]$process.Id)) { throw "Cannot attach to the owned TUI console: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+$window=[OwnedWishTerminal]::GetConsoleWindow()
+# UI automation must not leave the PowerShell helper attached to the live TUI:
+# ConsoleHost output/teardown can overwrite its screen and disturb mouse state.
+if ($Action -eq 'Capture' -or ($Action -eq 'Mouse' -and $RealPointer)) { [OwnedWishTerminal]::FreeConsole() | Out-Null }
 try {
-    if ($Action -eq 'Capture') {
-        if (!$Output) { throw 'Supply output PNG path.' }
+    if ($Action -eq 'Inspect') {
+        if (!$Output) { throw 'Supply output JSON path.' }
+        $selection=[OwnedWishTerminal+SELECTION]::new()
+        if (![OwnedWishTerminal]::GetConsoleSelectionInfo([ref]$selection)) { throw 'Cannot inspect owned console selection.' }
         $window=[OwnedWishTerminal]::GetConsoleWindow()
+        $rect=[OwnedWishTerminal+WINRECT]::new(); $point=[OwnedWishTerminal+POINT]::new()
+        [OwnedWishTerminal]::GetClientRect($window,[ref]$rect) | Out-Null
+        [OwnedWishTerminal]::ClientToScreen($window,[ref]$point) | Out-Null
+        @{pid=$process.Id;window=$window.ToInt64();foreground=[OwnedWishTerminal]::GetForegroundWindow().ToInt64();
+          maximized=[OwnedWishTerminal]::IsZoomed($window);selectionFlags=$selection.Flags;inputMode=[OwnedWishTerminal]::InputMode();
+          client=@{x=$point.X;y=$point.Y;width=$rect.Right-$rect.Left;height=$rect.Bottom-$rect.Top}} |
+          ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 $Output
+    } elseif ($Action -eq 'Capture') {
+        if (!$Output) { throw 'Supply output PNG path.' }
         @{window=$window.ToInt64();maximized=[OwnedWishTerminal]::IsZoomed($window);foreground=[OwnedWishTerminal]::GetForegroundWindow().ToInt64()} | ConvertTo-Json | Set-Content -Encoding utf8 "$StatePath.window.json"
         if (!$window -or ![OwnedWishTerminal]::IsZoomed($window)) { throw 'Owned TUI window is not a real maximized console; capture is blocked.' }
         if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { [OwnedWishTerminal]::SetForegroundWindow($window) | Out-Null }
@@ -138,7 +160,6 @@ try {
         $graphics=[Drawing.Graphics]::FromImage($image)
         try { $graphics.CopyFromScreen($screen.Location,[Drawing.Point]::Empty,$screen.Size); $image.Save([IO.Path]::GetFullPath($Output),[Drawing.Imaging.ImageFormat]::Png) }
         finally { $graphics.Dispose(); $image.Dispose() }
-        Write-Output "Actual owned maximized TUI screenshot: $Output"
     } elseif ($Action -eq 'Read') {
         $screen=[OwnedWishTerminal]::Read()
         if ($Output) { $screen | Set-Content -Encoding utf8 $Output }
@@ -147,7 +168,6 @@ try {
         if ($Column -lt 0 -or $Row -lt 0) { throw 'Negative mouse cell.' }
         if ($RealPointer) {
             if ($Columns -lt 1 -or $Rows -lt 1 -or $Column -ge $Columns -or $Row -ge $Rows) { throw 'Invalid actual native frame dimensions.' }
-            $window=[OwnedWishTerminal]::GetConsoleWindow()
             if (![OwnedWishTerminal]::IsZoomed($window)) { throw 'Owned console is not maximized.' }
             if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { [OwnedWishTerminal]::SetForegroundWindow($window) | Out-Null }
             for ($attempt=0;$attempt -lt 10 -and [OwnedWishTerminal]::GetForegroundWindow() -ne $window;$attempt++) { Start-Sleep -Milliseconds 50 }

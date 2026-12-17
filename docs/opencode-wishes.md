@@ -2,7 +2,7 @@
 
 ## Установленная версия
 
-OpenCode-плагин `boy-scout-wishes` **0.2.7** принадлежит этому репозиторию:
+OpenCode-плагин `boy-scout-wishes` **0.2.8** принадлежит этому репозиторию:
 `opencode/plugins/wishes`. Пользователь выбрал **TUI**. В боковой области сессии
 показаны назначенные и ожидающие задачи, команда `/wishes` открывает список и
 подробности с разделителями, цветами состояний и выделением выбранной строки.
@@ -10,9 +10,11 @@ OpenCode-плагин `boy-scout-wishes` **0.2.7** принадлежит это
 «Выполняется» показывается только после подтверждения native-состояния сессии.
 
 Установленный immutable package:
-`%LOCALAPPDATA%/boy-scout-opencode/wishes/0.2.7-f2d17353cd7de900`.
-Fingerprint: `f2d17353cd7de90099727bde1ec59863f39605ee6172b6bc837dae103b2a0933`.
+`%LOCALAPPDATA%/boy-scout-opencode/wishes/0.2.8-3a7364230fa454e3`.
+Fingerprint: `3a7364230fa454e332c2a2614d1a5922f7df078e73d3053f5cee3a5248b51a20`.
 После установки production-исходники не менялись; повторная установка не нужна.
+Строки «Ещё ожидают» и «Проверено» отделены от задач пустой строкой и отступом
+слева в две клетки. Это уточнение пользователя, не изменение состава очереди.
 
 ## Границы и безопасность
 
@@ -34,36 +36,45 @@ Fingerprint: `f2d17353cd7de90099727bde1ec59863f39605ee6172b6bc837dae103b2a0933`.
 - `review` 1–4 не исполняются и не previewed автоматически. Нет prompt/reply/
   create/resume/interrupt. Открытие сессии — только явное действие пользователя.
 
-## Проверки и актуальный блокер
+## Проверки — 17 Dec 2026
 
-17 Dec 2026: **11 targeted tests PASS**, actual installed RPC 0.2.7 **PASS**:
+**11 targeted tests PASS**, build PASS, actual installed RPC 0.2.8 **PASS**:
 binding/foreign refusal, сохранность очереди, native idle/последнее сообщение №9,
 dispatcher Running с прежним PID31836. Результат:
-`artifacts/opencode-wishes-rpc-final-r2/result.json`.
+`artifacts/opencode-wishes-rpc-0.2.8/result.json`.
 
-Ранее installed TUI 0.2.7 прошёл реальный сценарий в maximized native console:
+Installed TUI 0.2.8 прошёл реальный сценарий после чистого запуска в maximized
+native console, без искусственного viewport/resize:
 клавиатура Down, mouse hover/open, фильтр, причина ожидания, переходы в сессии
-№9/12 без новых сообщений, возврат в свою сессию, скрытие contributions на Home.
-Исходный PASS сохранён в `artifacts/opencode-wishes-tui-r7/result.json`.
+№9/10 без новых сообщений, возврат в свою сессию, скрытие contributions на Home.
+Проверены отступ и вертикальный промежуток служебных строк по реальному frame.
+Результат: `artifacts/opencode-wishes-tui-0.2.8/result.json`.
+Скриншоты `compact-summary.png`, `compact-hover.png`, `waiting-separated.png`,
+`final.png` просмотрены: компактный блок читаем, hover выделен, список и подробности
+разделены, рабочие действия сохранены. Строка «Ещё ожидают» в финальном live-прогоне
+не отображалась: обе ожидающие задачи помещались. Она использует тот же inset-блок;
+её live-появление при большем количестве ожиданий в этом прогоне не проверено.
 
-**Последний повтор не прошёл.** После изменения только screenshot helper повтор
-останавливался на `compact-hover`. Новый owned client PID41384 открыл пустую
-консоль с заголовком «Выбрать» и не ответил test driver. Screenshot:
-`artifacts/opencode-wishes-tui-final/startup.png`. Причина не доказана; режим
-выделения наблюдался, но его причинная связь с отсутствием ответа не установлена.
-Сервис API отвечает; installed RPC и unit tests после этого прошли. Рестарт
-сервиса/остановка чужих сессий не выполнялись. Последний прогон нельзя считать PASS.
+Предыдущий блокер устранён без рестарта shared service. Тестовый PowerShell helper
+оставался подключён к живой консоли при mouse/capture; его вывод мог перерисовывать
+экран, а hover терялся между действиями. Теперь helper получает HWND собственной
+консоли и отсоединяется **до** mouse/capture, не пишет текст поверх TUI. После этого
+mouse hover/open прошли повторно, затем прошёл весь сценарий в новом клиенте.
+Read-only `terminal.ps1 -Action Inspect` сохраняет selection flags/input mode/окно;
+в новом диагностическом запуске selectionFlags=0. Причина прежнего пустого окна
+PID41384 с заголовком «Выбрать» отдельно не доказана; его закрыли адресно.
+Shared service, чужие процессы и native sessions не останавливались.
 
-Папка r7 содержит также frames/screenshots неудачных повторов: её старый
-`result.json` не удостоверяет каждый текущий файл. Задача остаётся незавершённой
-до воспроизводимого финального TUI-прогона. Test runner учитывает исходно открытую
-панель и исключает совпадения с цитатами кода в левой части чата; эти последние
-изменения ещё не подтверждены полным успешным UI-прогоном.
+Runner начинает с собственной сессии и закрытой панели, отличает sidebar от
+более широкой панели и не выбирает цитаты кода в левой части чата. Compact navigation
+использует первую реально ожидающую задачу из read-only status, не предполагает,
+что №12 обязательно waiting. Старый r7/result.json не удостоверяет текущие r7
+frames/screenshots: папка содержит смешанные исторические попытки, не final proof.
 
-Копия evidence вне task worktree:
-`C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/evidence/wish-000011-0.2.7-20261217-checkpoint`.
-В ней `tui-r7-mixed-attempts` содержит смешанные попытки (см. оговорку выше),
-`tui-final-blocked` — последний неудачный запуск, `rpc-final-pass` — свежий RPC PASS.
+Финальная копия evidence вне task worktree:
+`C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/evidence/wish-000011-0.2.8-final`.
+`tui` — полный final PASS и реальные скриншоты; `rpc` — installed RPC PASS.
+Предыдущий checkpoint0.2.7 сохранён отдельно, не подменяет финальные результаты.
 
 ## Воспроизведение
 
@@ -79,7 +90,7 @@ node tests/OpenCodeWishes/verify-tui.mjs artifacts/my-tui
 pwsh -NoProfile -File tests/OpenCodeWishes/terminal.ps1 -Action Close -StatePath artifacts/my-tui/client.json
 ```
 
-Live runner использует сохранённые сессии №9/12 и текущие строки 12/11/10/9;
+Live runner использует сохранённую сессию №9 и текущие строки 12/11/10/9;
 после изменения очереди его fixtures нужно актуализировать. Он не создаёт задачи
 и не отправляет prompt. Test-only driver включается лишь в owned client через
 `OPENCODE_CLI_CONFIG_CONTENT` и `BOY_SCOUT_WISHES_TUI_PROOF`; обычный запуск
@@ -106,4 +117,4 @@ worktree может иметь недоступный native preview; истор
 TodoGraph `wishes` 1.0.2 временно сохранён по согласованию. Отдельный штатный
 uninstall не найден: existing retirement требует replacement TodoGraph plugin.
 Отключение не выдаётся за удаление. Очередь и независимый dispatcher не меняются.
-Push не выполнялся; `finish` задачи №11 пока не выполнялся.
+Push не выполнялся. Финальная интеграция задачи фиксируется штатным `wishes.ps1 finish`.
