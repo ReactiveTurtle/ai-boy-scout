@@ -1,6 +1,19 @@
 import { Reads } from './reads.mjs';
 
-export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает человека', done: 'В main', review: 'Историческая проверка' };
+export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает человека', blocked: 'Заблокировано', deferred: 'Отложено', cancelled: 'Отменено', done: 'В main', review: 'Историческая проверка' };
+export function blockSummary(task) {
+  const block = task.block, observation = block?.observation;
+  if (!block) return 'Причина не опубликована; откройте сессию для проверки.';
+  if (observation?.state === 'Unknown') return 'Состояние блокировки не подтверждено';
+  if (block.kind === 'wish-dependency') return observation?.state === 'Ready' ? 'Зависимости готовы; проверяется допуск' : `Ожидает ${block.dependsOn?.map(id => `№${id}`).join(', ') || 'проверки зависимостей'}`;
+  if (observation?.state === 'Acquired') return 'Ресурс получен; ожидает слот исполнителя';
+  if (observation?.state === 'Failed') return 'Исходная команда не завершилась успешно';
+  if (observation?.state === 'Completed') return 'Команда завершена; проверьте результат';
+  const resource = { 'build-test.lock': 'Очередь сборок', 'todograph-update.lock': 'Очередь обновления' }[block.kind];
+  if (!resource) return 'Неизвестный вид блокировки; проверьте владельца очереди';
+  return Number.isInteger(observation?.position) && observation.position > 0 && Number.isInteger(observation.queuedCount) && observation.queuedCount >= observation.position
+    ? `${resource}: ${observation.position} из ${observation.queuedCount}` : `${resource}: позиция не подтверждена`;
+}
 export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval }) {
   let state = { scope: null, data: null, loading: false, error: '', details: {}, filter: 'current', offset: 0, selected: 0 };
   let generation = 0, views = 0, previews = 0, summaries = 0, timer, disposed = false;
@@ -8,7 +21,7 @@ export function createQueueController({ call, changed, openSession, interval = s
   let reads = new Reads({ concurrency: 2, waiting: 2, capacity: 24, ttl: 5000 });
   const publish = patch => { state = { ...state, ...patch }; changed(state); };
   const rows = () => (state.data?.tasks ?? []).filter(task => state.filter === 'all' ||
-    (state.filter === 'current' ? ['new', 'active', 'waiting'].includes(task.status) : task.status === state.filter));
+    (state.filter === 'current' ? ['new', 'active', 'waiting', 'blocked', 'deferred'].includes(task.status) : task.status === state.filter));
   const selected = () => rows()[state.selected];
   const errorText = error => error?.data?.reason ?? error?.message ?? 'Источник недоступен. Повторите чтение.';
   const reset = () => {

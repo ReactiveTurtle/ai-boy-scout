@@ -2,7 +2,7 @@ import { Plugin } from '@opencode/plugin/tui';
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import deployment from '../deployment.json';
 import { Wishes } from './rpc.mjs';
-import { createQueueController, taskStatus } from './tui-controller.mjs';
+import { createQueueController, taskStatus, blockSummary } from './tui-controller.mjs';
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
@@ -35,8 +35,8 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
   const warning = ctx.theme.text.feedback.warning.base;
   const success = ctx.theme.text.feedback.success.base;
   const errorColor = ctx.theme.text.feedback.error.base;
-  const statusColor = (status: string) => ({ active: info, waiting: warning, done: success, review: muted, new: text }[status] ?? text);
-  const marker = (status: string) => ({ active: '→', waiting: '!', done: '✓', review: '–', new: '○' }[status] ?? '');
+  const statusColor = (status: string) => ({ active: info, waiting: warning, blocked: warning, deferred: muted, cancelled: muted, done: success, review: muted, new: text }[status] ?? text);
+  const marker = (status: string) => ({ active: '→', waiting: '!', blocked: 'Ⅱ', deferred: '–', cancelled: '×', done: '✓', review: '–', new: '○' }[status] ?? '');
   function Lifecycle() {
     createEffect(() => controller.select(scope()));
     ctx.keymap.layer(() => ({ mode: 'global', commands: [{
@@ -63,6 +63,8 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
       const taskDetail = () => state().details[props.task.id];
       const running = () => taskDetail()?.value?.state === 'running';
       const label = () => props.task.status === 'waiting' ? `! №${props.task.id} · Ожидает ответа` :
+        props.task.status === 'blocked' ? `Ⅱ №${props.task.id} · Заблокировано` :
+        ['Prepared', 'Sending', 'Unknown'].includes(props.task.resumeDelivery?.state) ? `! №${props.task.id} · Проверка доставки` :
         taskDetail()?.error ? `? №${props.task.id} · Статус недоступен` :
         running() ? `▶ №${props.task.id} · Выполняется` :
         taskDetail()?.value ? `→ №${props.task.id} · Не выполняется` : `→ №${props.task.id} · Назначено`;
@@ -75,14 +77,15 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
           event.preventDefault(); event.stopPropagation(); setOpening(true);
           try { await controller.openTask(props.task); } finally { setOpening(false); }
         }}>
-        <text fg={props.task.status === 'waiting' ? warning : running() ? info : muted}>{label()}</text>
+        <text fg={['waiting', 'blocked'].includes(props.task.status) || ['Prepared', 'Sending', 'Unknown'].includes(props.task.resumeDelivery?.state) ? warning : running() ? info : muted}>{label()}</text>
         <text fg={over() ? text : muted}>{short(props.task.title)}</text>
+        <Show when={props.task.status === 'blocked'}><text fg={warning}>{blockSummary(props.task)}</text></Show>
         <Show when={opening()}><text fg={muted}>Открываем сессию…</text></Show>
         <Show when={taskDetail()?.error}><text fg={errorColor}>Сессия недоступна · повторите</text></Show>
       </box>;
     }
     const assigned = () => state().data?.tasks.filter((task: any) => task.status === 'active').slice(0, 3) ?? [];
-    const waiting = () => state().data?.tasks.filter((task: any) => task.status === 'waiting').slice(0, 2) ?? [];
+    const waiting = () => state().data?.tasks.filter((task: any) => ['waiting', 'blocked'].includes(task.status)).slice(0, 2) ?? [];
     onCleanup(() => { if (hovered()) ctx.renderer.setMousePointer('auto'); });
     return <Show when={visible()}><box flexDirection="column" marginTop={1}>
       <text fg={text}><b>Очередь задач</b></text>
@@ -91,11 +94,13 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
           <text fg={info}>{`→ Назначено ${state().data.counts.active}`}</text><text fg={muted}> · </text>
           <text fg={state().data.counts.waiting ? warning : muted}>{`! Ожидают ${state().data.counts.waiting}`}</text>
         </box>
+        <Show when={state().data.counts.blocked}><text fg={warning}>{`Ⅱ Заблокировано ${state().data.counts.blocked}`}</text></Show>
+        <Show when={state().data.counts.deferred}><text fg={muted}>{`– Отложено ${state().data.counts.deferred}`}</text></Show>
         <Show when={state().data.counts.new}><text fg={muted}>{`○ В очереди ${state().data.counts.new}`}</text></Show>
         <For each={assigned()}>{task => <TaskLink task={task} />}</For>
         <For each={waiting()}>{task => <TaskLink task={task} />}</For>
         <box flexDirection="column" marginTop={1} paddingLeft={2} flexShrink={0}>
-          <Show when={state().data.counts.waiting > waiting().length}><text fg={muted}>{`Ещё ожидают: ${state().data.counts.waiting - waiting().length}`}</text></Show>
+          <Show when={state().data.counts.waiting + (state().data.counts.blocked ?? 0) > waiting().length}><text fg={muted}>{`Ещё ожидают: ${state().data.counts.waiting + (state().data.counts.blocked ?? 0) - waiting().length}`}</text></Show>
           <text fg={muted}>{`Проверено ${new Date(state().data.observedAt).toLocaleTimeString()}`}</text>
         </box>
       </Show>
@@ -118,7 +123,9 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
     const filter = async () => {
       const value = await ctx.ui.dialog.select({ title: 'Показать задачи', current: state().filter,
         options: [{ title: 'Текущие', value: 'current' }, { title: 'Все на странице', value: 'all' },
-          { title: 'Ожидают человека', value: 'waiting' }, { title: 'В main', value: 'done' }, { title: 'Исторические', value: 'review' }] });
+          { title: 'Ожидают человека', value: 'waiting' }, { title: 'Заблокированы', value: 'blocked' },
+          { title: 'Отложены', value: 'deferred' }, { title: 'Отменены', value: 'cancelled' },
+          { title: 'В main', value: 'done' }, { title: 'Исторические', value: 'review' }] });
       if (value) controller.filter(value);
     };
     ctx.keymap.layer(() => ({ enabled: () => visible() && props.panel.focused,
@@ -156,6 +163,7 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
           <text fg={info}>{`Назначено: ${state().data.counts.active}`}</text><text fg={muted}> · </text>
           <text fg={state().data.counts.waiting ? warning : muted}>{`Ожидают: ${state().data.counts.waiting}`}</text>
         </box>
+        <Show when={state().data.counts.blocked || state().data.counts.deferred}><text fg={warning}>{`Заблокировано: ${state().data.counts.blocked ?? 0} · Отложено: ${state().data.counts.deferred ?? 0}`}</text></Show>
         <text fg={muted}>Фильтр: {state().filter === 'current' ? 'Текущие' : state().filter === 'all' ? 'Все' : taskStatus[state().filter]}</text>
       </Show>
       </box>
@@ -177,6 +185,31 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
           <text fg={muted}>№{task().id} · {task().agent || 'Агент не назначен'}</text>
           <Show when={task().status === 'active'}><text fg={muted}>Назначение не доказывает выполнение сессии.</text></Show>
           <Show when={task().status === 'waiting'}><text fg={warning}>! Ожидает ответа или решения человека.</text></Show>
+          <Show when={['deferred', 'cancelled'].includes(task().status)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>
+          <Show when={task().status === 'blocked' || (task().status === 'deferred' && task().block)}>
+            <text fg={warning}>{task().block?.reason || 'Причина блокировки не опубликована.'}</text>
+            <text fg={warning}>{blockSummary(task())}</text>
+            <Show when={task().block?.observation}>{observation => <>
+              <Show when={['Unknown', 'Ready'].includes(observation().state)}><text fg={observation().state === 'Unknown' ? errorColor : text}>{observation().message}</text></Show>
+              <text fg={info}>{observation().nextAction}</text>
+              <Show when={observation().owner}>{owner => <text fg={owner().state === 'Unconfirmed' ? warning : muted}>
+                {owner().state === 'Confirmed' ? `Владелец: ${owner().sessionId} · PID ${owner().processId}` :
+                  owner().state === 'LastSharedEntrant' ? `Совместное владение: последний подтверждённый участник ${owner().sessionId} · PID ${owner().processId}` :
+                  `Владелец не подтверждён. ${owner().message}`}
+              </text>}</Show>
+              <Show when={observation().position && observation().queueObservedAt}><text fg={muted}>{`Позиция FIFO на ${new Date(observation().queueObservedAt).toLocaleTimeString()}`}</text></Show>
+              <Show when={observation().checkedAt}><text fg={muted}>{`Проверка блокировки: ${new Date(observation().checkedAt).toLocaleTimeString()}`}</text></Show>
+            </>}</Show>
+            <Show when={task().block?.resource}>{resource => <>
+              <text fg={muted}>Исходная заявка: {resource().requestId}</text>
+              <Show when={resource().parentRequestId}><text fg={muted}>Обновление-родитель: {resource().parentRequestId}</text></Show>
+              <text fg={muted}>Исходная команда:</text><text fg={text}>{resource().command}</text>
+            </>}</Show>
+          </Show>
+          <Show when={['Prepared', 'Sending', 'Unknown'].includes(task().resumeDelivery?.state)}>
+            <text fg={warning}>Доставка продолжения не подтверждена; слот сохранён.</text>
+            <text fg={info}>Сверьте исходное сообщение {task().resumeDelivery.id}; не повторяйте отправку.</text>
+          </Show>
           <Show when={task().status === 'review'}><text fg={muted}>Историческая запись, диспетчер её не запускает.</text></Show>
           <Show when={!task().session}><text>Сессия ещё не назначена.</text></Show>
           <Show when={detail()?.loading && !detail()?.value}><text>◌ Чтение выбранной сессии</text></Show>
