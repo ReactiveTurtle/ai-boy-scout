@@ -71,7 +71,9 @@ function Enter-WorkspaceQueueLock {
         [string]$Command,
         [string]$Description,
         [ValidateSet('Exclusive', 'Shared')]
-        [string]$Mode = 'Exclusive'
+        [string]$Mode = 'Exclusive',
+        [ValidatePattern('^[a-f0-9]{32}$')][string]$RequestId = [Guid]::NewGuid().ToString('N'),
+        [scriptblock]$Observer
     )
 
     $queueDirectory = "$LockPath.queue"
@@ -82,6 +84,7 @@ function Enter-WorkspaceQueueLock {
     $lastReport = $null
     try {
         while ($null -eq $lock) {
+            $event=$null
             $guard = Open-WorkspaceLockFile -Path "$LockPath.queue.lock" -Share None
             if ($null -eq $guard) {
                 Start-Sleep -Milliseconds 100
@@ -97,7 +100,7 @@ function Enter-WorkspaceQueueLock {
                         $lastSequence = [long]([System.IO.Path]::GetFileName($tickets[-1]).Split('-')[0])
                         $sequence = [Math]::Max($sequence, $lastSequence + 1)
                     }
-                    $requestId = [Guid]::NewGuid().ToString('N')
+                    $requestId = $RequestId
                     $ticketPath = Join-Path $queueDirectory ("{0:D20}-{1}.json" -f $sequence, $requestId)
                     $ticket = [System.IO.File]::Open($ticketPath, [System.IO.FileMode]::CreateNew,
                         [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read)
@@ -108,6 +111,7 @@ function Enter-WorkspaceQueueLock {
                         hostName = [Environment]::MachineName
                         queuedAt = [DateTimeOffset]::UtcNow.ToString('o')
                         command = $Command
+                        processStartedAt = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
                     })
                     $tickets += $ticketPath
                     Write-Host "Session '$SessionId' joined the $Description queue at position $($tickets.Count) (request $requestId, PID $PID)."
@@ -128,12 +132,16 @@ function Enter-WorkspaceQueueLock {
                         startedAt = [DateTimeOffset]::UtcNow.ToString('o')
                         command = $Command
                         mode = $Mode
+                        requestId = $RequestId
+                        processStartedAt = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
                     })
                     $ticket.Dispose()
                     [System.IO.File]::Delete($ticketPath)
                     $ticket = $null
                     Write-Host "$Description lock acquired by session '$SessionId' (PID $PID)."
+                    $event=@{phase='Acquired';position=$null;queuedCount=$null;requestId=$RequestId}
                 } else {
+                    $event=@{phase='Queued';position=$position;queuedCount=$tickets.Count;requestId=$RequestId}
                     $report = "Session '$SessionId' is waiting for the $Description lock. Queue position: $position of $($tickets.Count). $(Get-WorkspaceLockOwner -Path $LockPath)"
                     if ($report -ne $lastReport) {
                         Write-Host $report
@@ -143,6 +151,8 @@ function Enter-WorkspaceQueueLock {
             } finally {
                 $guard.Dispose()
             }
+            # Never invoke registry/admission work while holding the FIFO guard.
+            if ($Observer -and $event) { & $Observer $event | Out-Null }
             if ($null -eq $lock) { Start-Sleep -Milliseconds 500 }
         }
         $result = $lock

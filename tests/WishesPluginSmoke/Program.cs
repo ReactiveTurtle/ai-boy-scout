@@ -20,7 +20,7 @@ using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4)); var t
 var source = Directory.GetCurrentDirectory();
 var output = Path.GetFullPath("artifacts/wishes-plugin/" + Guid.NewGuid().ToString("N"));
 var repository = Path.Combine(output, "repository"); var scripts = Path.Combine(repository, "scripts"); Directory.CreateDirectory(scripts);
-foreach (var name in new[] { "workspace-lock.ps1", "wishes.ps1", "wish-pool.ps1", "wish-pool-task.ps1", "wish-pool-status.ps1" }) File.Copy(Path.Combine(source, "scripts", name), Path.Combine(scripts, name));
+foreach (var name in new[] { "workspace-lock.ps1", "wish-lock-lifecycle.ps1", "wishes.ps1", "wish-pool.ps1", "wish-pool-task.ps1", "wish-pool-status.ps1" }) File.Copy(Path.Combine(source, "scripts", name), Path.Combine(scripts, name));
 await File.WriteAllTextAsync(Path.Combine(repository, ".gitignore"), "/.agent-work/\n", token);
 await Git("init", "--initial-branch=main"); await Git("config", "user.name", "Owned wishes fixture"); await Git("config", "user.email", "fixture@example.invalid");
 await Git("add", "."); await Git("commit", "-m", "owned fixture only");

@@ -17,13 +17,18 @@ $artifactsDirectory = Join-Path $repositoryRoot 'artifacts'
 [System.IO.Directory]::CreateDirectory($artifactsDirectory) | Out-Null
 $lockPath = Join-Path $artifactsDirectory 'build-test.lock'
 . (Join-Path $PSScriptRoot 'workspace-lock.ps1')
+. (Join-Path $PSScriptRoot 'wish-lock-lifecycle.ps1')
 $lock = $null
+$operation = $null
 $exitCode = 1
 
 Write-Host "Verification requested by session '$SessionId' (PID $PID)."
 try {
+    $operation=New-WorkspaceOperation -Root $repositoryRoot -LockPath $lockPath -SessionId $SessionId -Command $Command
+    $observer={param($event) Update-WorkspaceOperation $operation $event.phase $event $null}
     $lock = Enter-WorkspaceQueueLock -LockPath $lockPath -SessionId $SessionId `
-        -Command $Command -Description 'Workspace build/test'
+        -Command $Command -Description 'Workspace build/test' -RequestId $operation.data.requestId -Observer $observer
+    Update-WorkspaceOperation $operation Executing $null $null
     Push-Location -LiteralPath $repositoryRoot
     $env:BOY_SCOUT_VERIFY_SESSION = $SessionId
     try {
@@ -41,9 +46,12 @@ try {
     }
 }
 finally {
+    try { Close-WorkspaceOperation $operation $exitCode }
+    finally {
     if ($null -ne $lock) {
         $lock.Dispose()
         Write-Host "Workspace build/test lock released by session '$SessionId'."
+    }
     }
 }
 

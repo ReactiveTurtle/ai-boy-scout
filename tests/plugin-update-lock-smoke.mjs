@@ -45,7 +45,7 @@ async function fixture(name) {
   const root = path.join(scratch, name);
   await mkdir(path.join(root, 'scripts'), { recursive: true });
   await mkdir(path.join(root, 'artifacts'));
-  for (const file of ['workspace-lock.ps1', 'invoke-verify.ps1', 'invoke-update.ps1', 'invoke-plugin-update.ps1']) {
+  for (const file of ['workspace-lock.ps1', 'wish-lock-lifecycle.ps1', 'invoke-verify.ps1', 'invoke-update.ps1', 'invoke-plugin-update.ps1']) {
     await copyFile(path.join(repository, 'scripts', file), path.join(root, 'scripts', file));
   }
   const marker = (id, phase) => path.join(root, `${id}.${phase}`);

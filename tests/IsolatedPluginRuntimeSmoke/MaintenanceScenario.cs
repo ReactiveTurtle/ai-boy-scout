@@ -193,7 +193,7 @@ internal static class MaintenanceScenario
         foreach (var file in Directory.EnumerateFiles(Path.Combine(fixture, "previous-worker"))) File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
         await File.WriteAllTextAsync(Path.Combine(target, PluginInstallation.FileName), "{\"projectId\":null,\"projectName\":null}", token);
         Directory.CreateDirectory(Path.Combine(fixture, "workspace/scripts")); Directory.CreateDirectory(Path.Combine(fixture, "workspace/artifacts"));
-        foreach (var file in new[] { "workspace-lock.ps1", "invoke-verify.ps1", "invoke-update.ps1" })
+        foreach (var file in new[] { "workspace-lock.ps1", "wish-lock-lifecycle.ps1", "invoke-verify.ps1", "invoke-update.ps1" })
             File.Copy(Path.GetFullPath(Path.Combine("scripts", file)), Path.Combine(fixture, "workspace/scripts", file));
         return fixture;
     }

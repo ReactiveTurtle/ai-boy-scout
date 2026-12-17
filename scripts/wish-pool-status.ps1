@@ -1,7 +1,7 @@
 # Public read projection of the existing queue owner, not a second registry.
 function Get-WishPoolStatus {
     param([string]$Root,[object[]]$Items,[int]$Limit=20,[int]$Offset=0,[string]$Status,[int]$Id)
-    if ($Status -and $Status -notin @('new','active','waiting','review','done')) { throw 'Неизвестный статус очереди.' }
+    if ($Status -and $Status -notin @('new','active','waiting','blocked','deferred','cancelled','review','done')) { throw 'Неизвестный статус очереди.' }
     $directory=Join-Path $Root '.agent-work/wishes'
     $statusPath=Join-Path $directory 'pool.status'
     $processor=[ordered]@{state='Stopped';pid=$null;updatedAt=$null;issues=@();error=$null;paused=[IO.File]::Exists((Join-Path $directory 'pool.paused'))}
@@ -31,10 +31,19 @@ function Get-WishPoolStatus {
     catch { $taskError=$_.Exception.Message }
     $filtered=@($Items|Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Id -or $_.Id -eq $Id) }|Sort-Object Id -Descending)
     $rows=@($filtered|Select-Object -Skip $Offset -First $Limit|ForEach-Object {
-        [ordered]@{id=$_.Id;title=$_.Title;status=$_.Status;agent=$_.Agent;session=$_.Session;branch=$_.Branch;worktree=$_.Worktree;commit=$_.Commit}
+        $block=$_.Block
+        if ($block -and $block.kind -in @('build-test.lock','todograph-update.lock')) {
+            $block=$block.PSObject.Copy()
+            $block.observation=Get-WorkspaceOperationObservation $block.operationPath
+            $operation=@($_.LockOperations | Where-Object requestId -CEQ $block.id | Select-Object -First 1)[0]
+            if ($operation) {
+                $block | Add-Member NoteProperty resource ([ordered]@{requestId=$operation.requestId;sessionId=$operation.sessionId;command=$operation.command;parentRequestId=$operation.parentRequestId;phase=$operation.phase;exitCode=$operation.exitCode})
+            }
+        }
+        [ordered]@{id=$_.Id;title=$_.Title;status=$_.Status;agent=$_.Agent;session=$_.Session;branch=$_.Branch;worktree=$_.Worktree;commit=$_.Commit;block=$block;resumeDelivery=$_.ResumeDelivery;stateReason=$_.StateReason}
     })
-    return [ordered]@{contract='wish-queue-status-v1';observedAt=[DateTimeOffset]::UtcNow;processor=$processor;
+    return [ordered]@{contract='wish-queue-status-v1';capabilities=@{lockLifecycle='workspace-operation-v1'};observedAt=[DateTimeOffset]::UtcNow;processor=$processor;
         supervision=$task;supervisionError=$taskError;total=$filtered.Count;nextOffset=$(if ($Offset+$rows.Count -lt $filtered.Count) {$Offset+$rows.Count} else {$null});
-        counts=@{new=@($Items|Where-Object Status -eq new).Count;active=@($Items|Where-Object Status -eq active).Count;waiting=@($Items|Where-Object Status -eq waiting).Count};
+        counts=@{new=@($Items|Where-Object Status -eq new).Count;active=@($Items|Where-Object Status -eq active).Count;waiting=@($Items|Where-Object Status -eq waiting).Count;blocked=@($Items|Where-Object Status -eq blocked).Count;deferred=@($Items|Where-Object Status -eq deferred).Count;cancelled=@($Items|Where-Object Status -eq cancelled).Count};
         slots=@(foreach($number in 1..3) { $owner=@($Items|Where-Object {$_.Status -eq 'active' -and $_.Agent -ceq "pool-$number"});@{agent="pool-$number";taskIds=@($owner|ForEach-Object Id)} });tasks=$rows}
 }

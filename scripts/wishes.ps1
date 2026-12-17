@@ -1,13 +1,17 @@
 #requires -Version 7.5
 param(
-    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review')][string]$Action='list',
+    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state')][string]$Action='list',
     [string]$Reservation,
     [int]$Id, [string]$Title, [string]$Description, [string]$Status,
     [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID,
+    [string]$Reason, [int[]]$DependsOn=@(), [string]$ExpectedBlock,
+    [string]$IdleMessage, [ValidateSet('Sent','Unknown')][string]$DeliveryState,
+    [string]$OperationPath,
     [switch]$Json, [ValidateRange(1,100)][int]$Limit=20, [ValidateRange(0,100000)][int]$Offset=0
 )
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/workspace-lock.ps1"
+. "$PSScriptRoot/wish-lock-lifecycle.ps1"
 function GitAt($dir) {
     $result = & git -C $dir @args
     if ($LASTEXITCODE) { throw "Git failed: $args" }
@@ -16,7 +20,7 @@ function GitAt($dir) {
 $root = [IO.Path]::GetFullPath((Split-Path (GitAt $PSScriptRoot rev-parse --path-format=absolute --git-common-dir)))
 $queue = Join-Path $root '.agent-work/wishes'
 [void][IO.Directory]::CreateDirectory($queue)
-if ($Json -and $Action -notin @('list','status')) { throw 'JSON projection supports only read-only list/status.' }
+if ($Json -and $Action -notin @('list','status','check-block','lock-state')) { throw 'JSON supports read-only list/status/check-block and the lock-state command response.' }
 if ($Json) { [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } # Stable CLI transport, independent of the inherited Windows console code page.
 if ($Action -eq 'status') {
     # Release the existing registry lock before process/Task Scheduler reads.
@@ -26,7 +30,14 @@ if ($Action -eq 'status') {
     if ($Json) { ConvertTo-Json -InputObject $view -Depth 8 -Compress } else { $view }
     return
 }
-function SaveWish($item, $state) {
+function SaveWish($item, $state, [switch]$RecordEvent) {
+    if ($item.Status -cne $state -or $RecordEvent) {
+        $eventReason=if ($Reason) { $Reason } elseif ($state -eq 'blocked') { $item.Block.reason } else { '' }
+        $event=[pscustomobject]@{at=[DateTimeOffset]::UtcNow.ToString('o');from=$item.Status;to=$state;session=$item.Session;reason=$eventReason;blockId=$item.Block.id;blockKind=$item.Block.kind;dependsOn=@($item.Block.dependsOn)}
+        $previous=if ($item.History) { @($item.History) } else { @() }
+        $item | Add-Member -Force NoteProperty History (@($previous)+$event)
+        $item | Add-Member -Force NoteProperty StateReason $eventReason
+    }
     $slug = ($item.Title -replace '[^\p{L}\p{Nd}]+','-').Trim('-')
     $name = '{0:D6}-{1}-{2}.json' -f $item.Id,$state,$slug.Substring(0,[Math]::Min(48,$slug.Length))
     $target = Join-Path $queue $name
@@ -56,21 +67,51 @@ do {
 } until ($guard)
 try {
     $items = @(foreach ($f in Get-ChildItem -LiteralPath $queue -Filter '*.json' -File | Sort-Object Name -Descending) {
-        if ($f.Name -cnotmatch '^(\d{6})-(new|active|waiting|review|done)-') { throw "Invalid name: $f" }
+        if ($f.Name -cnotmatch '^(\d{6})-(new|active|waiting|blocked|deferred|cancelled|review|done)-') { throw "Invalid name: $f" }
         $row = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json -DateKind String
         if ($row.Id -ne [int]$Matches[1]) { throw "Invalid ID: $f" }
         $row | Add-Member Status $Matches[2] -PassThru | Add-Member File $f.FullName -PassThru
     })
     if ($items | Group-Object Id | Where-Object Count -gt 1) { throw 'Duplicate wish ID' }
+    function TestWishDependencies($subject, [int[]]$dependencies) {
+        $observed=[DateTimeOffset]::UtcNow.ToString('o')
+        try {
+            if (!$dependencies.Count -or $dependencies.Count -gt 32) { throw 'Укажите от 1 до 32 зависимостей.' }
+            # Traverse only the reachable graph. A terminal/unknown edge is not success.
+            $visiting=[Collections.Generic.HashSet[int]]::new()
+            $visited=[Collections.Generic.HashSet[int]]::new()
+            function Visit([int]$node, [int]$depth) {
+                if ($depth -gt 64) { throw 'Граф зависимостей слишком глубокий; уточните зависимости.' }
+                if ($visiting.Contains($node)) { throw "Циклическая зависимость с №$node." }
+                if ($visited.Contains($node)) { return }
+                [void]$visiting.Add($node)
+                $row=$items | Where-Object Id -eq $node
+                if (!$row) { throw "Зависимость №$node не найдена." }
+                if ($node -ne $subject.Id -and $row.Status -in @('cancelled','review')) { throw "Зависимость №$node не может подтвердить интеграцию ($($row.Status))." }
+                if ($node -ne $subject.Id -and $row.Status -eq 'done') {
+                    if ($row.Commit -cnotmatch '^[a-f0-9]{40,64}$') { throw "У №$node нет проверяемого коммита интеграции." }
+                    & git -C $root merge-base --is-ancestor $row.Commit refs/heads/main 2>$null
+                    if ($LASTEXITCODE -ne 0) { throw "Коммит №$node не подтверждён в main." }
+                }
+                $edges=if ($node -eq $subject.Id) { $dependencies } elseif ($row.Status -in @('blocked','deferred') -or ($row.Status -eq 'waiting' -and $row.WaitReturnState -eq 'blocked')) { @($row.Block.dependsOn) } else { @() }
+                foreach ($edge in $edges) { Visit ([int]$edge) ($depth+1) }
+                [void]$visiting.Remove($node);[void]$visited.Add($node)
+            }
+            Visit ([int]$subject.Id) 0
+            $pending=@(foreach ($dependency in $dependencies) { if (($items | Where-Object Id -eq $dependency).Status -ne 'done') { $dependency } })
+            if ($pending.Count) { return [pscustomobject]@{state='Pending';checkedAt=$observed;message="Ожидается интеграция: $($pending -join ', ').";nextAction='Дождаться интеграции зависимостей в main.'} }
+            return [pscustomobject]@{state='Ready';checkedAt=$observed;message='Интеграция зависимостей подтверждена.';nextAction='Проверить сессию, worktree и свободный слот перед продолжением.'}
+        } catch { return [pscustomobject]@{state='Unknown';checkedAt=$observed;message=$_.Exception.Message;nextAction='Исправить зависимости или восстановить проверку; затем повторить.'} }
+    }
     if ($Action -eq 'list') {
         $rows=@($items | Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Agent -or $_.Agent -eq $Agent) -and (!$Id -or $_.Id -eq $Id) } |
-            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,File)
+            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,StateReason,History,File)
         if ($Json) { ConvertTo-Json -InputObject $rows -Depth 6 -Compress } else { $rows }
         return
     }
     if ($Action -eq 'add') {
         if ($Title -notmatch '[\p{L}\p{Nd}]') { throw 'Укажите -Title' }
-        $duplicate=$items | Where-Object { $_.Title -eq $Title -and $_.Description -eq $Description -and $_.Status -in 'new','active','waiting' } | Select-Object -First 1
+        $duplicate=$items | Where-Object { $_.Title -eq $Title -and $_.Description -eq $Description -and $_.Status -in 'new','active','waiting','blocked','deferred' } | Select-Object -First 1
         if ($duplicate) { return $duplicate }
         $next=1+[int]$items[0].Id
         if ($next -gt 999999) { throw 'ID limit' }
@@ -78,17 +119,31 @@ try {
         return
     }
     $task=$items | Where-Object Id -eq $Id
-    if (!$task -or !$Session) { throw 'Укажите существующий -Id и -Session' }
+    if (!$task) { throw 'Укажите существующий -Id' }
+    if ($Action -eq 'check-block') {
+        if (!$task.Block -or $task.Status -notin @('blocked','deferred')) { throw 'У задачи нет действующей блокировки.' }
+        $check=if ($task.Block.kind -eq 'wish-dependency') { TestWishDependencies $task @($task.Block.dependsOn) } else { Get-WorkspaceOperationObservation $task.Block.operationPath }
+        if ($Json) { ConvertTo-Json -InputObject $check -Depth 6 -Compress } else { $check }
+        return
+    }
+    if (!$Session) { throw 'Укажите -Session' }
     $key='wish-{0:D6}' -f $Id
     $tree=Join-Path (Split-Path $root) "$(Split-Path $root -Leaf)-$key"
     $branch="wishes/$key"
     $active=@($items | Where-Object Status -eq active)
+    if ($Action -eq 'resume' -and $task.Status -eq 'waiting' -and $task.WaitReturnState -in @('blocked','deferred')) {
+        if ($task.Session -cne $Session) { throw 'Не совпадает владелец' }
+        $returnState=$task.WaitReturnState
+        $task | Add-Member -Force NoteProperty WaitReturnState ''
+        SaveWish $task $returnState
+        return
+    }
     if ($Action -eq 'review' -and $task.Status -eq 'new') {
         $task.Agent=$Agent; $task.Session=$Session
         SaveWish $task review
         return
     }
-    if ($Action -in 'claim','resume') {
+    if ($Action -in 'claim','resume','prepare-resume') {
         if ($active.Count -ge 3 -or $active.Session -ccontains $Session) { throw 'Нет свободного места или сессия занята' }
     }
     if ($Action -eq 'claim') {
@@ -107,7 +162,120 @@ try {
         return
     }
     if ($task.Session -cne $Session) { throw 'Не совпадает владелец' }
-    if ($Action -eq 'resume' -and $task.Status -eq 'waiting' -and $active.Agent -notcontains $task.Agent) { SaveWish $task active; return }
+    if ($Action -eq 'lock-state') {
+        $op=Read-WorkspaceOperation $OperationPath
+        if ($op.contract -cne 'workspace-operation-v1' -or $op.requestId -cnotmatch '^[a-f0-9]{32}$' -or $op.sessionId -cne $Session -or !(Test-WorkspaceProcessIdentity $op) -or (Get-WorkspaceLeaseState $OperationPath) -ne 'Held') { throw 'Не подтверждён исходный lifecycle команды.' }
+        $kind=Split-Path $op.lockPath -Leaf
+        if ($kind -notin @('build-test.lock','todograph-update.lock')) { throw 'Неизвестный ресурс блокировки.' }
+        $allowed=@(foreach ($base in @($root,$task.Worktree)) { if ($base) { [IO.Path]::GetFullPath((Join-Path $base "artifacts/$kind")) } })
+        if ([IO.Path]::GetFullPath($op.lockPath) -notin $allowed -or [IO.Path]::GetFullPath($OperationPath) -ne [IO.Path]::GetFullPath((Join-Path "$($op.lockPath).operations" "$($op.requestId).json"))) { throw 'Lifecycle находится вне ресурса задачи.' }
+        if ($op.command.Length -gt 32768 -or $op.phase -notin @('Queued','Acquired','Delegating','Executing','Completed','Failed')) { throw 'Недопустимый lifecycle команды.' }
+        $known=@($task.LockOperations | Where-Object requestId -CEQ $op.requestId | Select-Object -First 1)[0]
+        if ($known -and ($known.command -cne $op.command -or $known.processId -ne $op.processId -or $known.processStartedAt -cne $op.processStartedAt -or $known.lockPath -cne $op.lockPath)) { throw 'Изменилась identity исходной команды.' }
+        if (!$known -and @($task.LockOperations).Count -ge 256) { throw 'Лимит истории команд задачи; сохраните результат и согласуйте продолжение.' }
+        $rest=@($task.LockOperations | Where-Object { $_ -and $_.requestId -cne $op.requestId })
+        $task | Add-Member -Force NoteProperty LockOperations (@($rest)+$op)
+        $observation=Get-WorkspaceOperationObservation $OperationPath
+        $target=$task.Status;$decision='Continue'
+        if ($op.phase -in @('Queued','Acquired','Delegating','Executing') -and $task.Status -in @('deferred','cancelled','waiting')) {
+            if ($op.phase -in @('Delegating','Executing')) { throw 'Нельзя начать команду после ожидания/отмены.' }
+            $decision='Stop'
+        } elseif ($op.phase -eq 'Queued') {
+            if ($task.Status -notin @('active','blocked') -or ($task.Status -eq 'blocked' -and $task.Block.id -cne $op.requestId)) { throw 'Новая команда не может обойти действующую блокировку.' }
+            $task | Add-Member -Force NoteProperty Block ([pscustomobject]@{id=$op.requestId;kind=$kind;reason=$(if ($kind -eq 'build-test.lock') {'Ожидание очереди сборок и тестов.'} else {'Ожидание очереди обновления приложения.'});dependsOn=@();createdAt=$op.createdAt;operationPath=$OperationPath;observation=$observation})
+            $otherExecuting=@(foreach ($other in @($rest | Where-Object phase -EQ 'Executing')) {
+                $proof=Get-WorkspaceOperationObservation (Join-Path "$($other.lockPath).operations" "$($other.requestId).json")
+                if ($proof.state -in @('Executing','Unknown')) { $other }
+            })
+            $target=if ($otherExecuting.Count) { 'active' } else { 'blocked' }
+        } elseif ($op.phase -eq 'Acquired') {
+            if ($task.Status -notin @('active','blocked') -or ($task.Status -eq 'blocked' -and $task.Block.id -cne $op.requestId)) { throw 'Действующая блокировка или назначение изменились.' }
+            if ($task.Status -eq 'blocked') {
+                if ($active.Count -ge 3 -or $active.Agent -contains $task.Agent -or $active.Session -ccontains $Session) {
+                    $decision='Wait';$observation.nextAction='Ресурс получен; ожидать свободный исходный слот исполнителя, не повторять команду.'
+                } else {
+                    if ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает worktree перед допуском команды.' }
+                    $target='active'
+                }
+            }
+        } elseif ($op.phase -in @('Delegating','Executing') -and $task.Status -ne 'active') { throw 'Перед исполнением команды не получен слот.' }
+        if ($task.Block.id -ceq $op.requestId) { $task.Block.observation=$observation }
+        SaveWish $task $target | Out-Null
+        $response=[pscustomobject]@{decision=$decision;requestId=$op.requestId;status=$target}
+        if ($Json) { ConvertTo-Json -InputObject $response -Compress } else { $response }
+        return
+    }
+    if ($Action -eq 'observe-block') {
+        if ($task.Status -ne 'blocked' -or !$ExpectedBlock -or $task.Block.id -cne $ExpectedBlock -or $task.Block.kind -ne 'wish-dependency') { throw 'Блокировка изменилась.' }
+        $task.Block.observation=TestWishDependencies $task @($task.Block.dependsOn)
+        SaveWish $task blocked
+        return
+    }
+    if ($Action -eq 'delivery') {
+        if (!$ExpectedBlock -or $task.Block.id -cne $ExpectedBlock -or $task.ResumeDelivery.blockId -cne $ExpectedBlock -or !$DeliveryState) { throw 'Не совпадает исходная доставка.' }
+        if ($task.Status -notin @('active','blocked') -or $task.ResumeDelivery.state -notin @('Prepared','Unknown','Sent')) { throw 'Доставка больше не ожидается.' }
+        if ($task.ResumeDelivery.state -eq 'Sent' -and $DeliveryState -ne 'Sent') { throw 'Подтверждённую доставку нельзя сделать неопределённой.' }
+        $task.ResumeDelivery.state=$DeliveryState
+        $task.ResumeDelivery.updatedAt=[DateTimeOffset]::UtcNow.ToString('o')
+        $target=$task.Status
+        if ($DeliveryState -eq 'Unknown') {
+            $task.Block.observation=[pscustomobject]@{state='Unknown';checkedAt=$task.ResumeDelivery.updatedAt;message='Исходная доставка продолжения не подтверждена.';nextAction='Сверить исходный message ID в сессии; не повторять отправку и не освобождать слот до сверки.'}
+            # Execution may already have been admitted by native. Keep the slot
+            # reserved until read-only reconciliation; uncertainty is not idle.
+        }
+        SaveWish $task $target
+        return
+    }
+    if ($task.ResumeDelivery.state -in @('Prepared','Unknown') -and $task.Status -eq 'active') { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
+    if ($task.Status -eq 'active') {
+        foreach ($operation in @($task.LockOperations | Where-Object phase -EQ 'Executing')) {
+            $observation=Get-WorkspaceOperationObservation (Join-Path "$($operation.lockPath).operations" "$($operation.requestId).json")
+            if ($observation.state -in @('Executing','Unknown')) { throw 'Исходная команда выполняется либо её исход неизвестен. Сверьте результат; переход не останавливает процесс.' }
+        }
+    }
+    if ($Action -eq 'wait' -and $task.Status -in @('blocked','deferred')) {
+        if ($task.Block.kind -in @('build-test.lock','todograph-update.lock') -and (Get-WorkspaceOperationObservation $task.Block.operationPath).live) { throw 'Исходная команда ожидает ресурс; для отдельного решения сначала явно отложите её через defer и дождитесь завершения wrapper.' }
+        $task | Add-Member -Force NoteProperty WaitReturnState $task.Status
+        SaveWish $task waiting
+        return
+    }
+    if ($Action -eq 'block') {
+        if ($task.Status -notin @('active','waiting','blocked')) { throw 'Заблокировать можно назначенную задачу.' }
+        if ([string]::IsNullOrWhiteSpace($Reason) -or $Reason.Length -gt 2000) { throw 'Укажите причину -Reason (до 2000 символов).' }
+        $DependsOn=@($DependsOn | Sort-Object -Unique)
+        $check=TestWishDependencies $task $DependsOn
+        if ($check.state -eq 'Unknown') { throw $check.message }
+        if ($task.Status -eq 'blocked' -and $task.Block.reason -ceq $Reason -and (@($task.Block.dependsOn) -join ',') -ceq ($DependsOn -join ',')) { return $task }
+        $task | Add-Member -Force NoteProperty Block ([pscustomobject]@{id=[guid]::NewGuid().ToString('N');kind='wish-dependency';reason=$Reason;dependsOn=$DependsOn;createdAt=[DateTimeOffset]::UtcNow.ToString('o');observation=$check})
+        SaveWish $task blocked -RecordEvent
+        return
+    }
+    if ($Action -in @('defer','cancel')) {
+        if ($task.Status -notin @('active','waiting','blocked','deferred')) { throw 'Недопустимый переход.' }
+        if ([string]::IsNullOrWhiteSpace($Reason)) { throw 'Укажите причину -Reason.' }
+        if ($task.ResumeDelivery.state -in @('Prepared','Unknown') -and $task.Status -eq 'active') { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
+        SaveWish $task $(if ($Action -eq 'defer') {'deferred'} else {'cancelled'}) -RecordEvent:($task.StateReason -cne $Reason)
+        return
+    }
+    if ($Action -in @('resume','prepare-resume') -and $task.Status -in @('waiting','blocked','deferred') -and $active.Agent -notcontains $task.Agent) {
+        if ($Action -eq 'prepare-resume' -and ($task.Status -ne 'blocked' -or $task.Block.kind -ne 'wish-dependency' -or $IdleMessage -cnotmatch '^msg_' -or ($task.ResumeDelivery -and $task.ResumeDelivery.blockId -ceq $ExpectedBlock))) { throw 'Автоматическое продолжение не разрешено или доставка уже существует.' }
+        if ($task.Block -and $task.Status -ne 'waiting') {
+            if (!$ExpectedBlock -or $task.Block.id -cne $ExpectedBlock) { throw 'Укажите актуальный -ExpectedBlock из list.' }
+            if ($task.Block.kind -eq 'wish-dependency') {
+                $check=TestWishDependencies $task @($task.Block.dependsOn)
+                if ($check.state -ne 'Ready') { throw $check.message }
+            } else {
+                $check=Get-WorkspaceOperationObservation $task.Block.operationPath
+                if ($check.state -notin @('Completed','Failed') -or $check.live) { throw 'Живую команду продолжает только исходный wrapper. Для ручного продолжения нужен подтверждённый завершённый lifecycle.' }
+            }
+        }
+        if ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает worktree или ветка.' }
+        if ($Action -eq 'prepare-resume') {
+            $now=[DateTimeOffset]::UtcNow.ToString('o')
+            $task | Add-Member -Force NoteProperty ResumeDelivery ([pscustomobject]@{blockId=$ExpectedBlock;id='msg_wish_'+[guid]::NewGuid().ToString('N');idleMessage=$IdleMessage;state='Prepared';createdAt=$now;updatedAt=$now})
+        }
+        SaveWish $task active; return
+    }
     if ($task.Status -ne 'active') { throw 'Задача не в работе' }
     if ($Action -eq 'wait') { SaveWish $task waiting; return }
     if ($Action -ne 'finish') { throw 'Недопустимый переход' }

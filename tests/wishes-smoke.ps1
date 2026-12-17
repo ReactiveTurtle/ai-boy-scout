@@ -6,7 +6,7 @@ try {
     git -C $repo config user.email smoke@example.invalid
     git -C $repo config user.name smoke
     New-Item -Type Directory "$repo/scripts" | Out-Null
-    Copy-Item "$PSScriptRoot/../scripts/wishes.ps1","$PSScriptRoot/../scripts/workspace-lock.ps1" "$repo/scripts"
+    Copy-Item "$PSScriptRoot/../scripts/wishes.ps1","$PSScriptRoot/../scripts/workspace-lock.ps1","$PSScriptRoot/../scripts/wish-lock-lifecycle.ps1" "$repo/scripts"
     '/.agent-work/' | Set-Content "$repo/.gitignore"
     git -C $repo add .
     git -C $repo commit -qm base
@@ -63,6 +63,7 @@ try {
     if (Test-Path "$($assigned.Worktree)/local.txt") { throw 'Local change leaked' }
     try { & $cli finish -Id 2 -Session ses_test0; throw 'Unsafe merge' } catch { if ($_ -notmatch 'чистая основная') { throw } }
     if ($calls.Count -ne 1 -or $calls[0] -notmatch 'AGENTS.md' -or (& $cli list -Id 2).Session -ne 'ses_test0') { throw 'Dispatch' }
+    if ($calls[0] -notmatch 'block -Id 2' -or $calls[0] -notmatch '-DependsOn' -or $calls[0] -notmatch 'waiting — только ответ человека') { throw 'Missing pre-use dependency instructions' }
     & $pool -Once
     if ($calls.Count -ne 2 -or (& $cli list -Id 2).Status -ne 'waiting' -or (& $cli list -Id 3).Session -ne 'ses_test1') { throw 'Text question / refill' }
     & $pool -Once

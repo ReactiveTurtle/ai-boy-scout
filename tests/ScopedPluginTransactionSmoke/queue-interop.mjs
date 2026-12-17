@@ -24,7 +24,7 @@ async function wait(predicate, description, related = []) {
 async function fixture(name) {
   const directory = path.join(root, name); await mkdir(path.join(directory, 'scripts'), { recursive: true });
   await mkdir(path.join(directory, 'artifacts/plugin-update-locks'), { recursive: true });
-  for (const file of ['workspace-lock.ps1', 'invoke-verify.ps1', 'invoke-update.ps1', 'invoke-plugin-update.ps1'])
+  for (const file of ['workspace-lock.ps1', 'wish-lock-lifecycle.ps1', 'invoke-verify.ps1', 'invoke-update.ps1', 'invoke-plugin-update.ps1'])
     await copyFile(path.join(repository, 'scripts', file), path.join(directory, 'scripts', file));
   return {
     directory,

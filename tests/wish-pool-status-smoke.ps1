@@ -6,7 +6,7 @@ $root=Join-Path $source ('artifacts/wish-pool-status-proof/'+[guid]::NewGuid().T
 $scripts=Join-Path $root 'scripts';$queue=Join-Path $root '.agent-work/wishes'
 [IO.Directory]::CreateDirectory($scripts)|Out-Null
 [IO.Directory]::CreateDirectory($queue)|Out-Null
-foreach($name in @('wish-pool.ps1','wish-pool-task.ps1','wish-pool-status.ps1','wishes.ps1','workspace-lock.ps1')) {
+foreach($name in @('wish-pool.ps1','wish-pool-task.ps1','wish-pool-status.ps1','wishes.ps1','workspace-lock.ps1','wish-lock-lifecycle.ps1')) {
     Copy-Item (Join-Path $source ('scripts/'+$name)) (Join-Path $scripts $name)
 }
 git -C $root init --initial-branch=main | Out-Null

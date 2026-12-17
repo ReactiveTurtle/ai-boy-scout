@@ -1,0 +1,143 @@
+# Ожидание зависимостей очереди — №13
+
+Статус: **в разработке в ветке №13**, не установленная возможность.
+Владелец данных и переходов — `scripts/wishes.ps1`. Исполнители №9/10 не
+переводятся автоматически на новый сценарий и сохраняют своё владение.
+
+## Согласованная граница
+
+Пользователь подтвердил `blocked`, `deferred`, `cancelled`, расширение публичной
+read-only проекции и минимальный lifecycle общего build/update wrapper.
+`waiting` по-прежнему означает ожидание ответа человека.
+
+Отдельные виды блокировки:
+
+- интеграция зависимых задач в main;
+- ожидание исходной заявки `build-test.lock`;
+- ожидание исходной заявки `todograph-update.lock`, включая последующий build.
+
+Наличие файла, старый PID, исчезновение FIFO ticket и неизвестный ответ не
+доказывают разблокировку. Нельзя повторно создать сессию, заявку или команду,
+удалить locks, остановить чужие процессы или снять permissions.
+
+## Source: переходы владельца
+
+```powershell
+./scripts/wishes.ps1 block -Id 42 -Session ses_owner -Reason 'Ожидается интеграция №41' -DependsOn 41
+./scripts/wishes.ps1 check-block -Id 42 -Json
+./scripts/wishes.ps1 list -Id 42 -Json
+./scripts/wishes.ps1 resume -Id 42 -Session ses_owner -ExpectedBlock '<Block.id из list>'
+./scripts/wishes.ps1 defer -Id 42 -Session ses_owner -Reason 'Отложено человеком'
+./scripts/wishes.ps1 cancel -Id 42 -Session ses_owner -Reason 'Отменено человеком'
+```
+
+`block` сохраняет причину, revision ID и от 1 до 32 уникальных зависимостей.
+Self, cycle, missing и заведомо неинтегрируемые historical/cancelled зависимости
+не разрешают продолжение. Проверка интеграции требует `done`, точного commit SHA
+и его принадлежности текущей main. Глубина reachable graph ограничена 64.
+Ошибка Git/отсутствие main — `Unknown`, не `Ready`.
+
+`resume` повторяет проверку под registry lock, сверяет revision, исходные
+session/agent/worktree/branch и свободный слот. Не перезаписывает dirty worktree.
+`deferred` не запускается автоматически; `cancelled` терминален, но не удаляет
+worktree, историю и не останавливает native-сессию. Старые записи не мигрируются
+массово. Новые переходы дописываются в `History`; repeated identical block
+сохраняет прежний ID и не дублирует событие.
+
+Вопрос из dependency-blocked можно перевести в `waiting`: после ответа `resume`
+возвращает прежний `blocked`, а не игнорирует зависимость. Циклы проверяются и
+через это состояние возврата. Для ещё живой ресурсной команды сначала нужен
+явный defer/cancel и завершение её wrapper; `wait` не останавливает команду.
+
+Read-only `list`/`status` включают block metadata; `status` сохраняет имя
+`wish-queue-status-v1` и добавляет counts blocked/deferred/cancelled.
+Существующий TodoGraph reader использует JSON object и прежний discriminator;
+без фильтра новые строки передаются без изменения его runtime/package.
+
+## Source: dispatcher и доставка
+
+Singleton dispatcher проверяет blocked раньше новых claim. Нужны правильная
+исходная session/location, native idle, отсутствие form/permission/inbox,
+неизменный idle-message, проверенные зависимости и прежний свободный agent slot.
+`prepare-resume` повторяет registry/identity/dependency admission атомарно.
+Сначала durable `ResumeDelivery` с caller-assigned `msg_` ID, затем одна передача
+prompt. Новая сессия или worktree при продолжении не создаются.
+
+После потери ответа/перезапуска — только чтение исходного message/inbox ID.
+Unknown не даёт нового POST. Пока выполнение не исключено, слот сохраняется;
+это не обычное бесполезное ожидание подтверждённой зависимости. Текущий срез
+fail-closed и при crash до отправки; управляемый recovery этого случая ещё
+нужно закончить до объявления всей №13 готовой.
+
+Первоначальный и resume prompt передают canonical CLI, block/check-block,
+разницу с waiting, ограничения и повторную проверку до работы. Старые активные
+сессии №9/10 не получают новых prompt от этой доработки.
+
+## Source: lifecycle общих wrappers
+
+`workspace-operation-v1` публикует receipt исходной заявки с отдельным живым
+дескриптором: request/session/process identity, original command, resource path,
+parentRequestId, phase, FIFO position/count, timestamps, terminal exitCode.
+Фазы: Created → Queued/Acquired → Delegating/Executing → Completed/Failed.
+Публичный `status.capabilities.lockLifecycle` согласует поддержку с canonical
+owner. Новый wrapper в worktree не записывает новые статусы через прежнюю main.
+
+`invoke-verify`, `invoke-update` и shared gate `invoke-plugin-update` используют
+тот же FIFO и locks. Registry callback выполняется **после** освобождения FIFO
+guard. Ожидание освобождает исполнительский слот, но не закрывает исходную
+заявку/процесс. После получения ресурса wrapper заново допускает исходный слот;
+до этого команда не выполняется. Другая ещё выполняющаяся команда той же задачи
+не позволяет освободить её слот. Nested update держит прежний update lease,
+связь родителя с build/test request и прежний порядок lock acquisition.
+
+defer/cancel ещё ожидающей команды приводит к завершению только её собственного
+wrapper без исполнения. Уже выполняющуюся команду статус не останавливает;
+переход требует сначала проверить её результат. После подтверждённого terminal
+lifecycle возможно явное `resume -ExpectedBlock`, без повтора старой команды.
+
+Read-only observation не удаляет tickets/locks. Позиция имеет собственное
+`queueObservedAt`; владелец подтверждается live operation lease и start-time
+identity. Shared metadata — только последний участник, не полный список:
+после его ухода оставшийся shared lease не приписывается старому PID.
+Crash/dead receipt/ошибка доступа — Unknown, не автоматическая разблокировка.
+Историю операций хранит owner; лимит 256 записей на задачу, command до 32768
+символов, receipt до 64KiB. Queued callback coalesces неизменный снимок до 2 секунд.
+
+Windows PowerShell5.1 остаётся допустимым wrapper host: helper UTF8 BOM,
+typed owner CLI вызывается через PowerShell7.5+. Требование7.5 к самой очереди
+не изменено. Проверены и generic PS5 FIFO, и PS5 queued wish callback.
+
+## Остаток до завершения №13
+
+- recovery неопределённой доставки и негативные проверки предусловий;
+- отображение причины/зависимостей/FIFO/действия в OpenCode TUI;
+- полные инструкции/контракты, проверка source и установленного TUI;
+- штатная поставка, singleton handoff без второго dispatcher, локальный finish.
+
+Пока это checkpoint ветки: production очередь, dispatcher, установленный
+OpenCode0.2.8 и TodoGraph wishes1.0.2 не изменялись, №13 не завершена.
+
+## Повтор проверки
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command '& ./tests/wishes-blocked-smoke.ps1; if ($?) { & ./tests/wishes-smoke.ps1 }; if ($?) { & ./tests/wish-pool-status-smoke.ps1 }'
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command '& ./tests/wishes-lock-lifecycle-smoke.ps1'
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command 'node tests/workspace-lock-smoke.mjs; if ($LASTEXITCODE -eq 0) { node tests/plugin-update-lock-smoke.mjs }'
+```
+
+Тесты создают собственные Git repo/queue/worktree и mock native API; production
+задачи/сессии не меняются. Новый owner test проверяет actual finish dependency,
+cycles/self/missing, ownership, занятый слот, stale revision, сохранение dirty
+worktree и истории, defer/cancel, новый pwsh process и read-only проекцию.
+Actual dispatcher fixture проверяет question gate, потерянный ответ, исходный
+message ID, reconciliation без второго POST и crash до отправки. Lock fixture
+запускает реальные wrappers/процессы только в own repo: two-waiter FIFO,
+confirmed owner, cancellation/defer, занятый agent slot после acquisition,
+nested update, shared entrant/departure, crashed own waiter и stale metadata.
+
+Последний targeted PASS: `artifacts/wishes-lock-proof/d94d8fd29f864ea29b6208ab390c5850`,
+`artifacts/wishes-blocked-proof/1eca68d3051547fcb831f551f942159a`,
+`artifacts/wish-pool-status-proof/c261441f452a49a29cf6ee42b4d4a253`.
+Существующие generic workspace/plugin-lock regressions также PASS; запуск с
+маленьким120s tool timeout был остановлен, не засчитывается. Полный повтор с
+300s прошёл; plugin evidence `artifacts/plugin-update-lock-smoke-manrIH`.
