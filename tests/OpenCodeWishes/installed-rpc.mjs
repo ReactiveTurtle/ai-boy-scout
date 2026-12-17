@@ -9,9 +9,9 @@ const exec = promisify(execFile), directory = 'D:/Projects/boy-scout-wish-000011
 const catalog = JSON.parse((await exec('opencode', ['api', 'get', `/api/plugin?location[directory]=${encodeURIComponent(directory)}`],
   { encoding: 'utf8', windowsHide: true, timeout: 60000 })).stdout).data;
 const plugin = catalog.find(item => item.id === 'boy-scout-wishes');
-assert.equal(plugin?.state.status, 'active'); assert(plugin.features.rpc && plugin.features.gui);
+assert.equal(plugin?.state.status, 'active'); assert(plugin.features.rpc && plugin.features.gui && plugin.features.tui);
 const release = JSON.parse(await readFile(join(plugin.source.path, 'release.json'), 'utf8'));
-assert.equal(release.version, '0.1.3');
+assert.equal(release.version, JSON.parse(await readFile(new URL('../../opencode/plugins/wishes/plugin.json', import.meta.url), 'utf8')).version);
 const call = async (method, location, input, failure = false) => {
   const args = ['api', 'post', `/api/rpc/boy-scout-wishes/${method}?location[directory]=${encodeURIComponent(location)}`, '--data', JSON.stringify({ input })];
   try {
@@ -39,6 +39,6 @@ const proof = { passed: true, version: release.version, fingerprint: release.fin
   dispatcherPid: after.processor.pid, callerLocationBound: true, foreignProjectDenied: true,
   session: { id: detail.sessionID, state: detail.state, forms: detail.forms.length,
     permissions: detail.permissions.length, lastMessageLength: detail.lastMessage.length },
-  ui: 'Blocked: GUI bundle is not loaded by the current Web client; no UI readiness claim.' };
+  ui: 'RPC-only check. Installed TUI acceptance is recorded separately by verify-tui.mjs; Web GUI remains unsupported by the inspected client.' };
 await writeFile(resolve(out, 'result.json'), JSON.stringify(proof, null, 2));
 console.log(JSON.stringify(proof));

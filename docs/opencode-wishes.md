@@ -1,99 +1,109 @@
-# Очередь задач в OpenCode — незавершённый этап №11
+# Очередь задач в OpenCode — задача №11
 
-## Состояние
+## Установленная версия
 
-Исходники `opencode/plugins/wishes`, ID `boy-scout-wishes`, версия **0.1.3**.
-Локально подключены server/RPC и подготовленный GUI bundle. **Пользовательская
-панель пока недоступна в проверенном OpenCode Web 2.2.7. Это не готовая UI-фича.**
+OpenCode-плагин `boy-scout-wishes` **0.2.7** принадлежит этому репозиторию:
+`opencode/plugins/wishes`. Пользователь выбрал **TUI**. В боковой области сессии
+показаны назначенные и ожидающие задачи, команда `/wishes` открывает список и
+подробности с разделителями, цветами состояний и выделением выбранной строки.
+Клик по задаче или Enter открывает её существующую сессию без отправки prompt.
+«Выполняется» показывается только после подтверждения native-состояния сессии.
 
-Видимый maximized Google Chrome (`viewport:null`) подтвердил: серверный плагин
-присутствует в «Настройки → Расширения → Плагины», но браузер не запрашивает
-`/api/plugin/gui`, а пункт очереди в меню проекта отсутствует. Ошибок JS нет.
-V2 документация `build/plugins/gui` описывает GUI SDK для OpenCode Desktop;
-Desktop и TUI этим этапом не проверены. Выбор поддержанного интерфейса остаётся
-за пользователем: TUI contribution либо Desktop, без DOM-инъекций в Web.
+Установленный immutable package:
+`%LOCALAPPDATA%/boy-scout-opencode/wishes/0.2.7-f2d17353cd7de900`.
+Fingerprint: `f2d17353cd7de90099727bde1ec59863f39605ee6172b6bc837dae103b2a0933`.
+После установки production-исходники не менялись; повторная установка не нужна.
 
-Пользователь согласовал сначала OpenCode-плагин, временно оставив TodoGraph
-`wishes`1.0.2 неизменным. Отдельный штатный uninstall не найден: existing retirement
-требует TodoGraph replacement. В этой задаче он не расширяется; disable не uninstall.
+## Границы и безопасность
 
-## Владельцы и доступ
+- Очередь, UUID, история и dispatcher остаются у `scripts/wishes.ps1` и
+  `scripts/wish-pool.ps1`. Чтение — через `status -Json -Limit 20 -Offset N`.
+  Плагин не создаёт вторую очередь и не отвечает/возобновляет задачи автоматически.
+- Caller RPC location связывается с входным directory; общий Git common directory
+  проверяется до чтения. Чужой проект получает отказ.
+- Native preview проверяет сохранённый session ID и location, затем читает
+  публичный API через `opencode api get`: нужных методов actual server-plugin
+  context 2.2.7 нет. Credentials, provider files и БД не читаются.
+- Общие process-wide lanes: Git 1 active/8 waiting, queue CLI 1/8/cache 5s,
+  native preview 2/8/cache 10s; до 32 cache keys, single-flight и явный отказ
+  с повтором при переполнении. Deadline subprocess/preview 20s, stdout до 2MiB.
+  Последний lease отменяет работу; при reload разделяются lanes, не старые owners.
+- TUI controller опрашивает только видимые contributions, сохраняет last-good
+  результат при ошибке, ограничивает preview двумя workers и отбрасывает поздние
+  ответы другого location. Компактный блок показывает до 3 assigned и 2 waiting.
+- `review` 1–4 не исполняются и не previewed автоматически. Нет prompt/reply/
+  create/resume/interrupt. Открытие сессии — только явное действие пользователя.
 
-- Файловой очередью/историей/UUID владеет прежний `scripts/wishes.ps1`.
-  Только `status -Json -Limit 20 -Offset N`, не чтение registry files.
-- Планировщик и `wish-pool.ps1` остаются независимыми; ни одного второго dispatcher.
-- Глобальное подключение нужно GUI SDK; UI contributions ограничены local-server
-  сессиями проекта `repositoryRoot`. RPC сверяет свой location с входным directory
-  и проверяет общий реальный Git common directory: чужой проект получает отказ.
-- Native preview получает сохранённый session ID из очереди, проверяет его location
-  и читает только публичные OpenCode API через `opencode api get`.
-  В actual server-plugin context2.2.7 отсутствовали нужные методы, несмотря на более
-  широкий generated client. CLI сохраняет discovery/auth локального shared service;
-  credentials, provider files и БД плагин не читает. Это **OpenCode**, не TodoGraph
-  интеграция; правило SessionManagement внутри TodoGraph не меняется.
-- Нет prompt, reply, resume, create, interrupt и решений за человека. UI-кнопка
-  только открывает существующую сессию штатным host tabs API (ещё не UI-проверено).
-  `review`1–4 не исполняются и автоматически не previewed.
+## Проверки и актуальный блокер
 
-## Нагрузка и lifecycle
+17 Dec 2026: **11 targeted tests PASS**, actual installed RPC 0.2.7 **PASS**:
+binding/foreign refusal, сохранность очереди, native idle/последнее сообщение №9,
+dispatcher Running с прежним PID31836. Результат:
+`artifacts/opencode-wishes-rpc-final-r2/result.json`.
 
-На canonical root общие process-wide lanes: Git access1active/8waiting,
-queue CLI1active/8waiting/cache5s, native preview2active/8waiting/cache10s.
-Каждый кеш до32ключей, single-flight; переполнение — явный отказ с повтором.
-Глобально разделены только lanes, не implementation objects старого поколения.
-После последнего lease owner отменяет активные чтения и отвергает ожидающие.
-Subprocess deadline20s, native preview общий deadline20s, stdout до2MiB.
+Ранее installed TUI 0.2.7 прошёл реальный сценарий в maximized native console:
+клавиатура Down, mouse hover/open, фильтр, причина ожидания, переходы в сессии
+№9/12 без новых сообщений, возврат в свою сессию, скрытие contributions на Home.
+Исходный PASS сохранён в `artifacts/opencode-wishes-tui-r7/result.json`.
 
-GUI задуман с polling15s только видимой панели/вкладки, двумя preview workers,
-локальным retry, независимой загрузкой очереди/сессий и last-good/time.
-Изменение directory/page отменяет клиентские запросы и ограждает поздние ответы.
-Эти frontend свойства **не считаются проверенными** до actual Desktop/TUI проверки.
+**Последний повтор не прошёл.** После изменения только screenshot helper повтор
+останавливался на `compact-hover`. Новый owned client PID41384 открыл пустую
+консоль с заголовком «Выбрать» и не ответил test driver. Screenshot:
+`artifacts/opencode-wishes-tui-final/startup.png`. Причина не доказана; режим
+выделения наблюдался, но его причинная связь с отсутствием ответа не установлена.
+Сервис API отвечает; installed RPC и unit tests после этого прошли. Рестарт
+сервиса/остановка чужих сессий не выполнялись. Последний прогон нельзя считать PASS.
 
-## Подключение и воспроизводимость
+Папка r7 содержит также frames/screenshots неудачных повторов: её старый
+`result.json` не удостоверяет каждый текущий файл. Задача остаётся незавершённой
+до воспроизводимого финального TUI-прогона. Test runner учитывает исходно открытую
+панель и исключает совпадения с цитатами кода в левой части чата; эти последние
+изменения ещё не подтверждены полным успешным UI-прогоном.
 
-Build toolchain: first-party MIT `@opencode/plugin`2.2.7, host Solid/UI и официальный
-Vite preset. Vite исправлен до7.3.8. Runtime package не содержит npm dependencies:
-SDK предоставляет OpenCode. `npm audit --omit=dev` —0; в dev-дереве SDK2.2.7 остаются
-advisories transitive package tooling. Не запускать dev server и не обновлять OpenCode
-или транзитивные major версии автоматически ради зелёного audit.
+Копия evidence вне task worktree:
+`C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/evidence/wish-000011-0.2.7-20261217-checkpoint`.
+В ней `tui-r7-mixed-attempts` содержит смешанные попытки (см. оговорку выше),
+`tui-final-blocked` — последний неудачный запуск, `rpc-final-pass` — свежий RPC PASS.
 
-Все build/test команды — через `scripts/invoke-verify.ps1` со своим SessionId:
+## Воспроизведение
+
+Все build/test/UI-проверки запускать через `scripts/invoke-verify.ps1` со своим
+стабильным SessionId. Команды для `-Command`:
 
 ```powershell
 npm.cmd --prefix opencode/plugins/wishes test
 npm.cmd --prefix opencode/plugins/wishes run build
-node tests/OpenCodeWishes/owner-live.mjs
-node tests/OpenCodeWishes/installed-rpc.mjs artifacts/opencode-wishes-my-proof
-node tests/OpenCodeWishes/inspect.mjs artifacts/opencode-wishes-my-ui http://127.0.0.1:28894/ --queue
+node tests/OpenCodeWishes/installed-rpc.mjs artifacts/opencode-wishes-my-rpc
+pwsh -NoProfile -File tests/OpenCodeWishes/terminal.ps1 -Action Launch -StatePath artifacts/my-tui/client.json -ProofDirectory artifacts/my-tui
+node tests/OpenCodeWishes/verify-tui.mjs artifacts/my-tui
+pwsh -NoProfile -File tests/OpenCodeWishes/terminal.ps1 -Action Close -StatePath artifacts/my-tui/client.json
 ```
 
-Последние два runner пока адресуют существующую сессию/worktree №11, не создавая
-новую. `inspect.mjs` использует только local one-time pairing; без remote exposure,
-не сохраняет pairing link/credentials в evidence. `--extensions` показывает реальную
-строку серверного плагина; `--queue` сейчас ожидаемо заканчивается UI blocker.
+Live runner использует сохранённые сессии №9/12 и текущие строки 12/11/10/9;
+после изменения очереди его fixtures нужно актуализировать. Он не создаёт задачи
+и не отправляет prompt. Test-only driver включается лишь в owned client через
+`OPENCODE_CLI_CONFIG_CONTENT` и `BOY_SCOUT_WISHES_TUI_PROOF`; обычный запуск
+не должен их наследовать. Launch удаляет transient verify/update markers.
+Оконные операции сверяют PID/start time/executable, foreground и maximized;
+при потере foreground не вводят данные и не захватывают другое окно.
+Черновик composer не очищается и не отправляется.
 
-После отдельно разрешённого подключения `node scripts/install-opencode-wishes.mjs
-D:/Projects/boy-scout [<точный-прежний-packagePath>]` создаёт собственный новый
-immutable package в `%LOCALAPPDATA%/boy-scout-opencode/wishes/<version-hash>`, сохраняет
-release fingerprint и атомарно добавляет/меняет только свою запись глобального
-`opencode.jsonc`. При несовпадении предыдущего адреса/конкурентном изменении config
-отказывает; не переписывает неизвестный JSONC. Это не npm publish и не TodoGraph updater.
-Установленный путь не зависит от удаления task worktree. Старые own snapshots
-сохранены для диагностики, не являются разрешением на rollback TodoGraph.
+## Подключение и ограничения
 
-## Проверки и остаток
+Installer `scripts/install-opencode-wishes.mjs` создаёт собственный immutable
+package и атомарно заменяет только свою точную запись глобального `opencode.jsonc`.
+При несовпадении предыдущего packagePath или конкурентной правке config — отказ.
+Повторная установка требует разрешённых границ; это не npm publish/TodoGraph updater.
 
-- 7 targeted tests: single-flight, общий budget/очередь, early independent result,
-  ошибка/retry, cancellation/cleanup, bounded cache, reload leases, foreign Git отказ.
-- Actual owner CLI: очередь Running/PID31836, сохранённая №9 Idle и последнее сообщение
-  читаются без session mutation; после внешнего restart OpenCode dispatcher сохранил PID.
-- Actual installed RPC, binding/foreign refusal и неизменность projection проверяются
-  `installed-rpc.mjs`; результаты в `artifacts/opencode-wishes-rpc-0.1.3-r2/result.json`.
-- Real Chrome screenshots: `artifacts/opencode-wishes-inspect-r6/failure.png`
-  (меню без очереди), `artifacts/opencode-wishes-inspect-r11/opencode.png`
-  (серверный плагин в Extensions). Они просмотрены, но **не доказывают работу панели**.
+Runtime npm dependencies отсутствуют, SDK предоставляется host. Build toolchain:
+first-party MIT `@opencode/plugin` 2.2.7 и Vite 7.3.8. Runtime audit был 0;
+transitive dev advisories SDK остаются, автоматический major upgrade не выполнялся.
 
-Остаток: согласовать реальный UI-host, проверить установленный интерфейс/навигацию/
-ошибки/hidden polling и открыть сессию без отправки prompt. Затем локальный commit/
-finish в границах выбранного этапа. Настоящее удаление TodoGraph wishes остаётся
-отдельным согласованием lifecycle. Push не разрешён.
+OpenCode Web 2.2.7 в реально проверенном Chrome не загружает GUI contributions;
+Desktop не проверен и не является выбранной поставкой. История с удалённым
+worktree может иметь недоступный native preview; историю плагин не удаляет.
+
+TodoGraph `wishes` 1.0.2 временно сохранён по согласованию. Отдельный штатный
+uninstall не найден: existing retirement требует replacement TodoGraph plugin.
+Отключение не выдаётся за удаление. Очередь и независимый dispatcher не меняются.
+Push не выполнялся; `finish` задачи №11 пока не выполнялся.

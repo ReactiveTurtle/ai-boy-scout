@@ -16,9 +16,11 @@ const parsed = JSON.parse(original); // Fail closed rather than rewrite unknown 
 if (!Array.isArray(parsed.plugins)) throw new Error('Expected existing plugins array.');
 const matches = [...original.matchAll(/"plugins"\s*:\s*\[/g)];
 if (matches.length !== 1) throw new Error('Ambiguous config. No changes were made.');
-const files = ['plugin.json', 'src/index.mjs', 'src/rpc.mjs', 'src/owner.mjs', 'src/reads.mjs', 'dist/gui-experimental.cjs'];
+const files = ['plugin.json', 'src/index.mjs', 'src/rpc.mjs', 'src/owner.mjs', 'src/reads.mjs', 'src/tui.tsx', 'src/tui-controller.mjs', 'dist/gui-experimental.cjs'];
 const hash = createHash('sha256');
 for (const file of files) { hash.update(file); hash.update(await readFile(join(source, file))); }
+const deployment = { repositoryRoot: resolve(repositoryRoot).replaceAll('\\', '/') };
+hash.update(JSON.stringify(deployment));
 const fingerprint = hash.digest('hex');
 const target = join(process.env.LOCALAPPDATA, 'boy-scout-opencode', 'wishes', `${manifest.version}-${fingerprint.slice(0, 16)}`);
 const packagePath = target.replaceAll('\\', '/');
@@ -32,9 +34,10 @@ await mkdir(target, { recursive: false }).catch(async error => {
   await mkdir(dirname(target), { recursive: true }); await mkdir(target);
 });
 for (const file of files) { await mkdir(dirname(join(target, file)), { recursive: true }); await copyFile(join(source, file), join(target, file)); }
+await writeFile(join(target, 'deployment.json'), JSON.stringify(deployment));
 await writeFile(join(target, 'package.json'), JSON.stringify({
   name: 'boy-scout-wishes', version: manifest.version, private: true, type: 'module',
-  exports: { '.': './src/index.mjs', './rpc': './src/rpc.mjs', './gui-experimental': './dist/gui-experimental.cjs' },
+  exports: { '.': './src/index.mjs', './rpc': './src/rpc.mjs', './tui': './src/tui.tsx', './gui-experimental': './dist/gui-experimental.cjs' },
 }, null, 2));
 const entry = { package: packagePath, options: { repositoryRoot: resolve(repositoryRoot).replaceAll('\\', '/'), boyScoutWishes: true } };
 const position = matches[0].index + matches[0][0].length;
