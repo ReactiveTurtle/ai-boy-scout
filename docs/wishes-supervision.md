@@ -3,22 +3,21 @@
 ## Текущее локальное состояние —17Dec2026
 
 Постоянный dispatcher работает независимо от TodoGraph, PID31836; очередь/сессии
-сохранены. После согласованного Recover и штатного host restart плагин `wishes`1.0.0
-**восстановлен**, API и основной installed Chrome сценарий проверены. Исходная
-операция `62309aa4-1b6b-4faf-8fcb-0195e70e68b9` завершена как Recovered/Abandoned
-до публикации. Не повторять старый Update и не снимать collection guard.
+сохранены. **Установлен wishes1.0.2**, API и полный installed Chrome сценарий
+проверены после отдельно согласованного addressed restart repair. Исправлены
+explicit DI binding и перенос подписи фильтра.1.0.1 не устанавливалась.
 
-Подготовлена, но **не установлена**1.0.2: explicit DI binding исправляет локально
-воспроизведённое удержание;6collections и private HTTP/Chrome прошли. Её установка
-требует отдельного согласия на штатный addressed restart repair с исходным recovered
-UUID; не гоняться за scoped Update сразу после restart.1.0.1 не устанавливалась.
+Исходная failed операция `62309aa4-1b6b-4faf-8fcb-0195e70e68b9` сохраняется как
+Recovered/Abandoned до публикации; её не повторять. Новый checked repair journal
+`artifacts/plugin-installation/542a781aa33048869a7a00eec4084d5a/update-state.json`
+Confirmed/ExecutionPossible=true. File-only rollback запрещён, backups сохранены.
 Host `/api/health` ok; SM-пакет остаётся локальным2.0.0.
 
 ## Владельцы и ограничения
 
 `scripts/wishes.ps1` владеет общей очередью основной копии; `wish-pool.ps1` —
 единственный диспетчер с реальной singleton-блокировкой. Планировщик Windows
-запускает его независимо от TodoGraph. Проектный плагин `wishes`1.0.0 только читает
+запускает его независимо от TodoGraph. Проектный плагин `wishes`1.0.2 только читает
 публичный CLI владельца и previews сессий через `SessionManagement` /
 `IExternalChatSessions`; не читает очередь напрямую и не создаёт/продолжает чаты.
 Выключение плагина не выключает диспетчер или исполнителей.
@@ -237,6 +236,47 @@ Private HTTP/CLI/budgets/Chrome PASS `e850ff3da0a142968127fabdc35bd6cf`.
 Готовый immutable candidate:
 `D:/Projects/boy-scout-wishes-supervision/artifacts/wishes-package-1.0.2/wishes`.
 Original1.0.0 остаётся r2. Не заменять этими исходниками installed файлы вручную.
-Рабочая1.0.0 и source/candidate1.0.2 различаются намеренно; до отдельной установки
-не объявлять исправление доступным пользователю. Исходники/доказательства сохраняются
-локально в features/wishes-supervision; push не разрешён.
+На этапе ITR-012 рабочая1.0.0 и source/candidate1.0.2 различались намеренно; до
+отдельного согласия/установки исправление не объявлялось доступным. Последующая
+проверенная установка описана ниже. Push по-прежнему требует отдельного согласия.
+
+## Установленный выпуск1.0.2 —17Dec2026
+
+Пользователь отдельно подтвердил установку1.0.2 штатным восстановительным обновлением
+с restart. Source `8b03590` FF-интегрирован в чистую main; runtime package собран до
+этого коммита из тех же source/manifest. Владелец source — репозиторий TodoGraph,
+не установленный каталог; проектная принадлежность58fdc758 сохранена.
+
+Штатная команда `update:todo-graph -UpdatePlugin -RestartRecoveredPluginUpdate`
+использовала original recovered UUID62309aa4-1b6b-4faf-8fcb-0195e70e68b9, external
+originalr2 и готовый1.0.2. Проверка repair proof выполнена до stop и повторно после
+host publication до swap. Новый journal542a781aa33048869a7a00eec4084d5a:
+Confirmed/ExecutionPossible=true, PreviousVersion1.0.0, Version1.0.2,
+RestartRecoveredOperationId исходный. Старый код/данные — `previous-installed`.
+Обычный scoped Update после восстановления1.0.0 не повторялся; guards не ослаблялись.
+
+Чистый original **для будущего scoped update**:
+`D:/Projects/boy-scout-wishes-supervision/artifacts/wishes-package-1.0.2/wishes`.
+Fingerprint штатного installer:
+`fc20d0ab5104dd0d2512bdf565e7882b8f856e59dc6c3340d87c8399c0f9f50f`.
+Не пересобирать этот output и не подменять original installed деревом.
+Installed owner/version/API, неизменность других пакетов, task projection и
+dispatcherPID31836 подтверждены. Intent/proof —
+`.agent-work/tasks/wishes-supervision/wishes-1.0.2-repair-state.json`.
+
+Full installed visible maximized Chrome (`viewport:null`) PASS:
+`artifacts/wishes-1.0.2-installed-r1/result.json`. Настоящая вкладка, real queue и
+SessionManagement outcomes, независимая задержанная строка, read failure/last-good/time/
+retry, фильтр, Enter, корректные worktree links, foreign API403 **и foreign UI refusal**.
+Подпись фильтра1строка, размеры16/14/16px, горизонтального overflow нет. PNG final,
+history, controlled read-error/filter просмотрены. Видимый read-error создан только
+interception браузера, не production сбоем/изменением очереди.
+Runner теперь сохраняет bounded network diagnostics; ожидаемые native preview errors
+для удалённых worktree и отдельный Inbox503 не означают ошибку загрузки wishes.
+Другие источники и причины Inbox503 этим сценарием не исследовались.
+
+Повтор:
+`powershell.exe -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<свой-id>' -Command 'node tests/WishesPluginSmoke/installed.mjs artifacts/wishes-my-new-proof 1.0.2'`.
+Не проверялись reboot/login Windows, crash production dispatcher, реальные SM-команды.
+Удержание старой1.0.0 и исправление проверены в own6collections; дополнительный
+production reload ради теста после успешной установки не запускался.

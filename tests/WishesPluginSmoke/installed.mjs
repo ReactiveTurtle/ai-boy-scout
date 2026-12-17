@@ -20,7 +20,7 @@ assert(!foreignResponse.ok&&foreignResponse.status!==503,'Foreign project should
 const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE??join(process.env.LOCALAPPDATA,'npm-cache/_npx/86170c4cd1c5da32/node_modules/playwright/index.mjs')));
 const browser=await chromium.launch({channel:'chrome',headless:false,args:['--start-maximized']});
 const context=await browser.newContext({viewport:null}),page=await context.newPage();
-const writes=[],errors=[],checks=[];let widget,failQueue=false,held=false,release,arrive;
+const writes=[],errors=[],checks=[],network=[];let widget,failQueue=false,held=false,release,arrive;
 const delayed=before.tasks.find(row=>row.id===4&&row.session&&row.worktree)??before.tasks.find(row=>row.session&&row.worktree);
 assert(delayed,'This proof requires one existing session with a worktree; it never creates one.');
 const gate=new Promise(resolve=>{release=resolve;});
@@ -33,6 +33,8 @@ try{
   await context.route(`**/queue/${delayed.id}/session`,async route=>{if(!held){held=true;arrive();await gate;}await route.continue();});
   await context.route('**/queue?*',route=>failQueue?route.fulfill({status:503,contentType:'application/problem+json',body:JSON.stringify({detail:'Контролируемый сбой чтения только в этом браузере'})}):route.continue());
   page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(30000);
+  page.on('requestfailed',request=>{if(network.length<64)network.push({path:new URL(request.url()).pathname,error:request.failure()?.errorText});});
+  page.on('response',response=>{if(response.status()>=400&&network.length<64)network.push({path:new URL(response.url()).pathname,status:response.status()});});
   await page.goto(`${base}/projects/${project}`,{waitUntil:'domcontentloaded'});
   const tab=page.getByRole('navigation',{name:'Разделы проекта'}).getByRole('link',{name:'Пожелания',exact:true});
   await tab.waitFor();await tab.click();
@@ -79,12 +81,12 @@ try{
     assert.equal(await page.locator('tg-wishes').count(),0);assert.equal(await page.getByRole('navigation',{name:'Разделы проекта'}).getByRole('link',{name:'Пожелания',exact:true}).count(),0);
   }
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
-  await writeFile(join(out,'result.json'),JSON.stringify({passed:true,installed:true,version,project,foreignStatus:foreignResponse.status,foreignUiDenied:restoreOnly?null:true,restoreOnly,realQueue:before,realSessionOutcomes:native,queueProjectionUnchanged:true,dispatcherPidUnchanged:true,partialLoading:true,localReadRecovery:true,filter:true,keyboard:true,viewport:null,sizes,checks,writes,errors},null,2));
+  await writeFile(join(out,'result.json'),JSON.stringify({passed:true,installed:true,version,project,foreignStatus:foreignResponse.status,foreignUiDenied:restoreOnly?null:true,restoreOnly,realQueue:before,realSessionOutcomes:native,queueProjectionUnchanged:true,dispatcherPidUnchanged:true,partialLoading:true,localReadRecovery:true,filter:true,keyboard:true,viewport:null,sizes,checks,writes,errors,network},null,2));
   console.log('PASS installed wishes'+version+' / real queue+SessionManagement outcomes / ownership / maximized GET-only Chrome: '+out);
 }catch(error){
   release();await page.screenshot({path:join(out,'failure.png'),fullPage:false}).catch(()=>{});
   const detail=await widget?.evaluate(node=>({text:node.shadowRoot?.textContent,data:node.data,sessions:node.sessions})).catch(()=>null);
-  await writeFile(join(out,'failure.json'),JSON.stringify({error:error.stack,writes,errors,checks,detail},null,2));throw error;
+  await writeFile(join(out,'failure.json'),JSON.stringify({error:error.stack,writes,errors,checks,network,body:await page.locator('body').innerText().catch(()=>null),detail},null,2));throw error;
 }finally{release();await browser.close()}
 async function waitSessions(){await page.waitForFunction(node=>!node.readingSessions&&!Object.values(node.sessions).some(row=>row.busy),await widget.elementHandle(),{timeout:60000});}
 async function shot(name){await page.screenshot({path:join(out,name),fullPage:false});}

@@ -51,6 +51,10 @@ resize или узкого прогона. Ошибка queue read эмулир�
 `wishes-history.png`, `wishes-read-error-retains-data.png`, `wishes-filter.png`.
 При ошибке сохраняются `failure.png`/`failure.json`. Просмотрите PNG до отчёта:
 наличие файла/assertions не заменяет визуальное саморевью.
+Результат и диагностика сохраняют до64сетевых ошибок/status>=400 с pathname без
+query; это свидетельства, а не утверждение, что вся сеть приложения обязана вернуть200.
+Контролируемый read503, отказ preview удалённого worktree и независимые источники
+различаются; отсутствие pageerror не выдаётся за отсутствие сетевых ошибок.
 
 Не проверяются перезагрузка/login Windows и настоящий crash production dispatcher;
 recovery проверяется отдельным owned `tests/wish-pool-task-smoke.ps1`.
