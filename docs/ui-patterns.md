@@ -331,6 +331,23 @@ docs/todograph-plugins.md и фактический sdk.mjs); текущие о�
 
 ### Публичный контракт
 
+Аддитивный `tg-alert-v2` (экспорт `UiActionAlert`) сохраняет свойства и события v1
+и добавляет именованный slot `action` для одной готовой UI-003 кнопки справа:
+
+```js
+html`<tg-alert-v2 tone="warning" heading="Не удалось обновить каталог" .message=${reason}>
+  <span slot="action">${uiButton({ label: 'Повторить загрузку', variant: 'outlined',
+    color: 'gray', busy: retrying, busyLabel: 'Загружаем…', onClick: retry })}</span>
+</tg-alert-v2>`;
+```
+
+Busy/disabled и защитой повтора slotted-кнопки владеет потребитель; алерт не
+синтезирует для неё `alertaction`. Без содержимого slot действует прежний
+`actionLabel` fallback. Версионный tag нужен для сосуществования со старыми bundles,
+уже зарегистрировавшими v1; регистрация `tg-alert` и его поведение не заменяются.
+Согласованное применение: retry подключения внутри алерта, диагностика отдельно
+ниже. Это не меняет чтение, permissions или бизнес-команды.
+
 Импорт SDK регистрирует custom element `tg-alert`; экспорт класса `UiAlert` доступен
 для инструментария. Регистрация идемпотентна между plugin bundles. Компонент не
 выполняет запросов, не хранит данные, не создаёт таймеров и не меняет permissions.

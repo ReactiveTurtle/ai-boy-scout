@@ -19,6 +19,12 @@ export { html, nothing };
 // exists=false alone is NOT proof of absence. missingConfirmed is read-only evidence,
 // never removal authority: the owner repeats path/registration/identity/idle guards.
 export { UiAlert } from './alert.mjs';
+// Additive UI-001 v2: <tg-alert-v2> has the same properties/events and a named
+// action slot for ONE owner-rendered UI-003 button: <span slot="action">...</span>.
+// The owner keeps busy/disabled/duplicate guards; no alertaction is synthesized for
+// a slotted button. Without slot content the existing actionLabel fallback remains.
+// Use the versioned tag when older bundled SDKs may already have registered v1.
+export { UiActionAlert } from './alert.mjs';
 // Black text-only tooltip (UI-002). Call registerTooltip() once before rendering
 // <tg-tooltip .message=${plainText}>label</tg-tooltip>. Hover/focus, Escape,
 // native top layer and bounded open-only positioning; no host DOM portal or API.
