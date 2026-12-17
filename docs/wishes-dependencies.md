@@ -179,3 +179,33 @@ GUI artifact PASS; это **не** проверка реального TUI. Sour
 новая версия/установка пока не выполнены. npm сообщил20 dev-toolchain advisories
 (16moderate/1high/3critical); отдельный отчёт
 `BSR-949970fbea7fc16115f53f4e3b2e062d`, без audit fix/upgrade.
+
+## Установка0.3.0 и текущая блокировка финальной проверки
+
+17Dec2026 установлен immutable OpenCode package:
+`C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/wishes/0.3.0-a0ee77b5a5e4fbf6`,
+fingerprint `a0ee77b5a5e4fbf6c231fc90b13949f5f824aa32a85477b09542ef403cbf1644`.
+Штатный installer заменил только прежнюю точную запись0.2.8; shared service не
+перезапускался. Actual installed RPC PASS:
+`artifacts/opencode-wishes-rpc-0.3.0/result.json`: version/fingerprint, own saved
+session13 Running, caller location binding, foreign refusal и неизменность
+production tasks/dispatcher PID86900. Это не полный UI PASS.
+
+Installed TUI достиг реального кадра с живой очередью, но R1–R4 не прошли
+foreground guard перед первым PNG. Все собственные клиенты закрыты штатно,
+чужие окна не захватывались. Отдельная пустая native fixture-сессия
+`ses_d7b7a0b96ffe8HBrjI3mTXaYy0` создана один раз, без prompt/модели; для повтора
+использовать её же, не создавать новую. Source fixture R3 с PNG ранее прошёл.
+
+Read-only OS diagnostic17Dec15:07:45Z подтвердил foreground **LockApp**, PID16668,
+HWND4136068, inputDesktop Default. Это экран блокировки Windows, не отказ plugin
+RPC или сборки. AppActivate не помог; пробная COM-ветка удалена как ненужная.
+Не отключать экран/защиту и не подменять снимок кадром renderer. Нужна ручная
+разблокировка Windows, затем обычный rerun installed-current-tui в новом proof
+directory с уже сохранённой fixture session. Задача переводится в waiting.
+
+После main ff4665b (интегрирована без конфликтов) весь final backend/wrapper/
+plugin regression +13Node/check:tui/build PASS: blocked proof
+`b9c72030c64745a187a41903a26fd009`, lifecycle `3caeffafbb5b42d7b980fd73d116f26f`,
+status `1c1caa7ae88e439ebe4305904cfc6a5b`, plugin-lock smoke `hGmKLt`.
+Dispatcher source в main ещё прежний; singleton handoff и finish **не** выполнялись.

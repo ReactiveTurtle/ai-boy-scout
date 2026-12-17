@@ -14,7 +14,7 @@ const repo = join(proof, 'repo'), scripts = join(repo, 'scripts'), state = join(
 await mkdir(scripts, { recursive: true });
 for (const name of ['wishes.ps1', 'workspace-lock.ps1', 'wish-lock-lifecycle.ps1', 'wish-pool.ps1', 'wish-pool-status.ps1', 'wish-pool-task.ps1', 'invoke-verify.ps1'])
   await copyFile(join(source, 'scripts', name), join(scripts, name));
-const run = async (file, args, cwd = repo) => (await exec(file, args, { cwd, encoding: 'utf8', timeout: 30000, maxBuffer: 2 * 1024 * 1024 })).stdout.trim();
+const run = async (file, args, cwd = repo) => (await exec(file, args, { cwd, windowsHide: true, encoding: 'utf8', timeout: 30000, maxBuffer: 2 * 1024 * 1024 })).stdout.trim();
 const git = (...args) => run('git', args);
 await git('init', '-q', '-b', 'main');
 await git('config', 'user.name', 'fixture'); await git('config', 'user.email', 'fixture@example.invalid');
