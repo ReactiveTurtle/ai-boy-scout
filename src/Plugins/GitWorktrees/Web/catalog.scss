@@ -51,7 +51,7 @@
 .branch-name .material-symbols-rounded { font-size: 18px; vertical-align: middle; }
 .row-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding-block: 4px; }
 .row-tags > * { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.row-tags > tg-contribution-slot { width: auto; }
+.row-tags > tg-contribution-slot-v2 { width: auto; }
 .row-tags .worktree-size-group { flex-wrap: wrap; }
 .tree-title h3 { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: $text-body; }
 .copy-value { flex: none; width: 28px; min-height: 28px; padding: 4px; border: 0; background: transparent; color: $muted; }
@@ -96,7 +96,7 @@
 .commit-copy { gap: 4px; min-height: 28px; padding: 2px 0; border: 0; background: transparent; color: $muted; }
 .commit-copy .material-symbols-rounded { font-size: 14px; }
 .tree-tools { grid-column: 1 / -1; display: flex; align-items: flex-start; flex-wrap: wrap; gap: 2px 8px; min-width: 0; max-width: 100%; }
-.tree-tools > tg-contribution-slot { min-width: 0; max-width: 100%; }
+.tree-tools > tg-contribution-slot-v2 { min-width: 0; max-width: 100%; }
 .tree-tools > .removal-actions { flex: 1 1 100%; }
 .folder-action { min-height: 32px; padding: 4px 8px; font-size: $text-small; color: $muted; }
 .folder-action .material-symbols-rounded { font-size: 18px; }

@@ -1,4 +1,12 @@
 /** Generic catalog discovery + mounting. This module knows nothing about sources. */
+// Owner-rendered status UI: import todograph:ui/contribution-boundary.mjs and
+// todograph:ui/contribution-slot.mjs, wrap the related slots in
+// <tg-contribution-boundary .projectId=${projectId}> and use tg-contribution-slot-v2.
+// The nearest boundary reports once per catalog/plugin and retries only failed
+// reads/mounts, sequentially. pluginName comes from the confirmed summary.name;
+// title is the contribution title, not owner identity. errorKind distinguishes
+// catalog from context failures. updatedAt remains last-success, never retry time.
+// Keep business mutations/intents/permissions with their owner. See docs/todograph-plugins.md.
 const pluginIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const elementPattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/;
 const reservedElements = new Set(['annotation-xml', 'color-profile', 'font-face', 'font-face-src', 'font-face-uri', 'font-face-format', 'font-face-name', 'missing-glyph']);
@@ -173,7 +181,7 @@ export class ContributionSlotController {
     let next;
     try { next = contributionContext(context); }
     catch (error) {
-      this.clear(); this.context = null; this.discovery = { loaded: false, loading: false, error: failure(error), updatedAt: null }; this.emit(); return;
+      this.clear(); this.context = null; this.discovery = { loaded: false, loading: false, error: failure(error), errorKind: 'context', updatedAt: null }; this.emit(); return;
     }
     if (sameScope(this.context, next)) {
       if (JSON.stringify(this.context) !== JSON.stringify(next)) for (const record of this.records.values()) if (record.elementNode) record.elementNode.context = contributionContext(next);
@@ -207,7 +215,8 @@ export class ContributionSlotController {
   }
   async describe(pluginId, context, phase, signal) {
     const value = await this.json(`/api/plugin-catalog/${encodeURIComponent(pluginId)}?${new URLSearchParams({ projectId: context.projectId })}`, phase, signal);
-    if (value?.id !== pluginId || typeof value.available !== 'boolean' || value.ownerProjectId != null && value.ownerProjectId !== context.projectId) throw new Error('Принадлежность плагина не подтверждена.');
+    if (value?.id !== pluginId || value.ownerProjectId != null && value.ownerProjectId !== context.projectId) throw new ContributionScopeError('Принадлежность плагина не подтверждена.');
+    if (typeof value.available !== 'boolean') throw new Error('Доступность плагина не подтверждена.');
     if (value.reason != null && typeof value.reason !== 'string') throw new Error('Причина недоступности плагина не подтверждена.');
     return value;
   }
@@ -233,7 +242,7 @@ export class ContributionSlotController {
     const [record] = records;
     if (!record || this.disposed || !this.context?.projectId) return Promise.resolve();
     if (!this.contextAccepted || this.slot === optionalInformationSlot || records.some(item => rejectedSummaries.has(item))) return this.refresh();
-    return this.resolve({ id: pluginId, name: record.title }, this.revision, { ...this.context });
+    return this.resolve({ id: pluginId, name: record.pluginName || record.title }, this.revision, { ...this.context });
   }
   async refresh() {
     if (this.disposed || !this.context?.projectId || this.pending) return this.pending;
@@ -284,7 +293,8 @@ export class ContributionSlotController {
             for (const operation of this.operations.values()) operation.abort(); this.operations.clear();
             for (const record of this.records.values()) { this.unmount(record); record.state = 'error'; record.error = failure(error); }
           }
-          this.discovery.loading = false; this.discovery.error = failure(error); this.emit();
+          this.discovery.loading = false; this.discovery.error = failure(error);
+          this.discovery.errorKind = error instanceof ContributionScopeError ? 'context' : 'catalog'; this.emit();
         }
       } finally { if (this.pending === pending) this.pending = null; }
     })();
@@ -293,7 +303,8 @@ export class ContributionSlotController {
   placeholder(pluginId, title, state, error = null) {
     const id = JSON.stringify([pluginId, this.slot, '']);
     let record = this.records.get(id);
-    if (!record) { record = { id, pluginId, slot: this.slot, element: '', order: 0, title, state, error, elementNode: null }; this.records.set(id, record); }
+    if (!record) { record = { id, pluginId, pluginName: title, slot: this.slot, element: '', order: 0, title, state, error, elementNode: null }; this.records.set(id, record); }
+    record.pluginName = title;
     record.state = state; record.error = error; return record;
   }
   unavailable(pluginId, title, reason, allOptional) {
@@ -309,6 +320,7 @@ export class ContributionSlotController {
     }
     if (!allOptional && !reported.length) reported.push(this.placeholder(pluginId, title, state));
     for (const record of reported) {
+      record.pluginName = title;
       if (state === 'unavailable' || contractFailure && this.slot === optionalInformationSlot) this.unmount(record);
       record.error = reason;
       if (!record.elementNode) record.state = state;
@@ -331,22 +343,26 @@ export class ContributionSlotController {
       const declarations = this.selection ? offered.filter(item => item.element === this.selection.element) : offered;
       if (this.selection && declarations.length !== 1) throw new Error('Выбранное действие больше не объявлено. Перечитайте публичный UI-контракт владельца.');
       const desired = new Set(declarations.map(item => item.id));
+      const previousError = this.values().find(record => record.pluginId === pluginId && record.error)?.error;
       const pluginSlotOptional = allOptional(offered);
       for (const record of this.values()) if (record.pluginId === pluginId && !desired.has(record.id)) this.remove(record.id);
       // Do not put a barrier between independent contributions of one package either.
       for (const declaration of declarations) {
         let record = this.records.get(declaration.id);
         if (record && (record.entry !== declaration.entry || record.optionalInformation !== declaration.optionalInformation)) { this.remove(record.id); record = null; }
-        if (!record) { record = { ...declaration, title: declaration.title || summary.name, state: 'loading', error: null, elementNode: null }; this.records.set(record.id, record); }
-        else { record.order = declaration.order; record.title = declaration.title || summary.name; record.error = null; }
+        if (!record) { record = { ...declaration, pluginName: summary.name, title: declaration.title || summary.name, state: 'loading', error: previousError || null, elementNode: null }; this.records.set(record.id, record); }
+        else { record.order = declaration.order; record.pluginName = summary.name; record.title = declaration.title || summary.name; if (record.elementNode) { record.error = null; record.updatedAt = new Date().toISOString(); } }
         this.emit();
         if (!record.elementNode) { record.state = 'loading'; void this.mount(record, revision, context, pluginSlotOptional); }
       }
       this.emit();
     } catch (error) {
-      if (current()) this.pluginFailure(pluginId, summary.name, failure(error), 'error',
-        summary.optionalInformation && error instanceof ContributionAvailabilityError, !(error instanceof ContributionAvailabilityError));
-    } finally { if (this.operations.get(pluginId) === abort) this.operations.delete(pluginId); }
+      if (current()) {
+        if (error instanceof ContributionScopeError) this.unavailable(pluginId, summary.name, failure(error), summary.optionalInformation);
+        else this.pluginFailure(pluginId, summary.name, failure(error), 'error',
+          summary.optionalInformation && error instanceof ContributionAvailabilityError, !(error instanceof ContributionAvailabilityError));
+      }
+    } finally { if (this.operations.get(pluginId) === abort) this.operations.delete(pluginId); this.emit(); }
   }
   async mount(record, revision, context, pluginSlotOptional) {
     if (record.mountAbort) return;
@@ -359,7 +375,7 @@ export class ContributionSlotController {
         if (!current()) return false;
         const declarations = this.declarations(description);
         if (!description.available) {
-          this.unavailable(record.pluginId, record.title, description.reason || 'Плагин отключён.', this.optionalWhenUnavailable(description, declarations, pluginSlotOptional));
+          this.unavailable(record.pluginId, record.pluginName || record.title, description.reason || 'Плагин отключён.', this.optionalWhenUnavailable(description, declarations, pluginSlotOptional));
           return false;
         }
         if (!declarations.some(item => item.id === record.id && item.entry === record.entry && item.optionalInformation === record.optionalInformation))
@@ -388,7 +404,7 @@ export class ContributionSlotController {
       const container = this.containerFor(record);
       if (!(container instanceof HTMLElement) || !container.isConnected) throw new Error('Точка встраивания UI больше недоступна.');
       const node = document.createElement(record.element); node.context = contributionContext(this.context);
-      record.elementNode = node; record.state = 'ready'; record.error = null; container.append(node); this.emit();
+      record.elementNode = node; record.state = 'ready'; record.error = null; record.updatedAt = new Date().toISOString(); container.append(node); this.emit();
     } catch (error) {
       if (current()) {
         if (record.optionalInformation && error instanceof ContributionAvailabilityError) this.remove(record.id);
@@ -396,7 +412,7 @@ export class ContributionSlotController {
         this.emit();
       }
     }
-    finally { if (record.mountAbort === abort) record.mountAbort = null; }
+    finally { if (record.mountAbort === abort) record.mountAbort = null; this.emit(); }
   }
   unmount(record) {
     record.mountAbort?.abort(); record.mountAbort = null;

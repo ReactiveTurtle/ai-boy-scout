@@ -1,5 +1,5 @@
 {
-  "id":"git-worktrees","name":"Управление worktree","version":"2.3.16","releasedAt":"2026-12-17T11:15:00Z","runtimeMode":"isolated-v1","apiVersion":1,"assembly":"GitWorktrees.Plugin.dll",
+  "id":"git-worktrees","name":"Управление worktree","version":"2.3.18","releasedAt":"2026-12-17T14:25:16Z","runtimeMode":"isolated-v1","apiVersion":1,"assembly":"GitWorktrees.Plugin.dll",
   "contributions":[
     {"slot":"repository.content","entry":"ui/main.js","element":"tg-worktree-catalog","order":10},
     {"slot":"repository.toolbar","entry":"ui/main.js","element":"tg-worktree-create","order":10},
