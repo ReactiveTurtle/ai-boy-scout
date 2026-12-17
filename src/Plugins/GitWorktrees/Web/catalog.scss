@@ -14,9 +14,8 @@
 .search:focus-within { outline: 2px solid $accent-strong; outline-offset: 2px; }
 .freshness { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; justify-content: space-between; margin: 10px 0 12px; }
 .freshness [role=group] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.freshness span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; color: $muted; font-size: $text-small; }
-.freshness [role=group] > button { border-color: transparent; background: transparent; padding: 4px 6px; min-height: 32px; }
-.freshness .material-symbols-rounded { font-size: 16px; }
+.freshness [role=group] > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; color: $muted; font-size: $text-small; }
+.freshness [role=group] > span .material-symbols-rounded { font-size: 16px; }
 .filter-panel { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px; border: 1px solid $line; border-radius: 8px; margin-top: 12px; }
 .states { display: flex; flex-wrap: wrap; gap: 12px; }
 .states label { display: flex; align-items: center; gap: 6px; }
@@ -76,8 +75,7 @@
 .row-actions > .information-action, .row-actions > .menu-action { background: transparent; border-color: transparent; color: $muted; }
 .row-actions > .information-action[aria-expanded=true] { color: $accent-strong; background: $accent-soft; }
 .row-actions > .menu-action { width: 34px; padding: 4px; }
-.row-actions > :is(button,a):not(.tg-button):hover:not(:disabled), .freshness [role=group] > button:hover { color: $accent-strong; background: $accent-soft; }
-.pin-hint { margin: 8px 0; }
+.row-actions > :is(button,a):not(.tg-button):hover:not(:disabled) { color: $accent-strong; background: $accent-soft; }
 .pin-error { display: block; margin-block: 8px; }
 .pin-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .row-menu { inset: auto; margin: 6px 0; position-area: bottom span-left; position-try-fallbacks: flip-block, flip-inline; border: 1px solid $line; border-radius: 10px; background: $surface; color: $ink; padding: 6px; box-shadow: $shadow; min-width: 14rem; max-width: calc(100vw - 24px); max-height: 75vh; overflow: auto; }
