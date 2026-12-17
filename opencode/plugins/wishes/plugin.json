@@ -1,7 +1,7 @@
 {
   "id": "boy-scout-wishes",
   "name": "Очередь задач boy-scout",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "host": "opencode-v2",
   "description": "Read-only projection of the existing wishes.ps1 queue. No dispatcher or session writes."
 }

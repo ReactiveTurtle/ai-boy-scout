@@ -6,7 +6,9 @@ import { createQueueController, taskStatus, blockSummary } from './tui-controlle
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
-export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
+// The same registration is used by the real plugin and the explicit, read-only
+// owned-client fixture. No production fixture option or RPC write is introduced.
+export function setupQueueUi(ctx) {
   // 2.2.7 may omit server options in the TUI; deployment is explicit installer data,
   // not a guessed directory or another registry of tasks/sessions.
   const root = String(ctx.options.repositoryRoot ?? deployment.repositoryRoot);
@@ -36,7 +38,7 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
   const success = ctx.theme.text.feedback.success.base;
   const errorColor = ctx.theme.text.feedback.error.base;
   const statusColor = (status: string) => ({ active: info, waiting: warning, blocked: warning, deferred: muted, cancelled: muted, done: success, review: muted, new: text }[status] ?? text);
-  const marker = (status: string) => ({ active: '→', waiting: '!', blocked: 'Ⅱ', deferred: '–', cancelled: '×', done: '✓', review: '–', new: '○' }[status] ?? '');
+  const marker = (status: string) => ({ active: '→', waiting: '!', blocked: '!', deferred: '–', cancelled: '×', done: '✓', review: '–', new: '○' }[status] ?? '');
   function Lifecycle() {
     createEffect(() => controller.select(scope()));
     ctx.keymap.layer(() => ({ mode: 'global', commands: [{
@@ -63,7 +65,7 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
       const taskDetail = () => state().details[props.task.id];
       const running = () => taskDetail()?.value?.state === 'running';
       const label = () => props.task.status === 'waiting' ? `! №${props.task.id} · Ожидает ответа` :
-        props.task.status === 'blocked' ? `Ⅱ №${props.task.id} · Заблокировано` :
+        props.task.status === 'blocked' ? `! №${props.task.id} · Заблокировано` :
         ['Prepared', 'Sending', 'Unknown'].includes(props.task.resumeDelivery?.state) ? `! №${props.task.id} · Проверка доставки` :
         taskDetail()?.error ? `? №${props.task.id} · Статус недоступен` :
         running() ? `▶ №${props.task.id} · Выполняется` :
@@ -94,7 +96,7 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
           <text fg={info}>{`→ Назначено ${state().data.counts.active}`}</text><text fg={muted}> · </text>
           <text fg={state().data.counts.waiting ? warning : muted}>{`! Ожидают ${state().data.counts.waiting}`}</text>
         </box>
-        <Show when={state().data.counts.blocked}><text fg={warning}>{`Ⅱ Заблокировано ${state().data.counts.blocked}`}</text></Show>
+        <Show when={state().data.counts.blocked}><text fg={warning}>{`! Заблокировано ${state().data.counts.blocked}`}</text></Show>
         <Show when={state().data.counts.deferred}><text fg={muted}>{`– Отложено ${state().data.counts.deferred}`}</text></Show>
         <Show when={state().data.counts.new}><text fg={muted}>{`○ В очереди ${state().data.counts.new}`}</text></Show>
         <For each={assigned()}>{task => <TaskLink task={task} />}</For>
@@ -185,7 +187,7 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
           <text fg={muted}>№{task().id} · {task().agent || 'Агент не назначен'}</text>
           <Show when={task().status === 'active'}><text fg={muted}>Назначение не доказывает выполнение сессии.</text></Show>
           <Show when={task().status === 'waiting'}><text fg={warning}>! Ожидает ответа или решения человека.</text></Show>
-          <Show when={['deferred', 'cancelled'].includes(task().status)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>
+          <Show when={['deferred', 'cancelled'].includes(task().status) || (task().status === 'waiting' && task().stateReason)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>
           <Show when={task().status === 'blocked' || (task().status === 'deferred' && task().block)}>
             <text fg={warning}>{task().block?.reason || 'Причина блокировки не опубликована.'}</text>
             <text fg={warning}>{blockSummary(task())}</text>
@@ -219,7 +221,7 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
             <For each={value().permissions}>{(item: any) => <text fg={warning}>! Требуется разрешение: {item.text}</text>}</For>
             <For each={value().forms}>{(item: any) => <text fg={warning}>? Вопрос: {item.text}</text>}</For>
             <Show when={value().lastMessage}><text fg={muted}>Последнее сообщение агента:</text><text fg={text}>{value().lastMessage}</text></Show>
-            <Show when={!value().lastMessage && !value().forms.length && !value().permissions.length}><text>Причина не опубликована отдельным вопросом. Откройте сессию для проверки.</text></Show>
+            <Show when={task().status === 'waiting' && !task().block && !task().stateReason && !value().lastMessage && !value().forms.length && !value().permissions.length}><text>Причина не опубликована отдельным вопросом. Откройте сессию для проверки.</text></Show>
           </>}</Show>
         </box>}</Show>
       </scrollbox>
@@ -237,4 +239,5 @@ export default Plugin.define({ id: 'boy-scout-wishes.tui', setup(ctx) {
     ctx.ui.slot({ append: 'session.panel', render: panel => <QueuePanel panel={panel} /> }),
   ];
   return () => { for (const stop of cleanup) stop(); controller.dispose(); };
-} });
+}
+export default Plugin.define({ id: 'boy-scout-wishes.tui', setup: setupQueueUi });

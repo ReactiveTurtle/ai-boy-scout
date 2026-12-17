@@ -110,14 +110,39 @@ Windows PowerShell5.1 остаётся допустимым wrapper host: helper
 typed owner CLI вызывается через PowerShell7.5+. Требование7.5 к самой очереди
 не изменено. Проверены и generic PS5 FIFO, и PS5 queued wish callback.
 
+## Проверка TUI
+
+Source boy-scout-wishes0.3.0 прошёл actual maximized native TUI в отдельном own
+Git/CLI/FIFO fixture (`artifacts/wishes-blocked-tui-r3/result.json`). Renderer —
+тот же exported setup без production fixture options или новых RPC writes;
+test-only adapter соединяет его с настоящим CLI own repo. Global plugin скрыт
+в этом другом Git-проекте. Создана одна собственная idle native-сессия на прогон,
+без prompt/LLM; реальные №9/10 и production registry не менялись.
+
+Проверены dependency/FIFO/source request/confirmed holder, независимая ошибка
+native preview, last-good при ошибке очереди и локальный retry, crash собственного
+waiter → Unknown, defer/cancel с причиной, фильтр, sidebar и переход в сохранённую
+сессию без нового user message. PNG fifo/last-good-error/dependency/sidebar/
+unknown/deferred/cancelled просмотрены. Исправлены неподдерживаемый новый glyph
+и ложная подсказка о неопубликованной причине. R2 не засчитан: runner dispatch
+не получил focus панели; R3 явно восстанавливает его штатной командой open.
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command 'node tests/OpenCodeWishes/blocked-tui.mjs artifacts/my-new-blocked-tui-proof'
+```
+
+Existing proof directory повторно не используется; прежний неопределённый прогон
+сначала сверяется. Это actual renderer/owner/locks, но **не** installed RPC:
+установка и её read-only runtime proof фиксируются отдельно.
+
 ## Остаток до завершения №13
 
-- отображение причины/зависимостей/FIFO/действия в OpenCode TUI;
-- полные инструкции/контракты, проверка source и установленного TUI;
+- проверка установленного TUI/RPC и финальные регрессии после main;
 - штатная поставка, singleton handoff без второго dispatcher, локальный finish.
 
-Пока это checkpoint ветки: production очередь, dispatcher, установленный
-OpenCode0.2.8 и TodoGraph wishes1.0.2 не изменялись, №13 не завершена.
+Пока это checkpoint ветки: production очередь и dispatcher не менялись,
+подготовлен source OpenCode0.3.0; установленный0.2.8 и TodoGraph wishes1.0.2
+на момент source-проверки не изменялись, №13 ещё не завершена.
 
 ## Повтор проверки
 

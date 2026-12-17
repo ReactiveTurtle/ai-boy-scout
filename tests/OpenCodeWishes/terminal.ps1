@@ -11,7 +11,8 @@ param(
     [switch]$RealPointer,
     [int]$Columns,
     [int]$Rows,
-    [string]$SessionId='ses_d7d04f6b4ffeCbNTs7bUBSmULY'
+    [string]$SessionId='ses_d7d04f6b4ffeCbNTs7bUBSmULY',
+    [string]$Directory=(Get-Location).Path
 )
 $ErrorActionPreference='Stop'
 if (!$env:BOY_SCOUT_VERIFY_SESSION) { throw 'Use invoke-verify.ps1.' }
@@ -28,7 +29,7 @@ if ($Action -eq 'Launch') {
         New-Item -ItemType Directory -Force -Path $environment.BOY_SCOUT_WISHES_TUI_PROOF | Out-Null
         $environment.OPENCODE_CLI_CONFIG_CONTENT=@{plugins=@((Join-Path $PSScriptRoot 'driver'))} | ConvertTo-Json -Compress
     }
-    $process=Start-Process -FilePath $exe -ArgumentList @('-s',$SessionId,(Get-Location).Path) -WorkingDirectory (Get-Location).Path -WindowStyle Maximized -PassThru -Environment $environment
+    $process=Start-Process -FilePath $exe -ArgumentList @('-s',$SessionId,$Directory) -WorkingDirectory $Directory -WindowStyle Maximized -PassThru -Environment $environment
     @{pid=$process.Id;started=$process.StartTime.ToUniversalTime().ToString('o');exe=$exe;session=$SessionId} | ConvertTo-Json | Set-Content -Encoding utf8 $StatePath
     Write-Output "Owned TUI client PID $($process.Id). No prompt was supplied."
     return

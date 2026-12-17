@@ -5,7 +5,7 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
 const out = resolve(process.argv[2]); await mkdir(out, { recursive: false });
-const exec = promisify(execFile), directory = 'D:/Projects/boy-scout-wish-000011';
+const exec = promisify(execFile), directory = resolve(process.argv[3] ?? process.cwd()), taskId = Number(process.argv[4] ?? 13);
 const catalog = JSON.parse((await exec('opencode', ['api', 'get', `/api/plugin?location[directory]=${encodeURIComponent(directory)}`],
   { encoding: 'utf8', windowsHide: true, timeout: 60000 })).stdout).data;
 const plugin = catalog.find(item => item.id === 'boy-scout-wishes');
@@ -25,10 +25,12 @@ const call = async (method, location, input, failure = false) => {
 };
 const before = await call('status', directory, { directory });
 assert.equal(before.contract, 'wish-queue-status-v1'); assert.equal(before.processor.state, 'Running');
-const detail = await call('detail', directory, { directory, taskId: 9 });
-assert.equal(detail.sessionID, 'ses_d7d1a235effepYEH104r1PYVp5'); assert.equal(detail.state, 'idle');
-assert(detail.lastMessage.length || detail.forms.length || detail.permissions.length);
-const spoofed = await call('status', 'D:/Projects/boy-scout', { directory }, true);
+const saved = before.tasks.find(task => task.id === taskId);
+assert(saved?.session, 'Use an existing task/session from the current page; no fixture session is created');
+const detail = await call('detail', directory, { directory, taskId });
+assert.equal(detail.sessionID, saved.session); assert(['idle', 'running'].includes(detail.state));
+const alternate = directory.replaceAll('\\', '/').toLowerCase() === 'd:/projects/boy-scout' ? process.env.TEMP : 'D:/Projects/boy-scout';
+const spoofed = await call('status', alternate, { directory }, true);
 assert(spoofed.includes('Адрес RPC'));
 const foreignDirectory = 'C:/Users/denis.aktuganov/Desktop/AInbox';
 const foreign = await call('status', foreignDirectory, { directory: foreignDirectory }, true);
