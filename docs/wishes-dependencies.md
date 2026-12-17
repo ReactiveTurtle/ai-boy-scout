@@ -63,11 +63,14 @@ Singleton dispatcher проверяет blocked раньше новых claim. �
 Сначала durable `ResumeDelivery` с caller-assigned `msg_` ID, затем одна передача
 prompt. Новая сессия или worktree при продолжении не создаются.
 
-После потери ответа/перезапуска — только чтение исходного message/inbox ID.
-Unknown не даёт нового POST. Пока выполнение не исключено, слот сохраняется;
-это не обычное бесполезное ожидание подтверждённой зависимости. Текущий срез
-fail-closed и при crash до отправки; управляемый recovery этого случая ещё
-нужно закончить до объявления всей №13 готовой.
+Перед входом в transport отдельно сохраняется `Sending`. После потери ответа/
+перезапуска Sending/Unknown — только чтение исходного message/inbox ID, без
+нового POST. Пока выполнение не исключено, слот сохраняется; это не обычное
+бесполезное ожидание подтверждённой зависимости. Crash в `Prepared` доказывает,
+что transport ещё не вызывался: после повторной native-проверки новый singleton
+owner может выполнить **первую** передачу с тем же ID. Если до передачи сессия
+изменилась, `NotSent` переводит задачу в waiting с понятной причиной. После
+Sending/Unknown переход в NotSent запрещён — неопределённость не скрывается.
 
 Первоначальный и resume prompt передают canonical CLI, block/check-block,
 разницу с waiting, ограничения и повторную проверку до работы. Старые активные
@@ -109,7 +112,6 @@ typed owner CLI вызывается через PowerShell7.5+. Требован
 
 ## Остаток до завершения №13
 
-- recovery неопределённой доставки и негативные проверки предусловий;
 - отображение причины/зависимостей/FIFO/действия в OpenCode TUI;
 - полные инструкции/контракты, проверка source и установленного TUI;
 - штатная поставка, singleton handoff без второго dispatcher, локальный finish.
@@ -130,7 +132,9 @@ pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<свой-session-id
 cycles/self/missing, ownership, занятый слот, stale revision, сохранение dirty
 worktree и истории, defer/cancel, новый pwsh process и read-only проекцию.
 Actual dispatcher fixture проверяет question gate, потерянный ответ, исходный
-message ID, reconciliation без второго POST и crash до отправки. Lock fixture
+message ID, reconciliation без второго POST, recovery первой передачи после
+pre-send crash, NotSent при изменившейся сессии и запрет retry/NotSent после
+Sending. Lock fixture
 запускает реальные wrappers/процессы только в own repo: two-waiter FIFO,
 confirmed owner, cancellation/defer, занятый agent slot после acquisition,
 nested update, shared entrant/departure, crashed own waiter и stale metadata.
@@ -141,3 +145,12 @@ nested update, shared entrant/departure, crashed own waiter и stale metadata.
 Существующие generic workspace/plugin-lock regressions также PASS; запуск с
 маленьким120s tool timeout был остановлен, не засчитывается. Полный повтор с
 300s прошёл; plugin evidence `artifacts/plugin-update-lock-smoke-manrIH`.
+
+Обновлённый dispatcher recovery PASS:
+`artifacts/wishes-blocked-proof/46e9ac777426480b802ac9ddc63f7091`.
+Toolchain установлен только после отдельного «Да» пользователя, локально через
+`npm ci --ignore-scripts`, без изменения lockfile/версий.13 Node tests и build
+GUI artifact PASS; это **не** проверка реального TUI. Source TUI всё ещё0.2.8,
+новая версия/установка пока не выполнены. npm сообщил20 dev-toolchain advisories
+(16moderate/1high/3critical); отдельный отчёт
+`BSR-949970fbea7fc16115f53f4e3b2e062d`, без audit fix/upgrade.

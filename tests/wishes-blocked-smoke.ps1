@@ -127,9 +127,24 @@ Check ($calls.Count -eq 2 -and (& $cli list -Id 7).ResumeDelivery.state -eq 'Sen
 & $cli wait -Id 7 -Session ses_seven | Out-Null
 $newBlock=& $cli block -Id 7 -Session ses_seven -Reason 'Другая проверенная зависимость' -DependsOn 2
 $neverSent=& $cli prepare-resume -Id 7 -Session ses_seven -ExpectedBlock $newBlock.Block.id -IdleMessage msg_fixture_before_crash
-Reject { & $pool -Once } 'Unresolved pre-send crash was declared delivered.'
-Reject { & $pool -Once } 'Unresolved pre-send crash was silently ignored.'
-Check ($calls.Count -eq 2 -and (& $cli list -Id 7).ResumeDelivery.state -eq 'Unknown') 'Pre-send crash caused another POST.'
-@{passed=$true;cyclesRejected=$true;slotAdmission=$true;identityPreserved=$true;actualIntegration=$true;restart=$true;deferCancel=$true;actualDispatcher=$true;questionGate=$true;lostResponseReconciled=$true;preSendCrashNotRetried=$true;productionQueueTouched=$false} |
+& $pool -Once | Out-Null
+Check ($calls.Count -eq 2 -and (& $cli list -Id 7).ResumeDelivery.state -eq 'NotSent' -and (& $cli list -Id 7).Status -eq 'waiting') 'Changed pre-send state caused POST or lost human continuation.'
+# A genuine pre-send crash can recover the first transmission using the same ID.
+& $cli wait -Id 5 -Session ses_five | Out-Null
+$recoverBlock=& $cli block -Id 5 -Session ses_five -Reason 'Recover own pre-send fixture' -DependsOn 2
+$recover=& $cli prepare-resume -Id 5 -Session ses_five -ExpectedBlock $recoverBlock.Block.id -IdleMessage msg_idle_ses_five
+$natives['ses_five'].time.busy=1
+& $pool -Once | Out-Null
+Check ($calls.Count -eq 3 -and $calls[2].id -ceq $recover.ResumeDelivery.id -and (& $cli list -Id 5).ResumeDelivery.state -eq 'Sent') 'Pre-send recovery lost original ID or duplicated transfer.'
+# Sending is different: even a crash before actual transport cannot be retried.
+& $cli resume -Id 7 -Session ses_seven | Out-Null
+$unsafeBlock=& $cli block -Id 7 -Session ses_seven -Reason 'Sending crash fixture' -DependsOn 2
+$unsafe=& $cli prepare-resume -Id 7 -Session ses_seven -ExpectedBlock $unsafeBlock.Block.id -IdleMessage msg_idle_ses_seven
+& $cli delivery -Id 7 -Session ses_seven -ExpectedBlock $unsafeBlock.Block.id -DeliveryState Sending | Out-Null
+Reject { & $pool -Once } 'Sending uncertainty was silently retried.'
+Reject { & $pool -Once } 'Sending uncertainty was silently ignored.'
+Check ($calls.Count -eq 3 -and (& $cli list -Id 7).ResumeDelivery.state -eq 'Unknown') 'Sending crash duplicated POST.'
+Reject { & $cli delivery -Id 7 -Session ses_seven -ExpectedBlock $unsafeBlock.Block.id -DeliveryState NotSent } 'Unknown was falsely declared never sent.'
+@{passed=$true;cyclesRejected=$true;slotAdmission=$true;identityPreserved=$true;actualIntegration=$true;restart=$true;deferCancel=$true;actualDispatcher=$true;questionGate=$true;lostResponseReconciled=$true;preSendCrashRecoveredWithOriginalId=$true;changedSessionNotSent=$true;sendingCrashNotRetried=$true;productionQueueTouched=$false} |
     ConvertTo-Json | Set-Content (Join-Path $proof 'result.json') -Encoding utf8
 Write-Host "PASS blocked owner: $proof"

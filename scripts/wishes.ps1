@@ -5,7 +5,7 @@ param(
     [int]$Id, [string]$Title, [string]$Description, [string]$Status,
     [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID,
     [string]$Reason, [int[]]$DependsOn=@(), [string]$ExpectedBlock,
-    [string]$IdleMessage, [ValidateSet('Sent','Unknown')][string]$DeliveryState,
+    [string]$IdleMessage, [ValidateSet('Sending','Sent','Unknown','NotSent')][string]$DeliveryState,
     [string]$OperationPath,
     [switch]$Json, [ValidateRange(1,100)][int]$Limit=20, [ValidateRange(0,100000)][int]$Offset=0
 )
@@ -213,11 +213,16 @@ try {
     }
     if ($Action -eq 'delivery') {
         if (!$ExpectedBlock -or $task.Block.id -cne $ExpectedBlock -or $task.ResumeDelivery.blockId -cne $ExpectedBlock -or !$DeliveryState) { throw 'Не совпадает исходная доставка.' }
-        if ($task.Status -notin @('active','blocked') -or $task.ResumeDelivery.state -notin @('Prepared','Unknown','Sent')) { throw 'Доставка больше не ожидается.' }
+        if ($task.Status -notin @('active','blocked') -or $task.ResumeDelivery.state -notin @('Prepared','Sending','Unknown','Sent')) { throw 'Доставка больше не ожидается.' }
+        if ($DeliveryState -in @('Sending','NotSent') -and $task.ResumeDelivery.state -ne 'Prepared') { throw 'Повторная передача или отказ после возможной отправки запрещены.' }
         if ($task.ResumeDelivery.state -eq 'Sent' -and $DeliveryState -ne 'Sent') { throw 'Подтверждённую доставку нельзя сделать неопределённой.' }
         $task.ResumeDelivery.state=$DeliveryState
         $task.ResumeDelivery.updatedAt=[DateTimeOffset]::UtcNow.ToString('o')
         $target=$task.Status
+        if ($DeliveryState -eq 'NotSent') {
+            $Reason='Продолжение не отправлено: состояние сессии изменилось до передачи. Откройте исходную сессию для проверки.'
+            $target='waiting'
+        }
         if ($DeliveryState -eq 'Unknown') {
             $task.Block.observation=[pscustomobject]@{state='Unknown';checkedAt=$task.ResumeDelivery.updatedAt;message='Исходная доставка продолжения не подтверждена.';nextAction='Сверить исходный message ID в сессии; не повторять отправку и не освобождать слот до сверки.'}
             # Execution may already have been admitted by native. Keep the slot
@@ -226,7 +231,7 @@ try {
         SaveWish $task $target
         return
     }
-    if ($task.ResumeDelivery.state -in @('Prepared','Unknown') -and $task.Status -eq 'active') { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
+    if ($task.ResumeDelivery.state -in @('Prepared','Sending','Unknown') -and $task.Status -eq 'active') { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
     if ($task.Status -eq 'active') {
         foreach ($operation in @($task.LockOperations | Where-Object phase -EQ 'Executing')) {
             $observation=Get-WorkspaceOperationObservation (Join-Path "$($operation.lockPath).operations" "$($operation.requestId).json")

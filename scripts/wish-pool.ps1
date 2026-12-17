@@ -36,7 +36,7 @@ $($job.Description)
     Api "/api/session/$($s.id)/prompt" @{text=$text} | Out-Null
 }
 function WatchWish($job) {
-    if ($job.ResumeDelivery.state -in @('Prepared','Unknown')) { ReconcileWishDelivery $job; return }
+    if ($job.ResumeDelivery.state -in @('Prepared','Sending','Unknown')) { ReconcileWishDelivery $job; return }
     $sid=$job.Session
     if ($sid -cnotmatch '^ses_[a-zA-Z0-9]+$') { throw "Незавершённое резервирование №$($job.Id): проверьте worktree и привязку bind" }
     $path="/api/session/$sid"
@@ -79,7 +79,8 @@ function GetDependencySession($job) {
     return $last[0].id
 }
 function ReconcileWishDelivery($job) {
-    # Never POST again, including after a crash between durable intent and POST.
+    # Never repeat a possibly entered POST. Prepared is separately recoverable:
+    # the Sending transition is persisted before entering native transport.
     # Native supports caller-assigned msg_ IDs and reading that original message.
     $receipt=$null
     $native=(Api "/api/session/$($job.Session)").data
@@ -94,6 +95,9 @@ function ReconcileWishDelivery($job) {
         & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.ResumeDelivery.blockId -DeliveryState Sent | Out-Null
         return
     }
+    # Prepared proves that POST was never entered: Sending is persisted first.
+    # A new singleton owner may perform that first transfer with the same ID.
+    if ($job.ResumeDelivery.state -eq 'Prepared') { SendPreparedWish $job; return }
     if ($job.ResumeDelivery.state -ne 'Unknown') { & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.ResumeDelivery.blockId -DeliveryState Unknown | Out-Null }
     throw "№$($job.Id): сверить исходную доставку $($job.ResumeDelivery.id); новая отправка запрещена. Слот сохранён, поскольку выполнение не исключено."
 }
@@ -109,14 +113,23 @@ function ResumeDependencyWish($job) {
     $fresh=& $cli list -Id $job.Id
     if ($fresh.Status -ne 'blocked' -or $fresh.Session -cne $job.Session -or $fresh.Block.id -cne $job.Block.id) { return }
     $prepared=& $cli prepare-resume -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -IdleMessage $idle
+    SendPreparedWish $prepared
+}
+function SendPreparedWish($prepared) {
+    $job=$prepared;$attempted=$false
     try {
-        if ((GetDependencySession $prepared) -cne $idle) { throw 'Состояние сессии изменилось после допуска; отправка не выполнена.' }
+        if ((GetDependencySession $prepared) -cne $prepared.ResumeDelivery.idleMessage) {
+            & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState NotSent | Out-Null
+            return
+        }
+        & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState Sending | Out-Null
+        $attempted=$true
         $text="Автоматическое продолжение №$($job.Id): интеграция зависимостей подтверждена, исходный слот занят этой задачей. Это не ответ человека и не новое разрешение. Прочитай AGENTS.md и docs/wishes-dependencies.md; повторно проверь ownership, main, пересечения и предусловия. Продолжи сохранённую работу в $($job.Worktree), без add/claim и повтора уже выполненных эффектов. CLI: '$cli'. Если нужен ответ человека, выполни wait; при новой зависимости — block."
         $receipt=(Api "/api/session/$($job.Session)/prompt" @{id=$prepared.ResumeDelivery.id;text=$text;delivery='queue'}).data
         if (!$receipt -or $receipt.id -cne $prepared.ResumeDelivery.id -or $receipt.sessionID -cne $job.Session -or $receipt.type -ne 'user') { throw 'Native не подтвердил исходную доставку.' }
         & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState Sent | Out-Null
     } catch {
-        & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState Unknown | Out-Null
+        if ($attempted) { & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState Unknown | Out-Null }
         throw
     }
 }
