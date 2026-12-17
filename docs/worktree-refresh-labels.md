@@ -61,6 +61,10 @@ Runner исправлен для проверки **ненулевого scrollT
 код установленного плагина от этого не менялся.
 Финальный `wish12-checks-r3`:13checks PASS,0pageerrors,0production writes;
 ненулевой scrollTop сохранился после фонового обновления.
+После интеграции main6505901 (merge221d2d7) повторены все13checks:
+`wish12-post-main-r1` PASS,0pageerrors,0production writes. Исходники пакета,
+общего UI SDK, lockfile и UI builder после merge совпали с103f9fc, поэтому
+установленный проверенный пакет не пересобирался и повторно не публиковался.
 
 PNG ключевых состояний просмотрены; строка обновления не обрезается, сохранённый
 список остаётся видимым при ошибке, busy локален кнопке. Ошибки/новое время в
@@ -80,6 +84,8 @@ fixture-файлах — browser-only controlled ответы, не реальн
 в `%LOCALAPPDATA%/Temp/opencode/wish12-verified-ses_d7ce74bc5ffeDsLKSiZc2cHT7k`.
 Там `git-worktrees/` — проверенный original2.3.16 для следующего обновления,
 `live/` и `checks/` — PNG/result.json без профилей Chrome.
+`post-main/` — финальный повтор; актуальный реальный экран —
+`post-main/installed-live.png`, controlled состояния помечены `fixture-`.
 
 Повторная проверка из основной копии после интеграции (выбрать новый output):
 
