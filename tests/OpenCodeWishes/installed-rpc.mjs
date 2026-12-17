@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
+const out = resolve(process.argv[2]); await mkdir(out, { recursive: false });
+const exec = promisify(execFile), directory = 'D:/Projects/boy-scout-wish-000011';
+const catalog = JSON.parse((await exec('opencode', ['api', 'get', `/api/plugin?location[directory]=${encodeURIComponent(directory)}`],
+  { encoding: 'utf8', windowsHide: true, timeout: 60000 })).stdout).data;
+const plugin = catalog.find(item => item.id === 'boy-scout-wishes');
+assert.equal(plugin?.state.status, 'active'); assert(plugin.features.rpc && plugin.features.gui && plugin.features.tui);
+const release = JSON.parse(await readFile(join(plugin.source.path, 'release.json'), 'utf8'));
+assert.equal(release.version, JSON.parse(await readFile(new URL('../../opencode/plugins/wishes/plugin.json', import.meta.url), 'utf8')).version);
+const call = async (method, location, input, failure = false) => {
+  const args = ['api', 'post', `/api/rpc/boy-scout-wishes/${method}?location[directory]=${encodeURIComponent(location)}`, '--data', JSON.stringify({ input })];
+  try {
+    const result = await exec('opencode', args, { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    assert(!failure, 'Expected project refusal'); return JSON.parse(result.stdout).output;
+  } catch (error) {
+    if (!failure || !error.stdout) throw error;
+    const result = JSON.parse(error.stdout); assert.equal(result.type, 'unavailable');
+    return result.data.reason;
+  }
+};
+const before = await call('status', directory, { directory });
+assert.equal(before.contract, 'wish-queue-status-v1'); assert.equal(before.processor.state, 'Running');
+const detail = await call('detail', directory, { directory, taskId: 9 });
+assert.equal(detail.sessionID, 'ses_d7d1a235effepYEH104r1PYVp5'); assert.equal(detail.state, 'idle');
+assert(detail.lastMessage.length || detail.forms.length || detail.permissions.length);
+const spoofed = await call('status', 'D:/Projects/boy-scout', { directory }, true);
+assert(spoofed.includes('Адрес RPC'));
+const foreignDirectory = 'C:/Users/denis.aktuganov/Desktop/AInbox';
+const foreign = await call('status', foreignDirectory, { directory: foreignDirectory }, true);
+assert(foreign.includes('проекту-владельцу'));
+const after = await call('status', directory, { directory });
+assert.deepEqual(after.tasks, before.tasks); assert.equal(after.processor.pid, before.processor.pid);
+const proof = { passed: true, version: release.version, fingerprint: release.fingerprint, actualRpc: true, sourceQueueUnchanged: true,
+  dispatcherPid: after.processor.pid, callerLocationBound: true, foreignProjectDenied: true,
+  session: { id: detail.sessionID, state: detail.state, forms: detail.forms.length,
+    permissions: detail.permissions.length, lastMessageLength: detail.lastMessage.length },
+  ui: 'RPC-only check. Installed TUI acceptance is recorded separately by verify-tui.mjs; Web GUI remains unsupported by the inspected client.' };
+await writeFile(resolve(out, 'result.json'), JSON.stringify(proof, null, 2));
+console.log(JSON.stringify(proof));

@@ -1,0 +1,19 @@
+.wishes-queue { padding: 1rem; overflow: auto; height: 100%; color: var(--text-base); line-height: 1.5; }
+.wishes-queue header, .wishes-queue footer, .wishes-task-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.wishes-queue h2, .wishes-queue h3 { margin: 0; font: inherit; font-weight: 600; }
+.wishes-queue p { margin: .5rem 0; overflow-wrap: anywhere; }
+.wishes-queue article { padding: 1rem 0; border-top: 1px solid var(--border-base); }
+.wishes-queue article > button { margin: .25rem .25rem .25rem 0; }
+.wishes-processor { margin: 1rem 0; }
+.wishes-muted { color: var(--text-weak); }
+.wishes-state { font-weight: 600; }
+.wishes-waiting, .wishes-attention { color: var(--icon-warning-base, var(--text-base)); }
+.wishes-done { color: var(--icon-success-base, var(--text-base)); }
+.wishes-error { color: var(--text-error, var(--text-base)); }
+.wishes-filter { display: flex; align-items: center; gap: .75rem; margin: 1rem 0; flex-wrap: wrap; }
+.wishes-filter select { font: inherit; background: var(--background-base); color: inherit; border: 1px solid var(--border-base); padding: .375rem; max-width: 100%; }
+.wishes-message { white-space: pre-wrap; }
+.wishes-loading { display: flex; align-items: center; gap: .5rem; margin: .75rem 0; }
+.wishes-loading span { width: 1rem; height: 1rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: wishes-spin 1s linear infinite; }
+@keyframes wishes-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wishes-loading span { animation: none; } }

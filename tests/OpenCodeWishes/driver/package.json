@@ -1,0 +1,1 @@
+{ "name": "wishes-tui-proof", "private": true, "type": "module", "exports": { "./tui": "./tui.mjs" } }
