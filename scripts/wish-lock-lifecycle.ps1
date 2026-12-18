@@ -160,7 +160,7 @@ function Get-WorkspaceReconciliationProcess($Record,$Snapshot) {
 function Get-WorkspaceReconciliationProof($Task,[string]$RequestId,[string]$Root,$Snapshot) {
     $now=[DateTimeOffset]::UtcNow.ToString('o')
     $scope=[Collections.Generic.List[object]]::new()
-    $execution='Unknown';$outcome='Unknown';$message='';$next='Восстановить чтение исходной операции и повторить её сверку, не команду.'
+    $execution='Unknown';$outcome='Unknown';$reasonCode='UnknownEvidenceUnavailable';$message='';$next='Восстановить чтение исходной операции и повторить её сверку, не команду.'
     try {
         $operations=@($Task.LockOperations | Where-Object { $_ })
         if ($RequestId -cnotmatch '^[a-f0-9]{32}$' -or $operations.Count -gt 256) { throw 'Недопустимый ID или размер истории операций.' }
@@ -237,31 +237,52 @@ function Get-WorkspaceReconciliationProof($Task,[string]$RequestId,[string]$Root
         $targetProof=@($scope | Where-Object requestId -CEQ $RequestId)[0]
         if ($targetProof.phase -in @('Completed','Failed')) { $outcome=$targetProof.phase }
         if (@($scope | Where-Object { $_.lease -eq 'Held' -or $_.process -eq 'Running' -or $_.descendants.Count }).Count) {
-            $execution='Running';$message='Живой owner, child или lease: дальнейшее выполнение возможно.'
+            $execution='Running';$reasonCode='LiveScope';$message='Живой owner, child или lease: дальнейшее выполнение возможно.'
             $next='Дождаться исходного выполнения и повторить сверку по тому же ID; переход не останавливает процессы.'
         } else {
             $boot=[DateTimeOffset]::Parse($Snapshot.bootAt)
             $afterBoot=@($scope | Where-Object { [DateTimeOffset]::Parse($_.createdAt) -ge $boot })
             $preEffect=@($scope | Where-Object { $_.phase -notin @('Created','Queued','Acquired') })
             if (!$afterBoot.Count -or !$preEffect.Count) {
-                $execution='Quiescent'
+                $execution='Quiescent';$reasonCode='LocalExecutionExcluded'
                 if (!$preEffect.Count) { $outcome='InterruptedBeforeExecution' }
                 $message='Дальнейшее локальное выполнение исходного scope исключено; это не подтверждает успех команды.'
                 $next='Сохранить сверку; затем выполнить нужный штатный переход задачи. Не повторять исходную команду автоматически.'
             } else {
                 $message='Wrapper/lease отсутствуют, но legacy receipt не учитывает всех потомков; полный scope не подтверждён.'
                 $next='Нужно проверяемое свидетельство завершения всего исходного scope. Более поздняя загрузка ОС может исключить дальнейшее локальное выполнение, но не доказывает исход; перезагрузка автоматически не выполняется.'
+                if (!@($scope | Where-Object { $_.phase -notin @('Executing','Delegating') }).Count -and !@($operations | Where-Object { $ids.Contains($_.requestId) -and [DateTimeOffset]::Parse($_.processStartedAt) -lt $boot }).Count) {
+                    $reasonCode='LegacyScopeIncomplete'
+                    $next='После inspect-operation владелец может явно выбрать resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope; исход останется Unknown, автоматический повтор запрещён.'
+                }
             }
         }
-    } catch { $execution='Unknown';$message=$_.Exception.Message }
+    } catch { $execution='Unknown';$reasonCode='UnknownEvidenceUnavailable';$message=$_.Exception.Message }
     $proof=[ordered]@{taskId=$Task.Id;sessionId=$Task.Session;branch=$Task.Branch;worktree=$Task.Worktree;requestId=$RequestId;executionState=$execution;outcome=$outcome;scope=@($scope.ToArray());systemState=$Snapshot.state;bootAt=$Snapshot.bootAt;message=$message}
     $fingerprint=Get-WorkspaceProofHash $proof
     $revision=Get-WorkspaceProofHash ([ordered]@{proof=$fingerprint;status=$Task.Status})
-    return [pscustomobject]@{contract='workspace-reconciliation-v1';requestId=$RequestId;revision=$revision;proofFingerprint=$fingerprint;checkedAt=$now;executionState=$execution;outcome=$outcome;transitionEligible=($execution -eq 'Quiescent');message=$message;nextAction=$next;scope=@($scope.ToArray())}
+    return [pscustomobject]@{contract='workspace-reconciliation-v1';requestId=$RequestId;revision=$revision;proofFingerprint=$fingerprint;checkedAt=$now;executionState=$execution;outcome=$outcome;reasonCode=$reasonCode;transitionEligible=($execution -eq 'Quiescent');message=$message;nextAction=$next;scope=@($scope.ToArray())}
+}
+function Get-WorkspaceOwnerResolution($Task,$Proof) {
+    return @($Task.OperationResolutions | Where-Object {
+        $_.contract -ceq 'workspace-interruption-resolution-v1' -and $_.requestId -ceq $Proof.requestId -and
+        $_.ownerSession -ceq $Task.Session -and $_.decision -ceq 'InterruptedUnknown' -and $_.acceptUnknownScope -eq $true -and
+        $_.reasonCode -ceq 'LegacyScopeIncomplete' -and $Proof.reasonCode -ceq 'LegacyScopeIncomplete' -and
+        $_.sourceProofFingerprint -ceq $Proof.proofFingerprint
+    } | Select-Object -Last 1)[0]
 }
 function Test-WorkspaceReconciledTransition($Task,$Operation,[string]$Root) {
     $saved=@($Task.OperationReconciliations | Where-Object { $_.transitionEligible -and @($_.scope | Where-Object requestId -CEQ $Operation.requestId).Count } | Select-Object -Last 1)
-    if (!$saved.Count) { return $false }
-    $current=Get-WorkspaceReconciliationProof $Task $saved[0].requestId $Root (Get-WorkspaceReconciliationSystemSnapshot)
-    return $current.transitionEligible -and $saved[0].proofFingerprint -ceq $current.proofFingerprint
+    $resolution=@($Task.OperationResolutions | Where-Object { $_.coveredRequestIds -ccontains $Operation.requestId } | Select-Object -Last 1)
+    if (!$saved.Count -and !$resolution.Count) { return $false }
+    $snapshot=Get-WorkspaceReconciliationSystemSnapshot
+    if ($saved.Count) {
+        $current=Get-WorkspaceReconciliationProof $Task $saved[0].requestId $Root $snapshot
+        if ($current.transitionEligible -and $saved[0].proofFingerprint -ceq $current.proofFingerprint) { return $true }
+    }
+    if ($resolution.Count) {
+        $current=Get-WorkspaceReconciliationProof $Task $resolution[0].requestId $Root $snapshot
+        return $null -ne (Get-WorkspaceOwnerResolution $Task $current)
+    }
+    return $false
 }

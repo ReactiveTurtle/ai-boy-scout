@@ -4,10 +4,96 @@
 
 ## Статус первого среза
 
-Owner API реализован и проверяется **в ветке №29**. До интеграции canonical main
-не предоставляет эту capability. UI-действие в OpenCode и надёжный учёт полного
-scope новых wrappers относятся к следующим итерациям; вся задача ещё не завершена.
+Reconciliation API интегрирован в canonical main коммитом `7b804f6`; capability
+всё равно проверяется у фактического owner перед вызовом. Новый owner-resolution
+срез ниже существует только **в ветке №29**, ещё не установлен в canonical main.
+UI-действие в OpenCode и надёжный учёт полного scope новых wrappers не реализованы;
+вся задача ещё не завершена.
 Реальные receipts №16/№21 не сверялись с записью и не менялись.
+
+## Отдельное решение владельца: `workspace-interruption-resolution-v1`
+
+Согласованный человеком policy exception для legacy coverage gap реализуется в
+ветке №29; это не custodian и не доказательство завершения. Применение к реальным
+№16/21 требует отдельного адресного согласия после проверки. Canonical capability
+`operationResolution=workspace-interruption-resolution-v1` проверяется до вызова:
+
+```powershell
+$view = & $cli inspect-operation -Id 42 -Session ses_owner -RequestId '<original-32hex-id>' -Json | ConvertFrom-Json
+# Только после явного решения человека, и только reasonCode LegacyScopeIncomplete:
+& $cli resolve-interrupted -Id 42 -Session ses_owner -RequestId $view.requestId -ExpectedRevision $view.revision -Reason '<конкретное решение владельца>' -AcceptUnknownScope -Json
+```
+
+Новый `reasonCode` в текущем proof различает `LegacyScopeIncomplete`, `LiveScope`,
+`UnknownEvidenceUnavailable` и `LocalExecutionExcluded`. Только первый допускает
+resolve: все original connected receipts Executing/Delegating, валидны и прочитаны;
+original identities/paths/parent-child подтверждены, процессы Absent, leases Free,
+нет наблюдаемых потомков, original start в текущей подтверждённой загрузке ОС.
+Живой scope, reused PID, отсутствующий parent, foreign path, ошибку доступа,
+missing/corrupt receipt и неизвестный OS inventory флаг НЕ отменяет.
+
+Под registry lock проверяются owner/session/worktree/branch, свежий ExpectedRevision,
+явный AcceptUnknownScope и непустая причина до 2000 символов. Сохраняется отдельное
+append-only `OperationResolutions` событие: contract, original requestId и
+coveredRequestIds connected children, ownerSession, sequence, resolvedAt,
+originalRevision, sourceProofFingerprint, reasonCode, reason,
+acceptUnknownScope=true, decision=InterruptedUnknown, outcome=Unknown,
+historicalScopeProven=false и предупреждение
+«Прервано; исход неизвестен; закрыто владельцем. Историческая полнота scope не доказана».
+Original receipt bytes, LockOperations/phase/exitCode/UUID/command/parent-child,
+OperationReconciliations, task status и History не изменяются. Resolve не запускает
+команду, prompt, stop, update или task transition.
+
+Неизменный повтор original ID + original ExpectedRevision + та же причина возвращает
+исходный event, включая после рестарта CLI и конкурентного вызова. Изменение причины,
+covered child вместо original root или изменившееся evidence — отказ, не новая запись.
+Неизвестный ответ сначала проверяется inspect/list, не новым UUID. Лимит 1024 решений.
+
+Inspect сохраняет фактические executionState=Unknown, outcome=Unknown,
+transitionEligible=false. Отдельные свежие поля transitionAllowed=true,
+transitionBasis=OwnerResolution, historicalScopeProven=false указывают лишь policy
+допуск управления задачей; lastResolution — историческое событие. Для Quiescent
+transitionBasis=QuiescenceProof не заменяет прежнюю обязанность сохранить сверку.
+Wait/resume/finish заново проверяют original connected fingerprint/Absent/Free и
+все прежние ownership, branch/worktree, slot, delivery, native workflow и dependency
+guards. Новые receipt/process evidence снова запрещают переход. Root решение
+покрывает только проверенные connected original IDs, а не произвольный UUID.
+
+Status сохраняет отдельные lastResolution/resolvedAt и предупреждение даже после
+wait/resume/finish; это не свежая проверка и не Quiescent/PASS. Компактный status
+не запускает полный OS inventory. Ошибка guard и nextAction ведут к inspect →
+адресному explicit resolve только для LegacyScopeIncomplete, не к обходу Unknown.
+
+Новый lock-state отвергает точный original command под новым UUID после принятого
+Unknown-решения. Сравнение ordinal исходного текста, без shell classifier;
+проверка выполняется до регистрации/допуска команды. Wrapper может оставить свою
+новую Queued/Failed receipt, но команда не достигает Executing. Отдельный human
+retry contract вне scope и не реализован; другого waiver/force нет. Неидентичный
+текст не доказывает иной смысл или безопасность будущей работы.
+
+Проверка — own repo/queue/process fixtures, без реальных №16/21:
+`& scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command '& ./tests/wishes-owner-resolution-smoke.ps1'`.
+Сценарий включает actual interrupted connected wrappers, Unknown отдельно от policy,
+неизменность bytes/history, restart/concurrency, wait/resume/finish own worktree,
+отказы при изменении receipt/lease/access и exact replay. Test-local OS fixtures
+проверяют reused PID, live descendant, OS access failure, missing parent/foreign path;
+production API не принимает caller evidence. Реальная установка и №16/21 здесь не
+проверены и не выполняются; UI не меняется.
+
+Проверка этой реализации (18Dec2026): wrapper request
+`2dc3d27c33fa4fbd9922ce38b5604851` Completed/0, own session
+`wish29-owner-resolution-child-b73e1a9c`. В одной защищённой цепочке прошли
+`tests/wishes-owner-resolution-smoke.ps1`, `tests/wishes-reconciliation-smoke.ps1`,
+`tests/wish-pool-status-smoke.ps1`, `git diff --check`.
+Own resolution result: `artifacts/wishes-owner-resolution-proof/5dbb4c3064ba41da928b86826ee0d11d/result.json`;
+reconciliation `4db309aae17b4c7fb3dd7014dc90d428`, status
+`0987cfac96ca42038909c7397aea60be` в соответствующих artifacts proof-каталогах.
+Полный лог: `artifacts/wish29-owner-resolution-verification-correction2.log`.
+Первый exit0 прогон имел неполную проверку отрицательных вызовов из-за `$args`
+в самом новом fixture; исправлен, отрицательные guards перепроверены. Второй
+корректирующий проход добавил текущий reasonCode в идемпотентный ответ старой
+сохранённой сверки без изменения durable event и проверил этот legacy-schema случай.
+Независимое review ещё не выполнено, эти результаты не разрешают real resolve16/21.
 
 Владелец — существующие `wishes.ps1` и `wish-lock-lifecycle.ps1`; данные остаются
 у очереди, receipts — у original wrapper. Ни TodoGraph host, ни новый dispatcher,

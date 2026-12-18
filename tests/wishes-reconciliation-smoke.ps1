@@ -63,13 +63,22 @@ Update-WorkspaceOperation `$c Queued @{position=1;queuedCount=1} `$null
     Reject { & $cli resume -Id 1 -Session ses_fixture -ExpectedBlock $before.Block.id } 'Resume bypassed missing reconciliation.'
     $inspect=& $cli inspect-operation -Id 1 -Session ses_fixture -RequestId $id -Json | ConvertFrom-Json
     Check ($inspect.executionState -eq 'Quiescent' -and $inspect.outcome -eq 'InterruptedBeforeExecution' -and !$inspect.persisted) 'Crashed pre-effect not distinguished.'
+    Reject { & $cli resolve-interrupted -Id 1 -Session ses_fixture -RequestId $id -ExpectedRevision $inspect.revision -Reason 'Own fixture must not resolve a nonlegacy proof' -AcceptUnknownScope } 'Nonlegacy reason code accepted owner exception.'
+    Check (!(& $cli list -Id 1).OperationResolutions) 'Nonlegacy proof wrote an owner decision.'
     Check (!(& $cli list -Id 1).OperationReconciliations) 'Read-only inspect wrote history.'
     Reject { & $cli reconcile-operation -Id 1 -Session ses_foreign -RequestId $id -ExpectedRevision $inspect.revision } 'Foreign owner reconciled.'
     Reject { & $cli reconcile-operation -Id 1 -Session ses_fixture -RequestId $id -ExpectedRevision ('0'*64) } 'Stale revision accepted.'
     $saved=& $cli reconcile-operation -Id 1 -Session ses_fixture -RequestId $id -ExpectedRevision $inspect.revision -Json | ConvertFrom-Json
     Check ($saved.persisted -and $saved.sequence -eq 1) 'Addressed reconciliation not persisted.'
+    # Own fixture models a pre-resolution-version saved event, without changing
+    # the original wrapper receipt. Current classification is response-only.
+    $ownRow=& $cli list -Id 1
+    $ownMetadata=Get-Content -LiteralPath $ownRow.File -Raw | ConvertFrom-Json -DateKind String
+    $ownMetadata.OperationReconciliations[0].PSObject.Properties.Remove('reasonCode')
+    $ownMetadata | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $ownRow.File
     $again=& pwsh -NoProfile -File $cli reconcile-operation -Id 1 -Session ses_fixture -RequestId $id -ExpectedRevision $inspect.revision -Json | ConvertFrom-Json
     Check ($LASTEXITCODE -eq 0 -and $again.sequence -eq 1 -and $again.checkedAt -ceq $saved.checkedAt) 'Restart/duplicate created a new result.'
+    Check ($again.reasonCode -eq 'LocalExecutionExcluded' -and !(& $cli list -Id 1).OperationReconciliations[0].PSObject.Properties['reasonCode']) 'Legacy reconciliation response lost current reason code or rewrote history.'
     # Two actual concurrent owner processes serialize on registry.lock and reuse
     # the same original proof, without creating another event or command.
     $a=Spawn @('-File',$cli,'reconcile-operation','-Id','1','-Session','ses_fixture','-RequestId',$id,'-ExpectedRevision',$inspect.revision,'-Json')
