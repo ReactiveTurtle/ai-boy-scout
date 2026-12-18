@@ -13,7 +13,7 @@ Assert-TodoGraphPlainPluginPath $outputRoot
 if (Test-Path -LiteralPath $outputRoot) { throw 'Choose a fresh output.' }
 $old = Get-Content (Join-Path $originalRoot 'plugin.json') -Raw | ConvertFrom-Json
 $next = Get-Content 'src/Plugins/GitWorktrees/plugin.json' -Raw | ConvertFrom-Json
-if ($old.id -cne 'git-worktrees' -or $old.version -cne '2.3.17' -or $next.version -cne '2.3.18') { throw 'Unexpected release identity.' }
+if ($old.id -cne 'git-worktrees' -or $old.version -cne '2.3.18' -or $next.version -cne '2.3.19') { throw 'Unexpected release identity.' }
 foreach ($manifest in @($old,$next)) { $manifest.PSObject.Properties.Remove('version'); $manifest.PSObject.Properties.Remove('releasedAt') }
 if (($old | ConvertTo-Json -Depth 50 -Compress) -cne ($next | ConvertTo-Json -Depth 50 -Compress)) { throw 'The package contract changed.' }
 function Inputs {
@@ -31,8 +31,8 @@ function Inputs {
 $before = Inputs
 $commit = git rev-parse --verify "$SourceCommit^{commit}"
 if ($LASTEXITCODE -ne 0) { throw 'The verified source commit is unavailable.' }
-$allowed = @('src/Plugins/GitWorktrees/plugin.json','src/Plugins/GitWorktrees/Web/catalog.mjs','src/Plugins/GitWorktrees/Web/catalog.scss',
-    'src/Plugins/UI/contributions.mjs','src/Plugins/UI/contribution-slot.mjs','src/Plugins/UI/contribution-status.mjs','src/Plugins/UI/contribution-boundary.mjs')
+$allowed = @('src/Plugins/GitWorktrees/plugin.json','src/Plugins/UI/alert.mjs','src/Plugins/UI/alert.scss',
+    'src/Plugins/UI/sdk.mjs','src/Plugins/UI/contribution-boundary.mjs')
 foreach ($key in $before.Keys) {
     if ($key -cin $allowed) { continue }
     $expected = git rev-parse "${commit}:$key"
@@ -62,6 +62,6 @@ foreach ($file in $originalRelative) {
         $changed += $file
     }
 }
-@{ Version='2.3.18'; Original=$originalRoot; SourceCommit=$commit; Package=$target; Changed=$changed; BackendByteIdentical=$true; Inputs=$before } |
+@{ Version='2.3.19'; Original=$originalRoot; SourceCommit=$commit; Package=$target; Changed=$changed; BackendByteIdentical=$true; Inputs=$before } |
     ConvertTo-Json -Depth 5 | Set-Content (Join-Path $outputRoot 'preparation.json') -Encoding utf8
-Write-Host "Prepared git-worktrees2.3.18; backend unchanged. $target"
+Write-Host "Prepared git-worktrees2.3.19; backend unchanged. $target"

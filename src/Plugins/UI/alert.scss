@@ -7,6 +7,7 @@
 .heading { margin: 0; font-size: $text-body; font-weight: 650; line-height: $leading-body; }
 .message { margin: 4px 0 0; font-size: $text-body; line-height: $leading-body; white-space: pre-line; overflow-wrap: anywhere; }
 .alert-action { align-self: center; min-height: 36px; max-width: 100%; background: $surface; text-align: center; }
+slot[name=action] { align-self: center; min-width: 0; max-width: 100%; }
 .warning { background: $warning-soft; border-color: rgba($warning, .28); border-left-color: $warning; }
 .warning .alert-icon { color: $warning; }
 .error { background: $danger-soft; border-color: rgba($danger, .28); border-left-color: $danger; color: $ink; }
@@ -21,4 +22,5 @@
 @container(max-width: 40rem) {
   .alert { grid-template-columns: 24px minmax(0, 1fr); padding: 12px; gap: 8px 10px; }
   .alert-action { grid-column: 2; justify-self: start; }
+  slot[name=action] { grid-column: 2; justify-self: start; }
 }

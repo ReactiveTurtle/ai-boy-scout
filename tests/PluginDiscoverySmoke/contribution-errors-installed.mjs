@@ -67,11 +67,20 @@ try {
     await refresh();
     const problems = boundary.locator('.problem');
     const problemText = async () => {
-      const alert = problems.first().locator('tg-alert');
+      const alert = problems.first().locator('tg-alert, tg-alert-v2');
       return (await alert.locator('#alert-heading').innerText()) + '\n' + (await alert.locator('#alert-message').innerText());
     };
     assert.equal(await problems.count(), 1);
-    assert.equal(await boundary.locator('tg-alert').first().getAttribute('tone'), 'warning');
+    assert.equal(await boundary.locator('tg-alert, tg-alert-v2').first().getAttribute('tone'), 'warning');
+    const placement = await problems.first().locator('tg-alert-v2').evaluate(alert => {
+      const box = alert.shadowRoot.querySelector('.alert').getBoundingClientRect();
+      const copy = alert.shadowRoot.querySelector('.copy').getBoundingClientRect();
+      const button = alert.querySelector('[slot="action"] button').getBoundingClientRect();
+      return { inside: button.left >= box.left && button.right <= box.right && button.top >= box.top && button.bottom <= box.bottom,
+        right: button.left >= copy.right, diagnosticsOutside: !alert.querySelector('pre') && !alert.textContent.includes('Подробности ошибки') };
+    });
+    assert.deepEqual(placement, { inside: true, right: true, diagnosticsOutside: true });
+    state.checks.push('UI-001 v2: UI-003 retry is inside the alert on the right; diagnostics remain separate');
     assert((await problemText()).includes('Не удалось обновить каталог плагинов'));
     assert(!(await problemText()).includes('Failed to fetch'));
     assert.equal(await search.inputValue(), 'boy');

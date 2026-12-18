@@ -48,12 +48,11 @@ class ContributionBoundary extends LitElement {
   }
   render() {
     return html`${repeat(this.problems(), problem => problem.key, problem => html`<div class="problem" data-problem=${problem.key}>
-      <tg-alert tone="warning" .heading=${problem.heading} .message=${problem.message}></tg-alert>
-      ${problem.updatedAt ? html`<p class="hint">Последняя успешная проверка: <time datetime=${problem.updatedAt}>${new Date(problem.updatedAt).toLocaleString('ru-RU')}</time></p>` : nothing}
-      <div class="problem-actions">${uiButton({ label: 'Повторить загрузку', icon: 'refresh', variant: 'outlined', color: 'gray', compact: true,
+      <tg-alert-v2 tone="warning" .heading=${problem.heading} .message=${problem.message}><span slot="action">${uiButton({ label: 'Повторить загрузку', icon: 'refresh', variant: 'outlined', color: 'gray', compact: true,
         busy: this.busyKey === problem.key, busyLabel: 'Загружаем…', disabled: !!this.busyKey,
-        ariaLabel: `Повторить загрузку: ${problem.heading}`, onClick: () => void this.retry(problem) })}
-        ${uiButton({ label: this.diagnosticKey === problem.key ? 'Скрыть подробности' : 'Подробности ошибки', variant: 'outlined', color: 'gray', compact: true,
+        ariaLabel: `Повторить загрузку: ${problem.heading}`, onClick: () => void this.retry(problem) })}</span></tg-alert-v2>
+      ${problem.updatedAt ? html`<p class="hint">Последняя успешная проверка: <time datetime=${problem.updatedAt}>${new Date(problem.updatedAt).toLocaleString('ru-RU')}</time></p>` : nothing}
+      <div class="problem-actions">${uiButton({ label: this.diagnosticKey === problem.key ? 'Скрыть подробности' : 'Подробности ошибки', variant: 'outlined', color: 'gray', compact: true,
           onClick: () => { this.diagnosticKey = this.diagnosticKey === problem.key ? '' : problem.key; } })}</div>
       ${this.diagnosticKey === problem.key ? html`<pre class="hint">${[...problem.diagnostics].join('\n')}</pre>` : nothing}
     </div>`)}<slot></slot>`;
