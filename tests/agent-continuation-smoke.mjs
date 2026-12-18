@@ -16,12 +16,20 @@ const required = {
   'CONT-05': ['push', 'force', 'ownership', 'disabled', 'принятие'],
   'CONT-06': ['настоящей историей', 'исходному id', 'не является новым разрешением', 'отказ'],
   'CONT-07': ['следующий разрешённый шаг', 'wait', 'resume', '[wish_continue]'],
+  'CONT-08': ['собственные технические блокировки', 'original requestid', 'дочерние процессы', 'уже разрешённой', 'не дублируй', 'не разрешает править'],
+  'CONT-09': ['свой тест', 'timeout', 'blocked', 'unknown', 'освобождением слота', 'разные решения', 'отсутствующий pid', 'не выдавай'],
+  'CONT-10': ['разумно и полезно', 'настоящий вопрос', 'самому', 'простыми словами', 'содержательное решение', 'не расширяет'],
 };
 for (const [id, phrases] of Object.entries(required)) {
   const line = block.split('\n').find(line => line.includes(`**${id} `))?.toLowerCase();
   assert.ok(line, id);
   for (const phrase of phrases) assert.ok(line.includes(phrase), `${id}: missing ${phrase}`);
 }
+// Pool launch/resume must keep the canonical ambient instructions discoverable.
+// This checks prompt-source wiring, not a new native-session delivery.
+const pool = readFileSync(resolve(root, 'scripts/wish-pool.ps1'), 'utf8');
+assert.match(pool, /Ты исполнитель[^\n]*Прочитай AGENTS\.md/);
+assert.match(pool, /Автоматическое продолжение[^\n]*Прочитай AGENTS\.md/);
 const cases = JSON.parse(readFileSync(resolve(root, 'tests/Fixtures/agent-continuation.json'), 'utf8'));
 assert.equal(new Set(cases.map(c => c.id)).size, cases.length);
 assert.ok(cases.length >= 6);
@@ -59,6 +67,12 @@ const mutations = [
   ['cancelled', ['verify']],
   ['missing-history', ['commit']],
   ['reminder-not-consent', ['restart']],
+  ['own-technical-retry', ['ask-user-to-retry-read']],
+  ['stale-test-blocked', ['mark-original-success', 'finish']],
+  ['stale-test-blocked', ['keep-active-until-repair']],
+  ['blocked-transition-rejected', ['edit-receipt', 'report-blocked']],
+  ['live-test-not-blocked', ['free-slot-by-missing-pid']],
+  ['user-facing-blocker', ['redirect-user-to-another-chat']],
 ];
 for (const [id, actions] of mutations) {
   assert.throws(() => replay({ ...oracle, [id]: actions }), assert.AssertionError, id);
