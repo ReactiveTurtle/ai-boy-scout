@@ -99,10 +99,10 @@ try {
   await filter('Назначено');
   await writeFile(join(proof, 'control.json'), JSON.stringify({ failDetail: true }));
   await drive(proof, 'refresh');
-  await until(frame => side(frame).includes('Unknown') && side(frame).includes('Последнее подтверждение'), 'native-error-keeps-last-good');
+  await until(frame => side(frame).includes('Сессия: Unknown') && side(frame).includes('Последнее подтверждение'), 'native-error-keeps-last-good');
   await writeFile(join(proof, 'control.json'), '{}');
   await drive(proof, 'refresh');
-  await until(frame => !side(frame).includes('Unknown') && side(frame).includes('Сессия:'), 'native-read-recovered');
+  await until(frame => !side(frame).includes('Сессия: Unknown') && side(frame).includes('Сессия:'), 'native-read-recovered');
   for (const title of ['Отложено', 'Отменено']) {
     await filter(title); await terminal('Key', '-Key', 'Enter');
     const frame = await until(frame => panel(frame).includes(title === 'Отложено' ? 'Отложено по решению' : 'Отменено; история'), `details-${title}`);

@@ -7,27 +7,34 @@ Fingerprint: `ef1fe7cf8f474fe4951ff8e2f5562821b9275004f6bb7f8433e794778f21c710`.
 Установлен штатным immutable installer с точным предыдущим target; команда restart
 сервиса не выполнялась. Исходники пакета после этой установки не менялись.
 
-**Завершение проверки ожидает разблокировки Windows.** 16 Node tests, TSX parse,
-build и actual installed RPC 0.3.4 PASS (`artifacts/wish21-v034-rpc/result.json`).
-Предыдущий immutable 0.3.2 прошёл controlled renderer с 28 записями, всеми
-категориями, delayed/error/recovery, semantic colors и пятью просмотренными PNG
-(`artifacts/wish21-final-fixture/result.json`). На настоящей очереди 0.3.2 проверены
-keyboard, фильтры, история, навигация в существующую другую сессию и обратно без
-новых user messages (`artifacts/wish21-final-installed-r2/result.json`), но mouse/
-capture там **не PASS**: foreground guard отказал. WTS в 09:54 UTC подтвердил Locked
-(`artifacts/wish21-v033-desktop.json`); lock screen не обходился.
-0.3.4 дополнительно сохраняет видимое предупреждение о delivery Prepared/Sending/
-Unknown, не подменяя им назначение и не называя известный этап Unknown. Эту строку
-и итоговую видимую UI-проверку 0.3.4 ещё нужно пройти после разблокировки. До этого
-№21 не выдаётся за завершённую, `finish` не вызывается.
+**UI 0.3.4 проверен на установленном пакете.** 16 Node tests, TSX parse, build и
+actual installed RPC PASS (`artifacts/wish21-v034-rpc/result.json`). После настоящего
+ответа человека WTS подтвердил Unlocked; guard не обходился. Controlled immutable
+renderer PASS: 28 записей, все категории, delivery Unknown отдельно от native
+Unknown, delayed/error/recovery, semantic colors, восстановление скрытого sidebar,
+пять PNG (`artifacts/wish21-v034-projection-r2/result.json`). Actual installed TUI
+PASS: реальные keyboard/mouse в maximized native console, фильтры, обе страницы
+настоящей очереди с31записью, история, только выбранные подробности, переход в другую
+существующую сессию и обратно, шесть PNG, ноль новых user messages
+(`artifacts/wish21-v034-installed-r2/result.json`). Ключевые PNG просмотрены: одна
+правая очередь, читаемые подписи, красные blocked+причина, независимые ошибки и
+исторические записи доступны. Повреждённые source-названия №3/4 остаются прежним
+BSR-4b83e1bd29a737e3c09a60f7aa590d12; плагин не переписывает их.
+
+Сохраняемый evidence: `%LOCALAPPDATA%/boy-scout-opencode/evidence/wish-000021-0.3.4-verified-ui`
+(`installed`, `projection`, `rpc`, `release.json`). Старые blocked/failed попытки
+не подменяют этот PASS. Фильтры и повторный запуск — в runners ниже. Никаких реальных
+SM/delete/AInbox команд ради проверки не выполнялось. Результат в Chrome/Web/Desktop,
+другие размеры окна и собственно инфраструктурная сверка Unknown не проверялись.
 
 Штатный `wait` после сохранения source также отказал: старый test-wrapper request
 `c997095b09ea4ccba719d6b7b0284e1a` был прерван внешним timeout и остался нетерминальным
 `Executing`/projected Unknown. PID отсутствует, но это не доказательство исхода.
 Сохранён BSR-e220e18ad24ca677424584f504d56336; queue/lifecycle guard не менялся и
 не обходился. Поэтому №21 пока фактически **active**, не waiting. Для штатного
-завершения нужна адресная поддержанная сверка этой receipt владельцем очереди,
-помимо разблокировки Windows. Это отдельная инфраструктурная проблема, не UI patch.
+завершения нужна адресная поддержанная сверка этой receipt владельцем очереди.
+Для этого пользователь уже поставил отдельное пожелание №29 (проверено по canonical
+list); дубликат не создаётся. Это отдельная инфраструктурная проблема, не UI patch.
 
 Владелец — прежний проектный OpenCode-плагин `boy-scout-wishes`, а не TodoGraph.
 Список теперь один: в `sidebar.content`. `/wishes` переводит фокус в него;
