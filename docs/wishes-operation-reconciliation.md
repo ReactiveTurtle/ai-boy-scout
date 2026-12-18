@@ -1,5 +1,7 @@
 # Адресная сверка workspace operation — №29
 
+[Proposed, не согласовано: предложение workspace custody](wishes-custody-contract-proposal.md).
+
 ## Статус первого среза
 
 Owner API реализован и проверяется **в ветке №29**. До интеграции canonical main
