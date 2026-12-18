@@ -27,22 +27,40 @@ BSR-4b83e1bd29a737e3c09a60f7aa590d12; плагин не переписывает
 SM/delete/AInbox команд ради проверки не выполнялось. Результат в Chrome/Web/Desktop,
 другие размеры окна и собственно инфраструктурная сверка Unknown не проверялись.
 
-Штатный `wait` после сохранения source также отказал: старый test-wrapper request
+История задержки интеграции18Dec: штатный `wait` после сохранения source отказал — старый test-wrapper request
 `c997095b09ea4ccba719d6b7b0284e1a` был прерван внешним timeout и остался нетерминальным
 `Executing`/projected Unknown. PID отсутствует, но это не доказательство исхода.
 Сохранён BSR-e220e18ad24ca677424584f504d56336; queue/lifecycle guard не менялся и
-не обходился. Поэтому №21 пока фактически **active**, не waiting. Для штатного
-завершения нужна адресная поддержанная сверка этой receipt владельцем очереди.
-Для этого пользователь уже поставил отдельное пожелание №29 (проверено по canonical
+не обходился. На той контрольной точке №21 оставалась **active**, не waiting.
+Для штатного завершения требовалось адресное решение владельца очереди.
+Для этого пользователь поставил отдельное пожелание №29 (проверено по canonical
 list); дубликат не создаётся. Это отдельная инфраструктурная проблема, не UI patch.
 После UI PASS в ветку без конфликтов включена main5df588e (изменения git-worktrees
 №17). Повторены16tests/TSX parse/build и actual installed RPC0.3.4 — PASS
 (`artifacts/wish21-after-main-rpc/result.json`); пакет/fingerprint прежние, повторная
 установка не выполнялась. Canonical `finish` из основной копии **отказал** на том же
 guard. Затем canonical `block -DependsOn29` также отказал до перехода. Интеграции
-ветки №21 в main нет; фактическое состояние остаётся active, не done/blocked/waiting.
-После реализации №29 нужна отдельно подтверждённая адресная сверка исходного ID;
-ни исход старой команды, ни разрешение на его исправление из UI PASS не следуют.
+ветки №21 в main на той точке не было; состояние оставалось active, не done/blocked/waiting.
+Из UI PASS не следовало ни определение исхода старой команды, ни разрешение на его исправление.
+
+После отдельного адресного согласия человека исполнитель №29 применил штатный
+`resolve-interrupted` к original request `c997095b09ea4ccba719d6b7b0284e1a`:
+`OperationResolutions.sequence=1`, `resolvedAt=2026-12-18T15:13:20.1428422+00:00`.
+Это policy-решение `InterruptedUnknown`, `outcome=Unknown`, `historicalScopeProven=false`,
+не Quiescent/PASS, не повтор теста и не ручная правка receipt. Original lifecycle
+сохранён. Задача перешла в waiting; после ответа человека агент дождался освобождения
+прежнего pool-2 одним ограниченным one-shot wait/resume, без второго dispatcher
+или изменения чужих назначений. Canonical resume подтверждён18Dec21:04:46UTC.
+В ветку включена main da12e54 с owner API и публичной проекцией №29, без конфликтов;
+правила CONT-08…10 и source UI0.3.4 сохранены. Повторное resolve не вызывалось.
+После включения этой main повторены continuation contract/replay19cases,
+16plugin tests, TSX parse/build, `wishes-reconciliation-smoke.ps1`,
+`wishes-owner-resolution-smoke.ps1` и actual installed RPC0.3.4 — PASS.
+Финальный RPC: `artifacts/wish21-final-main-rpc/result.json`; version/fingerprint
+прежние. Инертные owner fixtures: `artifacts/wishes-reconciliation-proof/4109bcaa78bc460da45c6cf5c81df717`
+и `artifacts/wishes-owner-resolution-proof/46335a768cd643e785bf333b11c610cb`.
+Копии сохранены в external evidence как `final-main-rpc`, `reconciliation`,
+`owner-resolution`; проверяемые source/runners находятся в Git владельца.
 ИИ-концепт не генерировался: отдельного запроса на генерацию изображения не было;
 в evidence представлены только настоящие захваты native TUI.
 
