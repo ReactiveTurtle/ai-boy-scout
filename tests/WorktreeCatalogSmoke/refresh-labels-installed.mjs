@@ -40,8 +40,8 @@ try{
     await browser.route(`**/api/plugins/git-worktrees/projects/${project}/catalog{,/refresh}`,async route=>{
       if(route.request().method()==='POST')result.fixturePosts++;
       const currentMode=mode,body=structuredClone(response);
-      if(currentMode==='held'){await new Promise(r=>{release=r;heldStarted?.();});}
-      if(currentMode==='error')return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Controlled catalog unavailable'})});
+      if(currentMode==='held'||currentMode==='held-error'){await new Promise(r=>{release=r;heldStarted?.();});}
+      if(currentMode==='error'||currentMode==='held-error')return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Controlled catalog unavailable'})});
       return route.fulfill({contentType:'application/json',body:JSON.stringify(body)});
     });
     await browser.route(`**/api/plugins/git-worktrees/projects/${project}/sizes{,/refresh}`,route=>route.fulfill({contentType:'application/json',body:JSON.stringify(state.sizes)}));
@@ -75,15 +75,22 @@ try{
     await page.screenshot({path:join(out,'fixture-manual-delayed.png')});check('manual Enter uses inline UI-003 loader, unchanged time and duplicate guard');
     release();release=null;await ready();
     assert(!(await refresh.isDisabled()));assert.equal(await refresh.locator('.tg-button-spinner').count(),0);assert.equal(await time(),originalTime);
-    assert.equal(await widget.locator('.catalog-read-error').count(),0);check('manual request acknowledgement is not a new successful observation');
-    mode='error';await refresh.focus();await refresh.press('Space');await ready();
+    assert.equal(await widget.locator('.catalog-read-error').count(),0);
+    assert.equal(await widget.locator('.notice').count(),0);
+    assert.equal(await widget.evaluate(w=>w.notice),'');check('manual request acknowledgement adds neither a notice nor a new successful observation');
+    mode='held-error';started=pending();await refresh.focus();await refresh.press('Space');await started;
+    assert(await refresh.isDisabled());assert.equal(await refresh.locator('.tg-button-spinner').count(),1);
+    assert.equal(await time(),originalTime);assert.equal(await widget.locator('.notice').count(),0);
+    release();release=null;await ready();
     await widget.locator('.catalog-read-error').waitFor();assert.equal(await time(),originalTime);assert(!(await refresh.isDisabled()));
-    check('manual Space failure releases button, retains last-good time and retry');
+    assert.equal(await widget.locator('.notice').count(),0);
+    check('manual Space failure releases button, retains last-good time and retry without an acknowledgement notice');
     mode='success';response.observedAt='2026-12-17T11:30:00Z';response.snapshot.observedAt=response.observedAt;
     await refresh.focus();await refresh.press('Enter');await ready();
     await page.waitForFunction(()=>document.querySelector('tg-worktree-catalog').observedAt==='2026-12-17T11:30:00Z');
     assert.equal(await widget.locator('.catalog-read-error').count(),0);assert.equal(await widget.getByRole('searchbox').inputValue(),before.value);
-    check('only confirmed successful observation advances displayed date/time');
+    assert.equal(await widget.locator('.notice').count(),0);
+    check('only confirmed successful observation advances displayed date/time, without a redundant success notice');
     for(const seconds of [60,120,3600,5400,2.5]){
       response.intervalSeconds=seconds;await widget.evaluate(w=>w.load());await ready();
       assert.equal(await widget.locator('[data-refresh-interval]').innerText(),`Автообновление списка: ${refreshInterval(seconds)}`);

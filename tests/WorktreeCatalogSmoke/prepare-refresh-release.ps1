@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$PreviousPackagePath,
-    [Parameter(Mandatory=$true)][string]$Output
+    [Parameter(Mandatory=$true)][string]$Output,
+    [string]$ExpectedPreviousVersion = '2.3.15',
+    [string]$ExpectedVersion = '2.3.16'
 )
 $ErrorActionPreference = 'Stop'
 if (-not $env:BOY_SCOUT_VERIFY_SESSION) { throw 'Use invoke-verify.ps1.' }
@@ -13,7 +15,7 @@ if (Test-Path -LiteralPath $outputPath) { throw 'Use a new absent output.' }
 $manifestPath = 'src/Plugins/GitWorktrees/plugin.json'
 $old = [IO.File]::ReadAllText((Join-Path $previous 'plugin.json')) | ConvertFrom-Json
 $next = [IO.File]::ReadAllText([IO.Path]::GetFullPath($manifestPath)) | ConvertFrom-Json
-if ($old.id -cne 'git-worktrees' -or $old.version -cne '2.3.15' -or $next.version -cne '2.3.16') { throw 'Unexpected release identity.' }
+if ($old.id -cne 'git-worktrees' -or $next.id -cne 'git-worktrees' -or $old.version -cne $ExpectedPreviousVersion -or $next.version -cne $ExpectedVersion -or [Version]$next.version -le [Version]$old.version) { throw 'Unexpected release identity.' }
 $old.version = $next.version
 $old.releasedAt = $next.releasedAt
 if (($old | ConvertTo-Json -Depth 60 -Compress) -cne ($next | ConvertTo-Json -Depth 60 -Compress)) { throw 'UI-only release must preserve the complete existing manifest contract.' }
