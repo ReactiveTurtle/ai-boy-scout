@@ -1,12 +1,13 @@
 #requires -Version 7.5
 param(
-    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state')][string]$Action='list',
+    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state','inspect-operation','reconcile-operation','resolve-interrupted')][string]$Action='list',
     [string]$Reservation,
     [int]$Id, [string]$Title, [string]$Description, [string]$Status,
     [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID,
     [string]$Reason, [int[]]$DependsOn=@(), [string]$ExpectedBlock,
     [string]$IdleMessage, [ValidateSet('Sending','Sent','Unknown','NotSent')][string]$DeliveryState,
     [string]$OperationPath,
+    [string]$RequestId, [string]$ExpectedRevision, [switch]$AcceptUnknownScope,
     [switch]$Json, [ValidateRange(1,100)][int]$Limit=20, [ValidateRange(0,100000)][int]$Offset=0
 )
 $ErrorActionPreference='Stop'
@@ -20,7 +21,7 @@ function GitAt($dir) {
 $root = [IO.Path]::GetFullPath((Split-Path (GitAt $PSScriptRoot rev-parse --path-format=absolute --git-common-dir)))
 $queue = Join-Path $root '.agent-work/wishes'
 [void][IO.Directory]::CreateDirectory($queue)
-if ($Json -and $Action -notin @('list','status','check-block','lock-state')) { throw 'JSON supports read-only list/status/check-block and the lock-state command response.' }
+if ($Json -and $Action -notin @('list','status','check-block','lock-state','inspect-operation','reconcile-operation','resolve-interrupted')) { throw 'JSON supports list/status/check-block and typed operation responses.' }
 if ($Json) { [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } # Stable CLI transport, independent of the inherited Windows console code page.
 if ($Action -eq 'status') {
     # Release the existing registry lock before process/Task Scheduler reads.
@@ -43,7 +44,7 @@ function SaveWish($item, $state, [switch]$RecordEvent) {
     $target = Join-Path $queue $name
     $temp = Join-Path $queue ([guid]::NewGuid().ToString()+'.tmp')
     # The filename alone owns state. Publish metadata before the atomic transition.
-    [IO.File]::WriteAllText($temp,($item | Select-Object * -ExcludeProperty Status,File | ConvertTo-Json -Depth 6))
+    [IO.File]::WriteAllText($temp,($item | Select-Object * -ExcludeProperty Status,File | ConvertTo-Json -Depth 12))
     if ($item.File) {
         [IO.File]::Move($temp,$item.File,$true)
         if ($target -cne $item.File) { [IO.File]::Move($item.File,$target) }
@@ -105,8 +106,8 @@ try {
     }
     if ($Action -eq 'list') {
         $rows=@($items | Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Agent -or $_.Agent -eq $Agent) -and (!$Id -or $_.Id -eq $Id) } |
-            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,StateReason,History,File)
-        if ($Json) { ConvertTo-Json -InputObject $rows -Depth 6 -Compress } else { $rows }
+            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,OperationReconciliations,OperationResolutions,StateReason,History,File)
+        if ($Json) { ConvertTo-Json -InputObject $rows -Depth 12 -Compress } else { $rows }
         return
     }
     if ($Action -eq 'add') {
@@ -133,6 +134,10 @@ try {
     $active=@($items | Where-Object Status -eq active)
     if ($Action -eq 'resume' -and $task.Status -eq 'waiting' -and $task.WaitReturnState -in @('blocked','deferred')) {
         if ($task.Session -cne $Session) { throw 'Не совпадает владелец' }
+        if ($task.OperationResolutions -and ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch)) { throw 'Не совпадает исходный worktree или ветка решения владельца.' }
+        foreach ($operation in @($task.LockOperations | Where-Object { $_.phase -in @('Executing','Delegating') })) {
+            if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw 'Свидетельства исходной операции изменились; повторите inspect-operation. Решение владельца не отменяет свежую проверку.' }
+        }
         $returnState=$task.WaitReturnState
         $task | Add-Member -Force NoteProperty WaitReturnState ''
         SaveWish $task $returnState
@@ -168,6 +173,57 @@ try {
         return
     }
     if ($task.Session -cne $Session) { throw 'Не совпадает владелец' }
+    if ($Action -in @('inspect-operation','reconcile-operation','resolve-interrupted')) {
+        if ($RequestId -cnotmatch '^[a-f0-9]{32}$') { throw 'Укажите исходный -RequestId из истории задачи.' }
+        if ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает исходный worktree или ветка; восстановите identity перед сверкой.' }
+        if (@($task.LockOperations | Where-Object requestId -CEQ $RequestId).Count -ne 1) { throw 'Исходная операция не найдена или неоднозначна.' }
+        $snapshot=Get-WorkspaceReconciliationSystemSnapshot
+        $proof=Get-WorkspaceReconciliationProof $task $RequestId $root $snapshot
+        if ($Action -eq 'resolve-interrupted') {
+            if (!$AcceptUnknownScope -or [string]::IsNullOrWhiteSpace($Reason) -or $Reason.Length -gt 2000) { throw 'Нужны явные -AcceptUnknownScope и -Reason (до 2000 символов): историческая полнота scope не доказана; исход Unknown.' }
+            $resolutions=@($task.OperationResolutions | Where-Object { $_ })
+            $existing=@($resolutions | Where-Object { $_.coveredRequestIds -ccontains $RequestId } | Select-Object -Last 1)
+            if ($existing.Count) {
+                if ($existing[0].requestId -cne $RequestId -or $existing[0].originalRevision -cne $ExpectedRevision -or $existing[0].reason -cne $Reason -or !(Get-WorkspaceOwnerResolution $task $proof)) { throw 'Решение уже существует либо свидетельства изменились; сверьте original inspect/list. Новое решение и повтор команды не создавались.' }
+                $resolution=$existing[0]
+            } else {
+                if ($ExpectedRevision -cnotmatch '^[a-f0-9]{64}$' -or $ExpectedRevision -cne $proof.revision) { throw 'Наблюдение изменилось. Повторите inspect-operation по исходному ID; команда не повторялась.' }
+                if ($proof.reasonCode -cne 'LegacyScopeIncomplete') { throw 'Разрешён только LegacyScopeIncomplete при подтверждённых Absent/Free; остальные guards не отменяются.' }
+                if ($resolutions.Count -ge 1024) { throw 'Лимит истории решений; сохраните историю и согласуйте продолжение.' }
+                $resolution=[pscustomobject][ordered]@{contract='workspace-interruption-resolution-v1';requestId=$RequestId;coveredRequestIds=@($proof.scope.requestId);ownerSession=$Session;sequence=($resolutions.Count+1);resolvedAt=[DateTimeOffset]::UtcNow.ToString('o');originalRevision=$ExpectedRevision;sourceProofFingerprint=$proof.proofFingerprint;reasonCode=$proof.reasonCode;reason=$Reason;acceptUnknownScope=$true;decision='InterruptedUnknown';outcome='Unknown';historicalScopeProven=$false;warning='Прервано; исход неизвестен; закрыто владельцем. Историческая полнота scope не доказана.'}
+                $task | Add-Member -Force NoteProperty OperationResolutions (@($resolutions)+$resolution)
+                SaveWish $task $task.Status | Out-Null
+            }
+            if ($Json) { ConvertTo-Json -InputObject $resolution -Depth 12 -Compress } else { $resolution }
+            return
+        }
+        $history=@($task.OperationReconciliations | Where-Object { $_ })
+        $previous=@($history | Where-Object { $_.requestId -ceq $RequestId -and $_.revision -ceq $proof.revision } | Select-Object -Last 1)
+        $currentReasonCode=$proof.reasonCode
+        if ($Action -eq 'reconcile-operation') {
+            if ($ExpectedRevision -cnotmatch '^[a-f0-9]{64}$' -or $ExpectedRevision -cne $proof.revision) { throw 'Наблюдение изменилось. Повторите inspect-operation по исходному ID; команда не повторялась.' }
+            if (!$previous.Count) {
+                if ($history.Count -ge 1024) { throw 'Лимит истории сверок; сохраните историю и согласуйте продолжение.' }
+                $proof | Add-Member NoteProperty sequence ($history.Count+1)
+                $task | Add-Member -Force NoteProperty OperationReconciliations (@($history)+$proof)
+                SaveWish $task $task.Status | Out-Null
+            } else { $proof=$previous[0] }
+        }
+        $proof | Add-Member -Force NoteProperty persisted ($Action -eq 'reconcile-operation' -or $previous.Count -gt 0)
+        $proof | Add-Member -Force NoteProperty reasonCode $currentReasonCode
+        $resolution=Get-WorkspaceOwnerResolution $task $proof
+        $lastResolution=@($task.OperationResolutions | Where-Object { $_.coveredRequestIds -ccontains $RequestId } | Select-Object -Last 1)[0]
+        if (!$resolution -and $lastResolution -and $lastResolution.requestId -cne $RequestId) {
+            $rootProof=Get-WorkspaceReconciliationProof $task $lastResolution.requestId $root $snapshot
+            $resolution=Get-WorkspaceOwnerResolution $task $rootProof
+        }
+        $proof | Add-Member -Force NoteProperty lastResolution $lastResolution
+        $proof | Add-Member -Force NoteProperty transitionAllowed ([bool]($proof.transitionEligible -or $resolution))
+        $proof | Add-Member -Force NoteProperty transitionBasis $(if ($resolution) {'OwnerResolution'} elseif ($proof.transitionEligible) {'QuiescenceProof'} else {'None'})
+        $proof | Add-Member -Force NoteProperty historicalScopeProven $(if ($resolution) {$false} else {$null})
+        if ($Json) { ConvertTo-Json -InputObject $proof -Depth 12 -Compress } else { $proof }
+        return
+    }
     if ($Action -eq 'lock-state') {
         $op=Read-WorkspaceOperation $OperationPath
         if ($op.contract -cne 'workspace-operation-v1' -or $op.requestId -cnotmatch '^[a-f0-9]{32}$' -or $op.sessionId -cne $Session -or !(Test-WorkspaceProcessIdentity $op) -or (Get-WorkspaceLeaseState $OperationPath) -ne 'Held') { throw 'Не подтверждён исходный lifecycle команды.' }
@@ -177,6 +233,10 @@ try {
         if ([IO.Path]::GetFullPath($op.lockPath) -notin $allowed -or [IO.Path]::GetFullPath($OperationPath) -ne [IO.Path]::GetFullPath((Join-Path "$($op.lockPath).operations" "$($op.requestId).json"))) { throw 'Lifecycle находится вне ресурса задачи.' }
         if ($op.command.Length -gt 32768 -or $op.phase -notin @('Queued','Acquired','Delegating','Executing','Completed','Failed')) { throw 'Недопустимый lifecycle команды.' }
         $known=@($task.LockOperations | Where-Object requestId -CEQ $op.requestId | Select-Object -First 1)[0]
+        foreach ($resolution in @($task.OperationResolutions | Where-Object { $_.decision -ceq 'InterruptedUnknown' -and $_.outcome -ceq 'Unknown' })) {
+            $originals=@($task.LockOperations | Where-Object { $resolution.coveredRequestIds -ccontains $_.requestId })
+            if ($resolution.coveredRequestIds -cnotcontains $op.requestId -and @($originals | Where-Object command -CEQ $op.command).Count) { throw 'Точный повтор исходной Unknown-команды под новым UUID запрещён. Решение владельца разрешает управление задачей, не retry; отдельный human retry contract не реализован.' }
+        }
         if ($known -and ($known.command -cne $op.command -or $known.processId -ne $op.processId -or $known.processStartedAt -cne $op.processStartedAt -or $known.lockPath -cne $op.lockPath)) { throw 'Изменилась identity исходной команды.' }
         if (!$known -and @($task.LockOperations).Count -ge 256) { throw 'Лимит истории команд задачи; сохраните результат и согласуйте продолжение.' }
         $rest=@($task.LockOperations | Where-Object { $_ -and $_.requestId -cne $op.requestId })
@@ -190,8 +250,7 @@ try {
             if ($task.Status -notin @('active','blocked') -or ($task.Status -eq 'blocked' -and $task.Block.id -cne $op.requestId)) { throw 'Новая команда не может обойти действующую блокировку.' }
             $task | Add-Member -Force NoteProperty Block ([pscustomobject]@{id=$op.requestId;kind=$kind;reason=$(if ($kind -eq 'build-test.lock') {'Ожидание очереди сборок и тестов.'} else {'Ожидание очереди обновления приложения.'});dependsOn=@();createdAt=$op.createdAt;operationPath=$OperationPath;observation=$observation})
             $otherExecuting=@(foreach ($other in @($rest | Where-Object phase -EQ 'Executing')) {
-                $proof=Get-WorkspaceOperationObservation (Join-Path "$($other.lockPath).operations" "$($other.requestId).json")
-                if ($proof.state -in @('Executing','Unknown')) { $other }
+                if (!(Test-WorkspaceReconciledTransition $task $other $root)) { $other }
             })
             $target=if ($otherExecuting.Count) { 'active' } else { 'blocked' }
         } elseif ($op.phase -eq 'Acquired') {
@@ -238,10 +297,10 @@ try {
         return
     }
     if ($task.ResumeDelivery.state -in @('Prepared','Sending','Unknown') -and $task.Status -eq 'active') { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
-    if ($task.Status -eq 'active') {
-        foreach ($operation in @($task.LockOperations | Where-Object phase -EQ 'Executing')) {
-            $observation=Get-WorkspaceOperationObservation (Join-Path "$($operation.lockPath).operations" "$($operation.requestId).json")
-            if ($observation.state -in @('Executing','Unknown')) { throw 'Исходная команда выполняется либо её исход неизвестен. Сверьте результат; переход не останавливает процесс.' }
+    if ($task.Status -eq 'active' -or $Action -in @('resume','prepare-resume') -or ($Action -eq 'wait' -and $task.Status -in @('blocked','deferred') -and $task.OperationResolutions)) {
+        if ($task.OperationResolutions -and ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch)) { throw 'Не совпадает исходный worktree или ветка решения владельца.' }
+        foreach ($operation in @($task.LockOperations | Where-Object { $_.phase -in @('Executing','Delegating') })) {
+            if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw "Исходная команда выполняется либо её исход неизвестен. Выполните inspect-operation -Id $Id -Session $Session -RequestId $($operation.requestId). Для Quiescent — reconcile-operation; только для LegacyScopeIncomplete — явное решение resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope. Переход не останавливает процесс и не повторяет команду." }
         }
     }
     if ($Action -eq 'wait' -and $task.Status -in @('blocked','deferred')) {
@@ -277,7 +336,8 @@ try {
                 if ($check.state -ne 'Ready') { throw $check.message }
             } else {
                 $check=Get-WorkspaceOperationObservation $task.Block.operationPath
-                if ($check.state -notin @('Completed','Failed') -or $check.live) { throw 'Живую команду продолжает только исходный wrapper. Для ручного продолжения нужен подтверждённый завершённый lifecycle.' }
+                $original=@($task.LockOperations | Where-Object requestId -CEQ $task.Block.id | Select-Object -First 1)[0]
+                if (($check.state -notin @('Completed','Failed') -or $check.live) -and (!$original -or !(Test-WorkspaceReconciledTransition $task $original $root))) { throw 'Живую команду продолжает только исходный wrapper. Для ручного продолжения нужен terminal lifecycle либо сохранённая и заново подтверждённая адресная сверка quiescence.' }
             }
         }
         if ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает worktree или ветка.' }
