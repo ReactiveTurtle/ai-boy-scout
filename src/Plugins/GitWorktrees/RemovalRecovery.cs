@@ -10,7 +10,8 @@ public sealed record RemovalRecoveryProgress(Guid DecisionId, string State, stri
     string? Identity = null, string? Snapshot = null, long? InboxId = null, string? DeliveryError = null,
     string? Choice = null, Guid? ContinuedBy = null, bool ResolutionPending = false, string? ContentSnapshot = null, bool CancellationPending = false,
     bool? DeleteBranchOnContinuation = null, int ChoiceVersion = 0, string? PermanentSnapshot = null,
-    IReadOnlyList<RecoveryArchiveChoice>? DiscardArchives = null, int UpgradeVersion = 0);
+    IReadOnlyList<RecoveryArchiveChoice>? DiscardArchives = null, int UpgradeVersion = 0,
+    bool LocalDecision = false, IReadOnlyList<RemovalRecoveryProgress>? PreviousDecisions = null);
 public sealed record RecoveryArchiveChoice(Guid Id, string? CurrentVersion = null);
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed record CancelRecovery(Guid RequestId, Guid DecisionId);
@@ -47,12 +48,17 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
         var job = jobs[index];
         if (checkId == Guid.Empty) throw new ArgumentException("RequestId обязателен.");
         if (job.RecoveryChecks?.Contains(checkId) == true || job.State is "Continued" or "Reconciled") return true;
-        if (job.State != "Unknown") throw new InvalidOperationException("Проверка доступна только для прежнего неизвестного удаления.");
-        if (job.Recovery?.CancellationPending == true) throw new InvalidOperationException("Завершается отмена прежнего обращения AInbox. Новая проверка не начата; дождитесь подтверждения отмены.");
+        var legacy = !job.Request.ArchiveOnly && job.State is "AwaitingDecision" or "AwaitingDelivery" or "Deferred" && job.Archive is { LocalDecision: false };
+        if (job.State != "Unknown" && !legacy) throw new InvalidOperationException("Проверка доступна только для неизвестного исхода или прежнего внешнего ожидания удаления.");
         if (job.RecoveryChecks?.Count >= 100) throw new InvalidOperationException("Сохранено 100 проверок этой операции. Сохраните историю перед новой проверкой; ничего не удалялось.");
-        jobs[index] = job with { RecoveryChecks = [.. job.RecoveryChecks ?? [], checkId], Recovery = job.Recovery is { State: "Checking" or "AwaitingDelivery" or "AwaitingDecision" or "ApplyingDecision" or "PreparingPermanent" } ? job.Recovery : NewAssessment("Проверяем оставшиеся файлы. Удаление не запускается.", choiceVersion) }; return true;
+        jobs[index] = job with { State = "Unknown", RecoveryChecks = [.. job.RecoveryChecks ?? [], checkId], Recovery = job.Recovery is { LocalDecision: true, State: "Checking" or "ApplyingDecision" } ? job.Recovery : NewAssessment("Проверяем оставшиеся файлы. Удаление не запускается.", choiceVersion, job.Recovery) }; return true;
     }, token);
-    private static RemovalRecoveryProgress NewAssessment(string message, int version = 2) => new(Guid.NewGuid(), "Checking", message, ChoiceVersion: version);
+    private static RemovalRecoveryProgress NewAssessment(string message, int version = 2, RemovalRecoveryProgress? previous = null)
+    {
+        if (previous?.PreviousDecisions?.Count >= 100) throw new InvalidOperationException("Сохранено 100 предыдущих проверок. Сохраните историю перед новой проверкой; удаление не запускалось.");
+        return new(Guid.NewGuid(), "Checking", message, ChoiceVersion: version,
+            LocalDecision: true, PreviousDecisions: previous is null ? null : [.. previous.PreviousDecisions ?? [], previous with { PreviousDecisions = null }]);
+    }
     public Task PreparePermanent(Guid projectId, Guid id, CancelRecovery request, CancellationToken token) => PrepareChoices(projectId, id, request, token, 1);
     public async Task PrepareChoices(Guid projectId, Guid id, CancelRecovery request, CancellationToken token, int version = 2)
     {
@@ -62,7 +68,7 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
         if (job.Recovery.ChoiceVersion >= version && CanDeletePermanently(job) || job.Recovery.State == "PreparingPermanent") return;
         if (job.Recovery.State != "AwaitingDecision" || job.Recovery.Next is null || job.Recovery.ContentSnapshot is null)
             throw new InvalidOperationException("Сначала нужна подтверждённая проверка оставшихся файлов.");
-        if (!await Change(job, current => current with { Recovery = current.Recovery! with { State = "PreparingPermanent", DeliveryError = null, UpgradeVersion = version } }, token))
+        if (!await Change(job, current => current with { Recovery = NewAssessment("Проверяем остатки; удаление не запускается.", version, current.Recovery) }, token))
             throw new InvalidOperationException("Состояние изменилось. Подготовка не начата.");
     }
     public Task Cancel(Guid projectId, Guid id, CancelRecovery request, CancellationToken token)
@@ -71,11 +77,14 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
         if (request.RequestId == Guid.Empty || job.Recovery?.DecisionId != request.DecisionId) throw new InvalidOperationException("Проверка изменилась. Обновите состояние перед отменой.");
         if (job.State != "Unknown" || job.Recovery is null) throw new InvalidOperationException("Продолжение уже создано или проверка не начиналась. Перечитайте состояние удаления.");
         if (job.Recovery.State == "Canceled") return Task.CompletedTask;
-        return Change(job, current => current with { Recovery = current.Recovery! with { State = "Canceled", CancellationPending = current.Recovery!.State != "Checking", DeliveryError = null } }, token);
+        return Change(job, current => current with { Recovery = current.Recovery!.LocalDecision
+            ? current.Recovery with { State = "Canceled", DeliveryError = null }
+            : NewAssessment("Локальное продолжение отменено. Прежнее обращение сохранено без ответа и отмены.", previous: current.Recovery) with { State = "Canceled" } }, token);
     }
     private async Task<Inspection> Inspect(QueuedRemoval job, CancellationToken token)
     {
         await DemandEnabled(job, token);
+        if (job.ProcessStops?.Any(ProcessStops.Pending) == true) throw new InvalidOperationException("Сначала завершите или отмените запрос остановки процесса. Удаление не продолжается.");
         var root = await projects.RepositoryAsync(job.ProjectId, token);
         if (!PluginGit.Same(root, job.Repository) || !PluginGit.Same(await PluginGit.Required(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"], token), job.Common))
             throw new InvalidOperationException("Репозиторий проекта изменился. Прежняя операция не относится к новому адресу.");
@@ -142,9 +151,8 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
         return new("Files", archiveOnly ? "Сохраним оставшиеся файлы и изменения в новом ZIP. Worktree и ветка останутся на месте. Прежние ZIP заменятся только после проверки нового. Ранее удалённые файлы не восстановятся." : job.Request.Permanent ? "В папке остались файлы. Можно подтвердить их удаление навсегда без архива. Прежняя операция не повторяется." : "Сохраним оставшиеся файлы в ZIP и удалим рабочую копию. Ранее удалённые файлы в новый архив не попадут. Перед выполнением проверим, что состав не изменился.",
             remaining.Identity, PluginGit.Digest(remaining.Token + receiptToken), remaining.Token, permanentSnapshot, discard);
     }
-    private static string Address(QueuedRemoval job) => $"worktree-removal-recovery:{job.ProjectId:N}:{job.Request.RequestId:N}:{job.Recovery!.DecisionId:N}";
     private static IReadOnlyList<InboxChoiceOption> Options(QueuedRemoval job) => [
-        .. (job.Recovery!.Next is null || job.Recovery.ChoiceVersion >= 2 ? Array.Empty<InboxChoiceOption>() : new[] { new InboxChoiceOption("continue", job.Request.Permanent ? "Удалить навсегда" : job.Recovery.Next.CleanupMissing ? "Архивировать метаданные и убрать регистрацию" : "Архивировать остатки и продолжить", job.Request.Permanent ? "Удаление выбранных остатков без архива. Ветка и история сохранятся." : "Новое адресное удаление только проверенного текущего снимка. Неполный архив требует отдельного решения. Уже удалённое не восстанавливается.") }),
+        .. (job.Recovery!.Next is null || job.Recovery.ChoiceVersion >= 2 && !job.Recovery.Next.CleanupMissing ? Array.Empty<InboxChoiceOption>() : new[] { new InboxChoiceOption("continue", job.Recovery.Next.CleanupMissing ? "Архивировать метаданные и убрать регистрацию" : "Архивировать остатки и продолжить", "Новое адресное удаление только проверенного текущего снимка. Неполный архив требует отдельного решения. Уже удалённое не восстанавливается.") }),
         .. (CanArchiveOnly(job) ? new[] { new InboxChoiceOption("archive", "Архивировать без удаления worktree", "Сохранить текущие файлы и изменения в ZIP, не удаляя worktree или ветку. Выбранные прежние ZIP удалятся только после проверки нового.") } : Array.Empty<InboxChoiceOption>()),
         .. (CanDeletePermanently(job) ? new[] { job.Recovery.ChoiceVersion >= 2
             ? new InboxChoiceOption("permanent", "Удалить worktree", "Удалить оставшиеся файлы и регистрацию worktree. Существующие архивы сохраняются. Локальная ветка сохраняется, если отдельно не выбрано её удаление в TodoGraph.")
@@ -152,11 +160,6 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
         new("recheck", "Проверить заново", "Снова проверить квитанцию, Git и доступ после исправления причины; пока ничего не удалять."),
         new("defer", "Отложить", "Сохранить контекст и не повторять вопрос до явного возобновления."),
         new("cancel", "Не продолжать удаление", "Оставить остатки и архивы. Прежний неизвестный исход не объявляется успешным.")];
-    private static PublishChoiceRequest Draft(QueuedRemoval job) => new(Address(job), "TodoGraph · Продолжение прерванного удаления",
-        $"Проект: {job.ProjectId}\nРепозиторий: {job.Repository}\nКопия: {job.Request.Directory}\nВетка: {job.Request.ExpectedBranch ?? "Detached HEAD"}\nПрежняя операция: {job.Request.RequestId}\n\n{job.Recovery!.Message}\n\n" +
-        (job.Recovery.ChoiceVersion == 0 ? "Прежняя mutation не повторяется. Новое согласие относится только к проверенному текущему снимку. Ветка/история и прежние архивы сохраняются; ACL/Git lock не обходятся. Решение доступно в исходном меню удаления и очереди TodoGraph." : job.Recovery.ChoiceVersion == 1
-            ? $"Прежняя команда не повторяется. Продолжение архивирования сохраняет прежние ZIP. Удаление без архива после успеха удалит выбранные ZIP этой операции: {string.Join(", ", job.Recovery.DiscardArchives?.Select(file => file.Id) ?? [])}. Ветка сохраняется, если её удаление не выбрано отдельно в TodoGraph. Ограничения доступа и Git lock не обходятся."
-            : $"Архивирование не удаляет worktree или ветку. После проверки нового ZIP заменятся только выбранные прежние архивы: {string.Join(", ", job.Recovery.DiscardArchives?.Select(file => file.Id) ?? [])}. Удаление worktree сохраняет ZIP. Удаление ветки — отдельный выбор только при удалении worktree. Старые команды не повторяются, права и Git lock не обходятся."), null, Options(job));
     public async Task Reply(Guid projectId, Guid id, RemovalDecision request, CancellationToken token)
     {
         var job = Current(projectId, id); var recovery = job.Recovery;
@@ -166,26 +169,24 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
             if (request.DeleteBranch is { } selected && selected != (recovery.DeleteBranchOnContinuation ?? false)) throw new InvalidOperationException("Выбор удаления ветки уже принят для этого продолжения. Он не меняется задним числом.");
             return;
         }
-        if (job.State != "Unknown" || recovery.State != "AwaitingDecision" || recovery.InboxId is null || !Options(job).Any(option => option.Id == request.OptionId)) throw new InvalidOperationException("Адресное решение ещё не доставлено или уже изменилось.");
+        if (job.State != "Unknown" || !recovery.LocalDecision || recovery.State != "AwaitingDecision" || !Options(job).Any(option => option.Id == request.OptionId)) throw new InvalidOperationException("Проверка устарела. Сначала проверьте результат локально; прежнее обращение не изменяется.");
         await DemandEnabled(job, token);
         if (request.DeleteBranch is not null)
         {
             if (request.OptionId is not ("continue" or "permanent") || !CanDeleteBranch(job)) throw new InvalidOperationException("Выбор удаления ветки доступен только для подтверждённого продолжения удаления файлов именованного worktree.");
             // Owner-local execution choice belongs to this addressed decision, not to
             // the immutable old Unknown request or its mutation receipt.
-            if (!await Change(job, current => current with { Recovery = current.Recovery! with { DeleteBranchOnContinuation = request.DeleteBranch } }, token))
-                throw new InvalidOperationException("Проверка изменилась. Выбор ветки не применён; перечитайте состояние.");
         }
-        var inbox = services.GetService<IInboxChoiceRequests>() ?? throw new InvalidOperationException("AInbox не подключён; решение не отправлено.");
-        var reply = await inbox.ReplyAsync(recovery.InboxId.Value, request.OptionId, token);
-        if (reply.Id != recovery.InboxId || reply.ExternalId != Address(job) || reply.Reply?.OptionId != request.OptionId) throw new IOException("AInbox не подтвердил адресный ответ. Новый запрос не создавайте.");
-        await Change(job, current => current with { Recovery = current.Recovery! with { State = "ApplyingDecision", Choice = request.OptionId } }, token);
+        if (!await Change(job, current => current with { Recovery = current.Recovery! with { State = "ApplyingDecision", Choice = request.OptionId,
+            DeleteBranchOnContinuation = request.DeleteBranch ?? current.Recovery.DeleteBranchOnContinuation } }, token))
+            throw new InvalidOperationException("Проверка изменилась. Выбор не применён; перечитайте состояние.");
     }
     public async Task Synchronize(CancellationToken token)
     {
         foreach (var saved in store.Read().Where(job => job.Recovery is { ResolutionPending: true } or { CancellationPending: true } || job.State == "Unknown" && job.Recovery is { State: "Checking" or "AwaitingDelivery" or "AwaitingDecision" or "ApplyingDecision" or "PreparingPermanent" }))
         {
             var job = Current(saved.ProjectId, saved.Request.RequestId);
+            if (job.Recovery?.LocalDecision != true) continue; // Do not publish, answer, resolve, cancel or apply historical external requests.
             if (job.Recovery is not ({ ResolutionPending: true } or { CancellationPending: true }) && (job.State != "Unknown" || job.Recovery?.State is not ("Checking" or "AwaitingDelivery" or "AwaitingDecision" or "ApplyingDecision" or "PreparingPermanent"))) continue;
             if (!services.GetRequiredService<IPluginProjectScope>().Allows("git-worktrees", job.ProjectId)) continue;
             try { if ((await services.GetRequiredService<IPluginProjectSettings>().DisabledAsync(job.ProjectId, token)).Contains("git-worktrees")) continue; }
@@ -201,10 +202,10 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or KeyNotFoundException)
                     { inspection = new("Repair", "Проверка не подтверждена. Удаление не выполнялось. " + error.Message); }
                     await Change(job, current => current with { State = inspection.Mode == "Absent" ? "Reconciled" : "Unknown", Recovery = current.Recovery! with {
-                        State = inspection.Mode == "Absent" ? "Resolved" : "AwaitingDelivery", Message = inspection.Message, Identity = inspection.Identity, Snapshot = inspection.Snapshot, ContentSnapshot = inspection.ContentSnapshot,
+                        State = inspection.Mode == "Absent" ? "Resolved" : "AwaitingDecision", Message = inspection.Message, Identity = inspection.Identity, Snapshot = inspection.Snapshot, ContentSnapshot = inspection.ContentSnapshot,
                         PermanentSnapshot = inspection.PermanentSnapshot, DiscardArchives = inspection.DiscardArchives,
                          Next = inspection.Mode is "Files" or "Registration" ? new(Guid.NewGuid(), PluginGit.Address(job.Request.Directory), job.Request.ExpectedHead, job.Request.ExpectedBranch,
-                             CleanupMissing: !job.Request.Permanent && inspection.Mode == "Registration",
+                              CleanupMissing: inspection.Mode == "Registration",
                               ArchiveUnavailable: current.Recovery!.ChoiceVersion < 2 && !job.Request.Permanent && !job.Request.ArchiveWorktree && inspection.Mode == "Files",
                               ArchiveWorktree: current.Recovery!.ChoiceVersion < 2 && !job.Request.Permanent && job.Request.ArchiveWorktree && inspection.Mode == "Files",
                               Permanent: current.Recovery!.ChoiceVersion < 2 && job.Request.Permanent,
@@ -213,35 +214,9 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
                     if (job.State != "Unknown" || job.Recovery?.State is not ("AwaitingDelivery" or "AwaitingDecision")) continue;
                 }
                 var recovery = job.Recovery!;
-                var inbox = services.GetService<IInboxChoiceRequests>() ?? throw new IOException("AInbox не подключён. Проверка сохранена; восстановите штатное подключение для решения.");
-                var addressed = await inbox.PublishAsync(Draft(job), ct);
-                if (addressed.ExternalId != Address(job) || recovery.InboxId is { } known && known != addressed.Id) throw new IOException("AInbox вернул другое адресное обращение.");
-                if (recovery.State == "PreparingPermanent")
-                {
-                    if (addressed.Status is "pending" or "answered") await inbox.CancelAsync(addressed.Id, ct);
-                    else if (addressed.Status != "cancelled") throw new IOException("Прежнее решение уже применено. Перечитайте исходную операцию; новый вариант не подготовлен.");
-                    await Change(job, current => current with { Recovery = NewAssessment("Проверяем остатки и ZIP. Удаление не запускается.", recovery.UpgradeVersion == 0 ? 1 : recovery.UpgradeVersion) }, ct);
-                    continue;
-                }
-                if (recovery.CancellationPending)
-                {
-                    if (addressed.Status is "pending" or "answered") await inbox.CancelAsync(addressed.Id, ct);
-                    await Change(job, current => current with { Recovery = current.Recovery! with { CancellationPending = false, InboxId = addressed.Id, DeliveryError = null } }, ct); continue;
-                }
-                if (recovery.ResolutionPending)
-                {
-                    await inbox.ResolveAsync(addressed.Id, recovery.Choice!, "applied", recovery.Message, ct);
-                    await Change(job, current => current with { Recovery = current.Recovery! with { ResolutionPending = false, DeliveryError = null } }, ct); continue;
-                }
-                await Change(job, current => current with { Recovery = current.Recovery! with { State = addressed.Reply is null ? "AwaitingDecision" : "ApplyingDecision", InboxId = addressed.Id, DeliveryError = null } }, ct);
-                job = Current(job.ProjectId, job.Request.RequestId); recovery = job.Recovery!;
-                if (job.State != "Unknown" || recovery.State is not ("AwaitingDecision" or "ApplyingDecision")) continue;
-                if (addressed.Status == "cancelled")
-                { await Change(job, current => current with { Recovery = current.Recovery! with { State = "Canceled", DeliveryError = null } }, ct); continue; }
-                if (addressed.Status == "rejected")
-                { await Change(job, current => current with { Recovery = NewAssessment("Прежнее согласие не применено. Проверяем изменённое состояние заново.") }, ct); continue; }
-                var choice = addressed.Reply?.OptionId;
-                if (choice is null || addressed.Status is not ("answered" or "applied")) continue;
+                if (job.State != "Unknown" || recovery.State != "ApplyingDecision") continue;
+                var choice = recovery.Choice;
+                if (choice is null) continue;
                 if (!Options(job).Any(option => option.Id == choice)) throw new IOException("Ответ не относится к текущей проверке.");
                 if (choice is "continue" or "permanent" or "archive")
                 {
@@ -267,35 +242,34 @@ public sealed class RemovalRecovery(RemovalQueueStore store, IPluginProjectConte
                     if (fresh.Snapshot != recovery.Snapshot || fresh.Identity != recovery.Identity || fresh.Mode != (next.CleanupMissing || job.Request.Permanent && recovery.ContentSnapshot is null ? "Registration" : "Files") ||
                         choice is "permanent" or "archive" && (fresh.PermanentSnapshot != recovery.PermanentSnapshot || !(fresh.DiscardArchives ?? []).SequenceEqual(recovery.DiscardArchives ?? [])))
                     {
-                        await inbox.ResolveAsync(addressed.Id, choice, "rejected", "Состояние изменилось после проверки; прежнее согласие не применено. Проверьте снова.", ct);
-                        await Change(job, current => current with { Recovery = NewAssessment("Состояние изменилось. Проверяем заново; файлы не удалялись.") }, ct); continue;
+                        await Change(job, current => current with { Recovery = NewAssessment("Состояние изменилось. Проверяем заново; файлы не удалялись.", recovery.ChoiceVersion, current.Recovery) }, ct); continue;
                     }
                     await DemandEnabled(job, ct);
                     await store.Change(jobs =>
                     {
                         var index = jobs.FindIndex(value => value.ProjectId == job.ProjectId && value.Request.RequestId == job.Request.RequestId);
                         if (index < 0 || jobs[index].State != "Unknown" || jobs[index].Recovery?.DecisionId != recovery.DecisionId || jobs[index].Recovery?.State != "ApplyingDecision") return false;
+                        if (jobs[index].ProcessStops?.Any(ProcessStops.Pending) == true) throw new InvalidOperationException("Появился ожидающий запрос остановки процесса. Сначала завершите или отмените его и проверьте результат заново.");
                         if (jobs.Any(value => value.Request.RequestId != job.Request.RequestId && PluginGit.Same(value.Request.Directory, job.Request.Directory) && value.State is "Unknown" or "Waiting" or "Running" or "Deferred" or "AwaitingDelivery" or "AwaitingDecision")) throw new InvalidOperationException("Для этого пути есть другая незавершённая операция. Она не будет скрыта или повторена.");
                         if (jobs.Count >= 1000) throw new InvalidOperationException("Достигнут лимит истории очереди. Продолжение не создано; сохраните историю перед освобождением места.");
                         jobs.Add(new(job.ProjectId, job.Repository, job.Common, next, recovery.Identity!, DateTimeOffset.UtcNow,
                               Message: "Новое подтверждённое продолжение прерванного удаления. Прежняя mutation не повторяется.",
                               Archive: next.ArchiveUnavailable || next.ArchiveWorktree || next.ArchiveOnly || next.Permanent ? new([], FailedAttemptsToDiscard: choice == "permanent" && recovery.ChoiceVersion == 1 ? recovery.DiscardArchives?.Select(file => file.Id).ToArray() : null) : null,
                               RecoveryOf: job.Request.RequestId, RecoverySnapshot: choice == "permanent" ? recovery.PermanentSnapshot : recovery.ContentSnapshot));
-                        jobs[index] = jobs[index] with { State = "Continued", Recovery = recovery with { State = "Continued", Choice = choice, ContinuedBy = next.RequestId, ResolutionPending = true } }; return true;
+                        jobs[index] = jobs[index] with { State = "Continued", Recovery = recovery with { State = "Continued", Choice = choice, ContinuedBy = next.RequestId } }; return true;
                     }, ct);
                 }
                 else
                 {
-                    await inbox.ResolveAsync(addressed.Id, choice, "applied", "Выбор сохранён; удаление не запускалось.", ct);
-                    await Change(job, current => current with { Recovery = choice == "recheck" ? NewAssessment("Повторяем системную проверку после решения пользователя.") : current.Recovery! with { State = choice == "defer" ? "Deferred" : "Canceled", Choice = choice, DeliveryError = null } }, ct);
+                    await Change(job, current => current with { Recovery = choice == "recheck" ? NewAssessment("Повторяем системную проверку после решения пользователя.", recovery.ChoiceVersion, current.Recovery) : current.Recovery! with { State = choice == "defer" ? "Deferred" : "Canceled", Choice = choice, DeliveryError = null } }, ct);
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception error) when (error is IOException or HttpRequestException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException or OperationCanceledException)
             {
                 await Change(job, current => current with { Recovery = current.Recovery! with {
-                    State = current.Recovery!.State is "Continued" or "Resolved" or "Canceled" or "PreparingPermanent" ? current.Recovery.State : "AwaitingDelivery",
-                    DeliveryError = "Проверка / доставка решения не подтверждена: " + error.Message } }, token);
+                    State = current.Recovery!.State is "Continued" or "Resolved" or "Canceled" ? current.Recovery.State : "AwaitingDecision",
+                    Next = null, DeliveryError = "Проверка не подтверждена. Исправьте причину и нажмите «Проверить результат»: " + error.Message } }, token);
             }
         }
     }

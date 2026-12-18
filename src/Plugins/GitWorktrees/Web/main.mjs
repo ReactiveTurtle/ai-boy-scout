@@ -11,13 +11,13 @@ class RemoveWorktree extends RemovalQueueWidget {
   get pausedArchive() { return this.context.tree?.available === true && this.context.tree?.exists === true && this.job?.archiveWorktree && !this.job.archive?.deletionStarted && !this.job.archive?.canRetry && !this.job.archive?.localRetry && ['AwaitingDecision', 'AwaitingDelivery', 'Deferred'].includes(this.job.state); }
   get recovering() { return this.job?.state === 'Unknown'; }
   get recoveryCanceled() { return this.recovering && this.job.recovery?.state === 'Canceled'; }
-  get progressing() { return !!this.acceptedRemoval || this.job?.state === 'Running' || this.recovering && ['ApplyingDecision', 'PreparingPermanent'].includes(this.job.recovery?.state); }
+  get progressing() { return !!this.acceptedRemoval || this.job?.state === 'Running' || this.recovering && this.job.recovery?.localDecision && this.job.recovery?.state === 'ApplyingDecision'; }
   get progressPermanent() { return this.acceptedRemoval ? this.acceptedRemoval.mode === 'permanent' : this.job?.permanent === true; }
   get progressColor() { return this.acceptedRemoval?.mode === 'cancel' ? 'gray' : this.progressPermanent ? 'red' : 'yellow'; }
   get progressLabel() { return this.acceptedRemoval?.mode === 'cancel' ? 'Отменяем…' : this.job?.state === 'Running' ? this.progressPermanent ? 'Удаляем…' : 'Архивируем…' : this.recovering && this.job.recovery?.state === 'PreparingPermanent' ? 'Проверяем…' : 'Ожидаем запуска…'; }
   removalAccepted(requestId, mode) { this.acceptedRemoval = { requestId, mode, decisionId: this.job?.recovery?.decisionId ?? this.job?.archive?.decisionId, mutationId: this.job?.archive?.mutationId }; }
   get processStopPending() { return this.job?.processStops?.some(stop => stop.cancellationPending || ['AwaitingDelivery', 'AwaitingDecision', 'Executing', 'CloseRequested', 'StopRequested'].includes(stop.state)); }
-  get retryReady() { return this.pausedArchive && !this.processStopPending && (this.job.state === 'Deferred' || this.job.state === 'AwaitingDecision' && !!this.job.archive?.inboxId); }
+  get retryReady() { return this.pausedArchive && !this.processStopPending; }
   get cleanupMissing() { return this.removalMode === 'registration'; }
   get confirmedMissing() { return this.context.tree?.exists === false && this.context.tree?.missingConfirmed === true; }
   get savedArchive() { return this.context.tree?.savedArchives?.[0]; }
@@ -168,10 +168,10 @@ class RemoveWorktree extends RemovalQueueWidget {
       ${this.recoveryCanceled ? html`<span class="hint" role="status">Продолжение отменено</span>` : nothing}
       ${this.job?.state === 'Waiting' ? html`<button @click=${() => this.cancelJob(this.job)} ?disabled=${this.busy || !!this.pending || !!this.queueError}>Убрать из очереди</button>` : nothing}
     </div>`}
-    ${this.pausedArchive && !this.retryReady ? html`<p class="hint">${this.processStopPending ? 'Сначала завершите или отмените запрос остановки процесса.' : this.job.archive?.deliveryError ?? 'Повтор архивирования ожидает подтверждения исходного решения. Проверьте состояние в очереди удаления.'}</p>` : nothing}
+    ${this.pausedArchive ? html`<p class="decision-guidance">${this.removalCause(this.job)}</p>${this.processStopPending ? html`<p class="hint">Сначала завершите или отмените запрос остановки процесса.</p>` : nothing}` : nothing}
     ${!this.removalOpen && needsDecision && !this.pausedArchive && !this.recovering && !this.progressing ? html`<div class="row-decision">${this.decisionActions(this.job)}</div>` : nothing}
     ${!this.removalOpen && (this.pending || this.error || this.notice) ? html`<div class="removal-feedback">${this.messages()}</div>` : nothing}
-    ${this.job?.archive?.inboxCleanupError ? html`<p class="hint" role="status">${this.job.archive.inboxCleanupError} Повтор удаления от этого не зависит; закрытие прежнего обращения будет проверено в фоне.</p>` : nothing}
+    ${this.job?.archive?.inboxCleanupError ? html`<p class="hint" role="status">${this.job.archive.inboxCleanupError} Прежнее обращение сохранено без нового ответа и отмены; локальный повтор от AInbox не зависит.</p>` : nothing}
     <dialog class="removal-dialog" aria-labelledby="removal-title" @close=${() => { this.removalOpen = false; this.archiveSelection = null; }}>
     <div class="toolbar removal-heading"><h2 id="removal-title">${this.cleanupMissing ? 'Удалить регистрацию из Git?' : this.removalMode === 'permanent' ? 'Удалить worktree?' : this.pausedArchive || this.recovering ? 'Продолжить архивирование?' : 'Архивировать worktree?'}</h2>${uiButton({ label: 'Закрыть', variant: 'outlined', color: 'gray', onClick: () => this.closeRemoval() })}</div>
     <div class="removal-target"><strong>${this.context.tree?.branch ?? 'Detached HEAD'}</strong><p class="path">${this.context.tree?.path}</p></div>

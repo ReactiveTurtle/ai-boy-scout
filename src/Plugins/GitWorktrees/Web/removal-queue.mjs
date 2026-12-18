@@ -111,24 +111,24 @@ export class RemovalQueueWidget extends PluginWidget {
   }
   recoveryActions(job, { permanentMode = false, showAuxiliary = true } = {}) {
     const recovery = job.recovery, blocked = this.busy || !!this.pending || !!this.queueError || !!this.acceptedRemoval;
-    const loading = ['Checking', 'ApplyingDecision', 'PreparingPermanent'].includes(recovery?.state) || recovery?.state === 'AwaitingDelivery' && !recovery.deliveryError;
-    const ready = recovery?.state === 'AwaitingDecision' && !!recovery.inboxId;
+    const loading = recovery?.localDecision && ['Checking', 'ApplyingDecision'].includes(recovery?.state);
+    const ready = recovery?.localDecision && recovery?.state === 'AwaitingDecision';
     return html`<section class="archive-decision removal-decision" aria-label="Проверка прерванного удаления" aria-busy=${loading}>
       ${showAuxiliary ? html`<strong>${icon('warning')}Прежняя операция прервана</strong>` : nothing}
-      ${permanentMode ? html`<tg-alert tone="warning" heading="Рабочая копия будет удалена" message="Удалим оставшиеся файлы и регистрацию worktree. Существующие ZIP сохранятся. Изменения после последнего архива в них не попадут."></tg-alert>` : html`<p class="decision-guidance">${showAuxiliary ? recovery?.message ?? 'Сначала проверим, какие файлы остались.' : 'Сохраним оставшиеся файлы и изменения в новом ZIP. Worktree и ветка останутся на месте. Прежние ZIP заменятся только после проверки нового.'}</p>`}
+      ${permanentMode && recovery?.canContinue ? html`<tg-alert tone="warning" heading="Рабочая копия будет удалена" message="Удалим оставшиеся файлы и регистрацию worktree. Существующие ZIP сохранятся. Изменения после последнего архива в них не попадут."></tg-alert>` : nothing}
+      <p class="decision-guidance">${recovery?.message ?? 'Сначала проверим, какие файлы остались.'}</p>
       ${loading ? html`<span class="preloader" role="status" aria-label="Проверка прерванного удаления"></span>` : nothing}
       ${recovery?.state === 'ApplyingDecision' ? html`<p role="status">Решение принято. Проверяем оставшиеся файлы перед удалением.</p>` : nothing}
-      ${recovery?.deliveryError ? html`<p class="error" role="alert">${recovery.deliveryError}</p><p>Восстановите подключение AInbox. Сверим тот же запрос, не создавая новую операцию.</p>` : nothing}
+      ${recovery?.localDecision && recovery?.deliveryError ? html`<p class="error" role="alert">${recovery.deliveryError}</p>` : nothing}
+      ${recovery && !recovery.localDecision ? html`<p class="hint">Прежнее обращение${recovery.inboxId ? ` AInbox № ${recovery.inboxId}` : ''} сохранено без ответа и отмены. Локальная проверка не повторяет удаление.</p>` : nothing}
       ${permanentMode && recovery?.canContinue ? this.recoveryBranchChoice(job, blocked) : nothing}
-      ${permanentMode && recovery?.canContinue && recovery.canDeleteBranch ? html`<p class="hint">${this.recoveryDeleteBranch(job) ? 'Локальная ветка удалится. Неслитые коммиты без других ссылок могут быть потеряны; сохранённые архивы останутся.' : 'Локальная ветка сохранится.'}</p>` : !permanentMode ? html`<p class="hint">Удалить ветку можно только при удалении worktree.</p>` : nothing}
-      ${!recovery || ['Deferred', 'Canceled'].includes(recovery.state) ? html`${recovery ? html`<p class="hint">${recovery.cancellationPending ? 'Сверяем закрытие прежнего запроса. Новая проверка пока недоступна.' : 'Удаление сейчас не выполняется. Можно заново проверить оставшиеся файлы.'}</p>` : nothing}<button class="decision-retry" @click=${() => this.checkRecovery(job)} ?disabled=${blocked || !!recovery?.cancellationPending}>${icon('refresh')}Проверить остатки</button>` : ready ? html`
+      ${permanentMode && recovery?.canContinue && recovery.canDeleteBranch ? html`<p class="hint">${this.recoveryDeleteBranch(job) ? 'Локальная ветка удалится. Неслитые коммиты без других ссылок могут быть потеряны; сохранённые архивы останутся.' : 'Локальная ветка сохранится.'}</p>` : !permanentMode && recovery?.canContinue ? html`<p class="hint">Удалить ветку можно только при удалении worktree.</p>` : nothing}
+      ${!recovery || !recovery.localDecision || ['Deferred', 'Canceled'].includes(recovery.state) ? html`${uiButton({ label: 'Проверить результат', icon: 'refresh', color: 'gray', variant: 'outlined', disabled: blocked, onClick: () => this.checkRecovery(job) })}` : ready ? html`
         <div class="actions decision-actions">
-          ${recovery.canContinue ? uiButton({ label: permanentMode ? 'Удалить worktree' : recovery.cleanupMissing ? 'Проверить регистрацию' : 'Продолжить архивирование', color: permanentMode ? 'red' : 'yellow', variant: 'fill', icon: permanentMode ? 'delete_forever' : 'inventory_2', disabled: blocked, onClick: () => recovery.choiceVersion < 2 || recovery.choiceVersion === undefined ? this.preparePermanentRecovery(job) : this.chooseRecovery(job, permanentMode ? 'permanent' : recovery.canArchiveOnly ? 'archive' : 'recheck') }) : html`<button class="decision-retry" @click=${() => this.chooseRecovery(job, 'recheck')} ?disabled=${blocked}>${icon('refresh')}Проверить остатки</button>`}
+          ${recovery.canContinue ? uiButton({ label: recovery.cleanupMissing ? 'Завершить очистку регистрации' : permanentMode ? 'Удалить worktree' : 'Продолжить архивирование', color: permanentMode ? 'red' : 'yellow', variant: 'fill', icon: permanentMode ? 'delete_forever' : 'inventory_2', disabled: blocked, onClick: () => recovery.cleanupMissing ? this.chooseRecovery(job, 'continue') : recovery.choiceVersion < 2 || recovery.choiceVersion === undefined ? this.preparePermanentRecovery(job) : this.chooseRecovery(job, permanentMode ? 'permanent' : recovery.canArchiveOnly ? 'archive' : 'recheck') }) : nothing}
+          ${uiButton({ label: 'Проверить результат', icon: 'refresh', color: 'gray', variant: 'outlined', disabled: blocked, onClick: () => this.checkRecovery(job) })}
         </div>
-        ${showAuxiliary ? html`<div class="actions"><button @click=${() => this.chooseRecovery(job, 'defer')} ?disabled=${blocked}>Отложить</button><button @click=${() => this.chooseRecovery(job, 'cancel')} ?disabled=${blocked}>Отменить продолжение</button></div>` : nothing}` : recovery?.state === 'AwaitingDelivery' ? html`
-        <p class="hint">Ожидаем подтверждения запроса в AInbox. Удаление пока не запускается.</p>
-        ${recovery.deliveryError ? html`<button @click=${() => refreshQueue(this.projectId)} ?disabled=${blocked}>Проверить состояние запроса</button>` : nothing}
-        ${showAuxiliary ? html`<button @click=${() => this.cancelRecovery(job)} ?disabled=${blocked}>Отменить продолжение</button>` : nothing}` : nothing}
+        ${showAuxiliary ? html`<div class="actions"><button @click=${() => this.chooseRecovery(job, 'defer')} ?disabled=${blocked}>Отложить</button><button @click=${() => this.chooseRecovery(job, 'cancel')} ?disabled=${blocked}>Отменить продолжение</button></div>` : nothing}` : nothing}
       ${showAuxiliary ? html`<button class="decision-problems" @click=${() => this.openProblems(job)}>Подробности предыдущей попытки</button>${this.problems(job, nothing)}` : nothing}
     </section>`;
   }
@@ -142,7 +142,7 @@ export class RemovalQueueWidget extends PluginWidget {
     if (optionId === 'delete-rest' && !confirm(`Удалить доступные остатки БЕЗ ПОЛНОГО АРХИВА?\n\n${job.directory}\n\nНе все данные сохранены. Незаархивированные файлы будут безвозвратно потеряны. Решение действует только на эту копию и проверенный снимок. Ветка и общая история сохраняются; цели ссылок не удаляются.`)) return;
     if (await this.mutate(`removal-queue/${job.requestId}/decision`, { decisionId: job.archive.decisionId, optionId, ...(cleanupFailedAttempts ? { cleanupFailedAttempts: true } : {}), ...(deleteBranch !== null ? { deleteBranch } : {}) })) {
       if (cleanupFailedAttempts) { this.removalAccepted?.(job.requestId, 'archive'); this.closeRemoval?.(); }
-      this.notice = cleanupFailedAttempts ? '' : 'Ответ принят AInbox. Проверка и результат — в исходной операции.'; await refreshQueue(this.projectId, true);
+      this.notice = cleanupFailedAttempts ? '' : 'Выбор сохранён. Проверка и результат — в исходной операции.'; await refreshQueue(this.projectId, true);
     }
   }
   async deletePermanently(job) {
@@ -194,6 +194,7 @@ export class RemovalQueueWidget extends PluginWidget {
       <div class="toolbar"><h2>Проблемы удаления</h2><button autofocus @click=${event => event.target.closest('dialog').close()}>Закрыть</button></div>
       <p class="path">${job.directory}</p>${this.jobMessage(job, { showCause: true })}${users}
       ${job.archive?.previousDecisions?.length ? html`<h3>Предыдущие ожидания</h3><ul>${job.archive.previousDecisions.map(item => html`<li><p>${item.message}</p><p class="hint">Исходное ожидание: <code>${item.decisionId}</code>${item.inboxId ? ` · AInbox № ${item.inboxId}` : ''}</p></li>`)}</ul>` : nothing}
+      ${job.recovery?.previousDecisions?.length ? html`<h3>Предыдущие проверки</h3><ul>${job.recovery.previousDecisions.map(item => html`<li><p>${item.message}</p><p class="hint">Исходная проверка: <code>${item.decisionId}</code>${item.inboxId ? ` · AInbox № ${item.inboxId}` : ''}</p></li>`)}</ul>` : nothing}
     </dialog>` : nothing;
   }
   jobMessage(job, { showCause = false } = {}) {
@@ -260,6 +261,19 @@ export class RemovalQueueWidget extends PluginWidget {
     const ready = directRetry ? job.archive.canRetry : job.state === 'Deferred' || job.state === 'AwaitingDecision' && !!job.archive?.inboxId;
     const newRisk = !job.permanent && !job.archiveWorktree && job.archive?.decisionKind === 'incomplete';
     const deliveryId = `removal-delivery-${job.requestId}`;
+    if (!job.archiveOnly && !directRetry) return html`<section class="archive-decision removal-decision" aria-label="Результат удаления worktree">
+      <strong>${icon('warning')}Удаление не завершилось</strong><p class="decision-guidance decision-reason">${this.removalCause(job)}</p>
+      ${job.archive?.localDecision && job.state === 'Deferred' ? html`
+        <p>Операция отложена. Перед продолжением заново проверим данные и архив; прежнее согласие на неполный архив не переносится.</p>
+        ${uiButton({ label: 'Повторить', icon: 'refresh', color: 'gray', variant: 'outlined', disabled: blocked || stopPending, onClick: () => this.resume(job) })}` : job.archive?.localDecision && job.archive?.decisionKind === 'incomplete' ? html`
+        <p>Не все данные сохранены. Удаление без полного архива требует отдельного согласия только на проверенный снимок этой копии.</p>
+        <div class="actions">${newRisk ? uiButton({ label: 'Удалить без полного архива…', icon: 'delete_forever', color: 'red', variant: 'fill-outlined', disabled: blocked || stopPending, onClick: () => this.choose(job, 'delete-rest') }) : nothing}
+        ${uiButton({ label: 'Повторить', icon: 'refresh', color: 'gray', variant: 'outlined', disabled: blocked || stopPending, onClick: () => this.choose(job, 'retry') })}
+        ${uiButton({ label: 'Отменить продолжение', color: 'gray', variant: 'outlined', disabled: blocked || stopPending, onClick: () => this.cancelJob(job) })}</div>` : html`
+        <p class="hint">Прежнее ожидание сохранено${job.archive?.inboxId ? ` · AInbox № ${job.archive.inboxId}` : ''}. Локальная проверка не отвечает и не отменяет обращение.</p>
+        ${uiButton({ label: 'Проверить результат', icon: 'refresh', color: 'gray', variant: 'outlined', disabled: blocked || stopPending, onClick: () => this.checkRecovery(job) })}`}
+      <button class="decision-problems" @click=${() => this.openProblems(job)}>Подробности предыдущей попытки</button>${this.problems(job, users)}
+    </section>`;
     return html`<section class="archive-decision removal-decision" aria-label="Решение об удалении worktree">
       <strong>${icon('warning')}Удаление не завершилось</strong>
       <p class="decision-guidance decision-reason">${this.removalCause(job)}</p>
@@ -320,9 +334,9 @@ class RemovalQueuePanel extends RemovalQueueWidget {
           ${job.cleanupMissing ? html`<p class="hint">Только регистрация отсутствующей папки. Ветка и история сохраняются.</p>` : nothing}
           ${job.archivePath ? html`<details><summary>Архив метаданных Git</summary><p class="path"><code>${job.archivePath}</code></p></details>` : nothing}
            ${job.archive?.archives.length ? html`<p class="hint">История архивов</p>${job.archive.archives.map(file => this.archiveView(job, file))}` : nothing}
-           ${job.archive?.inboxCleanupError ? html`<p class="hint" role="status">${job.archive.inboxCleanupError} Закрытие прежнего обращения будет проверено в фоне; повтор удаления от этого не зависит.</p>` : nothing}
+            ${job.archive?.inboxCleanupError ? html`<p class="hint" role="status">${job.archive.inboxCleanupError} ${job.archiveOnly ? 'Закрытие прежнего обращения будет проверено в фоне.' : 'Прежнее обращение сохранено без нового ответа и отмены; локальный повтор от AInbox не зависит.'}</p>` : nothing}
            ${job.state === 'Running' ? html`<span class="preloader" role="status" aria-label=${job.archiveOnly ? 'Архивирование worktree' : 'Удаление worktree'}>${job.archiveOnly ? 'Архивируем…' : 'Удаляем…'}</span>` : nothing}
-          ${['AwaitingDecision', 'AwaitingDelivery'].includes(job.state) ? nothing : this.jobMessage(job)}
+           ${['AwaitingDecision', 'AwaitingDelivery', 'Deferred'].includes(job.state) ? nothing : this.jobMessage(job)}
           ${this.decisionActions(job)}
           ${job.state === 'Reconciled' ? html`<p>${job.recovery?.message}</p>` : nothing}
           ${job.recoveryOf ? html`<details><summary>Продолжение прерванного удаления</summary><p>Прежняя операция: <code>${job.recoveryOf}</code>. Её квитанция сохранена, Git-действие не повторялось.</p></details>` : nothing}

@@ -1,5 +1,33 @@
 # Проверка очереди удаления worktree
 
+## Локальная ошибка удаления и Unknown — wish17
+
+Текущая адресная регрессия нового workflow:
+
+```powershell
+# Внутри одного scripts/invoke-verify.ps1 с собственным SessionId:
+dotnet run --project tests/LaunchProviderRuntimeSmoke -- --local-removal-failures <git-worktrees-package> <mutation-owner-fixture-package>
+node tests/WorktreeRemovalQueueSmoke/local-failure-browser.mjs <git-worktrees-package> <новый-browser-output>
+node tests/WorktreeRemovalQueueSmoke/local-failure-installed.mjs <новый-installed-output> <точный-установленный-пакет>
+```
+
+Native проверяет настоящий private пакет/host admission/SQLite/Git без зарегистрированного
+AInbox: pre-delete repair, неполный ZIP/явное новое согласие, известный архивный partial,
+local retry/dedup, disabled, Unknown repair, legacy late reply/history, changed snapshot
+и ровно одно связанное guarded продолжение. Все данные/удаления — свои fixtures.
+
+Browser runner перехватывает все API до сети; установленный runner разрешает только
+GET/HEAD/OPTIONS и **не нажимает** retry/check/decision пользовательской операции.
+Оба требуют видимый maximized Chrome/viewport:null и доступный input desktop.
+PNG fixture не является installed proof. Результаты/границы: `docs/worktree-local-failure.md`.
+
+Исторические команды ниже, ожидающие публикацию/ответ AInbox для partial/Unknown
+(`--recovery-only`, старые archive-inline сценарии), описывают прежние версии,
+а не актуальный regression нового локального workflow. Они не возвращают старые
+правила в production и не дают разрешения отправлять реальные обращения ради теста.
+Новый native entry использует actual host mutation admission, не устаревшие root-DI
+предположения прежнего общего harness. ZIP retention/process-stop suites не заменяются.
+
 ## Known partial retry и быстрый ACK (2.3.10, ITR-023/024)
 
 Все команды — из корня репозитория, свой стабильный SessionId и **новый** output.
