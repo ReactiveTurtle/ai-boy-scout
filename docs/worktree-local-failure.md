@@ -1,6 +1,6 @@
 # Ошибка удаления worktree: локальный результат — wish17
 
-Статус: **native/browser fixtures проверены; установка 2.3.22 заблокирована collection guard**. Владелец — существующий
+Статус: **2.3.22 установлена, Running; native, browser fixture и installed read-only Chrome PASS**. Владелец — существующий
 `git-worktrees`; host, публичный manifest API/SDK и сервис AInbox не меняются.
 
 ## Пользовательский путь
@@ -93,7 +93,7 @@ maximized, `viewport:null`. Input desktop проверяется перед за
 готовый release output и штатная установка фиксируются отдельно. При изменении
 runtime-файлов повторить адресную native проверку. Сборка не заменяет installed proof.
 
-## Поставка остановлена — не installed PASS
+## Исходный scoped Update был остановлен — история до восстановления
 
 Готовый пакет — `artifacts/wish17-release-r2/git-worktrees`, версия2.3.22.
 `preparation.json` подтверждает: manifest-контракт совпадает с exact original2.3.21
@@ -116,7 +116,7 @@ Recover, повторный Update и ручная замена файлов н�
 Recover/restart/новый Update. При потере контекста сначала читать Status **исходного**
 UUID, а не создавать новую операцию.
 
-Installed runner пока не запускался: новый bundle не установлен, runtime заблокирован.
+До согласованного восстановления installed runner не запускался: новый bundle не был установлен, runtime был заблокирован.
 Пользовательские удаления/решения, restart persistence установленной новой версии,
 полная регрессия ZIP retention/process-stop и screen reader не проверялись. Source
 и fixture-скриншоты не выдаются за работающий установленный интерфейс2.3.22.
@@ -132,14 +132,83 @@ Installed runner пока не запускался: новый bundle не ус
 Не зависящие от cleanup worktree пакет и свидетельства сохранены в
 `%LOCALAPPDATA%/Temp/opencode/wish17-verified-ses_d77ce89f3ffeMpK7aj4YUNv1Nz`:
 
-- `git-worktrees/` — точный подготовленный пакет2.3.22, **не установлен**;
+- `git-worktrees/` — точный пакет2.3.22; на момент первоначального сохранения ещё не
+  установлен, затем установлен согласованным restart-repair;
 - `preparation.json`, `preservation.json`, `update-operation-id.txt` — compatibility,
   bundle SHA256 и точный Failed/Prepared/Blocked update UUID;
 - `native-local-failure-result.json`, `native-lock-result.json` — native evidence;
 - `fixture/` — финальные PNG/desktop/result, не установленный UI. Профиль браузера
   не копировался. Исходные fixtures/повторяемые runners сохраняются в Git.
 
-Продолжение: исходный Status → адресное решение о восстановлении/ожидании владельца
-collection investigation → штатная установка после повторной проверки предусловий →
-installed read-only Chrome/screenshot → сверка main/Git/finish. Принятие результата
-человеком и разрешение на Recover/restart не выводятся из fixture PASS.
+Принятие результата человеком и разрешение на Recover/restart не выводятся из fixture
+PASS. Последующее адресное согласование и его исход — ниже.
+
+## Согласованное восстановление и установленная версия
+
+Человек отдельно ответил «Да» на Recover только операции
+`f8efccb4-53f2-4dba-aed9-c1fa649cd6a1` и штатный restart-repair только
+`git-worktrees2.3.21→2.3.22`, с предупреждением о краткой недоступности host UI/API
+и потере текущего диагностического состояния удерживаемого поколения.
+После ожидания executor slot canonical resume вернул ту же сессию в active.
+
+Recover выполнен один раз: **Recovered / Abandoned**, без запуска DLL.
+Два следующих отказа подготовки не останавливали host: прямой запуск скрипта в pwsh
+не соответствовал документированному Windows powershell.exe runtime (автоконверсия
+JSON releasedAt в DateTime), затем опечатка в пути пакета. Валидатор/пакет/guards не
+менялись. Корректная команда через штатный Windows powershell.exe с проверенными
+путями завершила restart repair. После потери клиентского вывода из-за перезапуска
+сервера публикация **не повторялась**; исход сверён read-only по durable journal/API.
+
+Confirmed journal:
+`D:/Projects/boy-scout/artifacts/plugin-installation/03a97e9c61884a4fa14857edee7d0a91/update-state.json`.
+В нём `Id=git-worktrees`, `PreviousVersion=2.3.21`, `Version=2.3.22`,
+`State=Confirmed`, `ExecutionPossible=true`, global ownership/disabled=false сохранены,
+`RestartRecoveredOperationId=f8efccb4-53f2-4dba-aed9-c1fa649cd6a1`.
+InstallationHash: `e2c80febb3aea4fc45be1f42dbf902385aed45b7c92288d67f556b05fbaad5a1`.
+
+Actual plugin catalog и исходный maintenance Status подтвердили **Running2.3.22**.
+Исходная scoped receipt остаётся Recovered/Abandoned, а не переименовывается в
+Succeeded: последующая установка имеет собственный Confirmed journal выше.
+Реальных SM Start/Stop/build, удалений пользовательских worktree и ответов AInbox
+для проверки не выполнялось. Installed read-only Chrome запущен отдельным runner;
+его результат и финальный PNG ещё требуется подтвердить, Running не заменяет UI PASS.
+
+## Итоговая installed проверка
+
+`artifacts/wish17-installed-r1/result.json` — **PASS**, installed2.3.22,
+`errors=[]`, `blockedWrites=[]`. SHA256 реально отдаваемого bundle совпал с точным
+проверенным пакетом:
+`3fae87f288782359500db4b3f0685b23a7d3fd46bf8e3018aaac9c1b42c312bb`.
+
+В настоящем видимом maximized Chrome (`viewport:null`) открыты исходная очередь
+удаления и подробности существующей Unknown операции
+`62fca32c-d92b-4213-aeb1-e109c21754b3`. Доступна локальная «Проверить результат»,
+delivery gate отсутствует; прежнее обращение AInbox1043733 и старые причины
+показаны как сохранённая история. UUID/state/decision/Inbox IDs/continuedBy до и
+после просмотра не изменились. Кнопки retry/check/decision пользовательской операции
+не нажимались; все non-read API заблокированы до сети, реальных writes не было.
+
+Просмотрены `installed-final.png` и `installed-original-history.png`: текущая операция
+и её действие читаются, длинные подписи переносятся, основной блок помещается в
+реальное окно; журнал очереди прокручивается без уменьшения текста. Это проверка
+реального UI, не сгенерированный концепт. Генератор изображений не вызывался:
+контракт доступного инструмента требует отдельной просьбы человека создать/изменить
+изображение; новая UI-картинка в текущем поручении не запрашивалась.
+
+Финальные PNG/desktop/result сохранены вне worktree в указанном выше каталоге
+`wish17-verified-…/installed/`, вместе с `installed.json` и
+`restart-repair-journal.json`. `preservation.json` остаётся исторической записью
+неудачного первоначального scoped Update и не переписывается как успех.
+
+Повторить только чтением (новый output, свой SessionId):
+
+```powershell
+& scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command 'node tests/WorktreeRemovalQueueSmoke/local-failure-installed.mjs artifacts/wish17-repeat-new "$env:LOCALAPPDATA/Temp/opencode/wish17-verified-ses_d77ce89f3ffeMpK7aj4YUNv1Nz/git-worktrees"'
+```
+
+Если установленная версия либо существующая операция уже изменилась, runner
+останавливается, а не восстанавливает/удаляет пользовательские данные ради PASS.
+Реальные destructive retries/Unknown продолжения проверены только на собственных
+native fixtures; пользовательские копии, SM-команды и реальные решения AInbox не
+использовались. Полная ZIP retention/process-stop регрессия и screen reader не
+проверялись этой доработкой.
