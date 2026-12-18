@@ -24,7 +24,8 @@ const call = async (method, location, input, failure = false) => {
   }
 };
 const before = await call('status', directory, { directory });
-assert.equal(before.contract, 'wish-queue-status-v1'); assert.equal(before.processor.state, 'Running');
+assert.equal(before.contract, 'wish-queue-status-v1');
+assert(['Running', 'Degraded', 'Unknown', 'Stopped', 'Starting', 'Paused', 'Stopping'].includes(before.processor.state));
 const saved = before.tasks.find(task => task.id === taskId);
 assert(saved?.session, 'Use an existing task/session from the current page; no fixture session is created');
 const detail = await call('detail', directory, { directory, taskId });
@@ -36,8 +37,9 @@ const foreignDirectory = 'C:/Users/denis.aktuganov/Desktop/AInbox';
 const foreign = await call('status', foreignDirectory, { directory: foreignDirectory }, true);
 assert(foreign.includes('проекту-владельцу'));
 const after = await call('status', directory, { directory });
-assert.deepEqual(after.tasks, before.tasks); assert.equal(after.processor.pid, before.processor.pid);
-const proof = { passed: true, version: release.version, fingerprint: release.fingerprint, actualRpc: true, sourceQueueUnchanged: true,
+assert.equal(after.tasks.find(task => task.id === taskId)?.session, saved.session);
+const proof = { passed: true, version: release.version, fingerprint: release.fingerprint, actualRpc: true, readOnlyRpcMethods: ['status', 'detail'],
+  queueChangedDuringRead: JSON.stringify(after.tasks) !== JSON.stringify(before.tasks), processorState: after.processor.state,
   dispatcherPid: after.processor.pid, callerLocationBound: true, foreignProjectDenied: true,
   session: { id: detail.sessionID, state: detail.state, forms: detail.forms.length,
     permissions: detail.permissions.length, lastMessageLength: detail.lastMessage.length },

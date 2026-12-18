@@ -1,6 +1,83 @@
-# Очередь задач в OpenCode — задача №11
+# Очередь задач в OpenCode
 
-## Установленная версия0.3.0 — №13
+## Одна правая очередь — №21
+
+Пакет **0.3.4**: `%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.4-ef1fe7cf8f474fe4`.
+Fingerprint: `ef1fe7cf8f474fe4951ff8e2f5562821b9275004f6bb7f8433e794778f21c710`.
+Установлен штатным immutable installer с точным предыдущим target; команда restart
+сервиса не выполнялась. Исходники пакета после этой установки не менялись.
+
+**Завершение проверки ожидает разблокировки Windows.** 16 Node tests, TSX parse,
+build и actual installed RPC 0.3.4 PASS (`artifacts/wish21-v034-rpc/result.json`).
+Предыдущий immutable 0.3.2 прошёл controlled renderer с 28 записями, всеми
+категориями, delayed/error/recovery, semantic colors и пятью просмотренными PNG
+(`artifacts/wish21-final-fixture/result.json`). На настоящей очереди 0.3.2 проверены
+keyboard, фильтры, история, навигация в существующую другую сессию и обратно без
+новых user messages (`artifacts/wish21-final-installed-r2/result.json`), но mouse/
+capture там **не PASS**: foreground guard отказал. WTS в 09:54 UTC подтвердил Locked
+(`artifacts/wish21-v033-desktop.json`); lock screen не обходился.
+0.3.4 дополнительно сохраняет видимое предупреждение о delivery Prepared/Sending/
+Unknown, не подменяя им назначение и не называя известный этап Unknown. Эту строку
+и итоговую видимую UI-проверку 0.3.4 ещё нужно пройти после разблокировки. До этого
+№21 не выдаётся за завершённую, `finish` не вызывается.
+
+Владелец — прежний проектный OpenCode-плагин `boy-scout-wishes`, а не TodoGraph.
+Список теперь один: в `sidebar.content`. `/wishes` переводит фокус в него;
+при скрытой боковой панели используется публичная команда OpenCode
+`session.sidebar.toggle`, без изменения host или второго списка.
+
+- Фильтр виден над списком: текущие, все на странице и каждый статус отдельно.
+  Страницы по 20 записей доступны мышью и `p`/`n`; фильтр действует **на странице**.
+  Для старых задач выберите «Все на странице» или «Историческая проверка» и нужную
+  страницу. Состав production-очереди и её история не переписываются.
+- `↑`/`↓` выбирают задачу с прокруткой. Клик или Enter открывает **только её
+  подробности** в существующем `session.panel`. Esc или `/wishes` возвращает к списку.
+  Enter/подписанное действие в подробностях открывает прежнюю сессию без prompt.
+- Одинаковые подписи берутся из `taskStatus`: «Назначено» — сохранённое назначение,
+  «Ожидает ответа» — ожидание человека. Подтверждённая native-активность и время
+  показаны отдельно; назначение не называется выполнением.
+- «Заблокировано» и причина используют semantic error (красный), а не warning.
+  «Ожидает ответа» остаётся warning, «Отложено»/«Отменено» — muted.
+  Зависимости, причины, FIFO/Unknown, исходная команда и следующий шаг сохранены
+  в подробностях. Исчезнувшая из страницы/фильтра задача не заменяется там другой
+  автоматически: показывается предложение выбрать её заново.
+- Ошибка чтения сохраняет last-good и настоящее время подтверждения; повтор локален.
+  Медленный native preview не скрывает готовую очередь. Ошибка native preview
+  показывает Unknown отдельно от последнего подтверждённого результата.
+
+Публичные RPC/status projection, лимиты reads/cache/workers, project/worktree
+проверки и dispatcher не меняются. Три assigned-preview остаются ограниченной
+фоновой подсказкой, **не ограничением числа доступных задач**. Подробности выбранной
+задачи читаются отдельно. SDK/Solid/OpenTUI уже имеются; новых runtime-зависимостей нет.
+
+### Сохраняемые проверки №21
+
+Через `scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command '...'`:
+
+```powershell
+npm.cmd --prefix opencode/plugins/wishes test
+npm.cmd --prefix opencode/plugins/wishes run check:tui
+npm.cmd --prefix opencode/plugins/wishes run build
+node tests/OpenCodeWishes/single-queue-installed.mjs artifacts/my-new-installed-proof '<existing-owned-session-in-valid-worktree>'
+node tests/OpenCodeWishes/single-queue-fixture.mjs artifacts/my-new-fixture-proof '<immutable-package-path>'
+node tests/OpenCodeWishes/installed-rpc.mjs artifacts/my-new-rpc-proof '<existing-project-or-worktree-directory>' '<task-id-on-current-page>'
+```
+
+Installed runner использует существующую собственную сессию, настоящие keyboard/
+mouse события и maximized native TUI; проверяет отсутствие новых user messages.
+Projection fixture создаёт отдельный Git root и пустую native-сессию без prompt,
+но **не** production wishes, второй dispatcher или реальные build/SM/delete/AInbox
+операции. Контролируемые данные содержат 28 задач, все категории, задержки и ошибки;
+renderer может загружаться из точного immutable package. Её результаты не выдаются
+за проверку настоящего dispatcher или installed RPC. Если foreground guard блокирует
+мышь/PNG, runner сохраняет это отдельно, а не объявляет visible UI PASS.
+
+Старый `installed-current-tui.mjs` относится к компоновке 0.3.0 и не является runner
+новой правой очереди. Наличие LockApp само по себе не доказывает заблокированный
+desktop: безопасная WTS-проекция — `tests/WorktreeCatalogSmoke/read-session-lock-state.ps1`.
+
+## Предыдущая установленная версия 0.3.0 — №13
+
 
 OpenCode-плагин `boy-scout-wishes`0.3.0 остаётся read-only. Добавлены blocked,
 deferred/cancelled, причина и номера зависимостей, FIFO position/time,

@@ -30,15 +30,24 @@ export function setupQueueUi(ctx) {
     if (!root || normalize(project?.canonical) !== normalize(root) || !session?.location?.directory) return null;
     return { sessionID: session.id, location: session.location };
   };
-  const open = () => { if (scope()) ctx.ui.panel.open(panelName); };
+  let queueBox: any;
+  const open = () => {
+    if (!scope()) return;
+    ctx.ui.panel.close();
+    if (!queueBox) ctx.keymap.dispatch('session.sidebar.toggle');
+    queueMicrotask(() => {
+      if (queueBox) queueBox.focus();
+      else ctx.ui.toast.show({ message: 'Правая боковая панель недоступна. Включите её командой Toggle sidebar в палитре OpenCode.', variant: 'warning' });
+    });
+  };
+  const showDetails = () => { if (scope() && controller.selected()) ctx.ui.panel.open(panelName); };
   const text = ctx.theme.text.base;
   const muted = ctx.theme.text.muted;
   const info = ctx.theme.text.feedback.info.base;
   const warning = ctx.theme.text.feedback.warning.base;
   const success = ctx.theme.text.feedback.success.base;
   const errorColor = ctx.theme.text.feedback.error.base;
-  const statusColor = (status: string) => ({ active: info, waiting: warning, blocked: warning, deferred: muted, cancelled: muted, done: success, review: muted, new: text }[status] ?? text);
-  const marker = (status: string) => ({ active: '→', waiting: '!', blocked: '!', deferred: '–', cancelled: '×', done: '✓', review: '–', new: '○' }[status] ?? '');
+  const statusColor = (status: string) => ({ active: info, waiting: warning, blocked: errorColor, deferred: muted, cancelled: muted, done: success, review: muted, new: text }[status] ?? text);
   function Lifecycle() {
     createEffect(() => controller.select(scope()));
     ctx.keymap.layer(() => ({ mode: 'global', commands: [{
@@ -48,97 +57,88 @@ export function setupQueueUi(ctx) {
     return null;
   }
   function Sidebar(props: { sessionID: string }) {
-    const [hovered, setHovered] = createSignal(false);
-    let actionRow: any;
-    const outside = (row: any, event: any) => !row || event.x < row.screenX || event.x >= row.screenX + row.width || event.y < row.screenY || event.y >= row.screenY + row.height;
+    let list: any, ownBox: any;
+    const rowNodes = new Map<number, any>();
+    onCleanup(() => { if (queueBox === ownBox) queueBox = undefined; });
     const visible = () => scope()?.sessionID === props.sessionID;
+    createEffect(() => {
+      const current = rows();
+      for (const id of rowNodes.keys()) if (!current.some(task => task.id === id)) rowNodes.delete(id);
+      const task = current[state().selected];
+      if (!task || !list) return;
+      // Geometry belongs only to our renderables; never inspect host structure.
+      const node = rowNodes.get(task.id);
+      if (!node) return;
+      const top = node.screenY - list.viewport.screenY;
+      if (top < 0) list.scrollBy(top);
+      else if (top + node.height > list.viewport.height) list.scrollBy(top + node.height - list.viewport.height);
+    });
     createEffect(() => {
       if (!visible()) return;
       const detach = controller.attach('summary'); onCleanup(detach);
     });
-    const short = (title: string) => title.length > 26 ? title.slice(0, 25) + '…' : title;
-    function TaskLink(props: { task: any }) {
-      const [over, setOver] = createSignal(false);
-      const [opening, setOpening] = createSignal(false);
-      let row: any;
-      onCleanup(() => { if (over()) ctx.renderer.setMousePointer('auto'); });
-      const taskDetail = () => state().details[props.task.id];
-      const running = () => taskDetail()?.value?.state === 'running';
-      const label = () => props.task.status === 'waiting' ? `! №${props.task.id} · Ожидает ответа` :
-        props.task.status === 'blocked' ? `! №${props.task.id} · Заблокировано` :
-        ['Prepared', 'Sending', 'Unknown'].includes(props.task.resumeDelivery?.state) ? `! №${props.task.id} · Проверка доставки` :
-        taskDetail()?.error ? `? №${props.task.id} · Статус недоступен` :
-        running() ? `▶ №${props.task.id} · Выполняется` :
-        taskDetail()?.value ? `→ №${props.task.id} · Не выполняется` : `→ №${props.task.id} · Назначено`;
-      return <box ref={node => { row = node; }} flexDirection="column" marginTop={1} backgroundColor={over() ? ctx.theme.background.raised.high : undefined}
-        onMouseOver={() => { setOver(true); ctx.renderer.setMousePointer('pointer'); }}
-        onMouseMove={() => { setOver(true); ctx.renderer.setMousePointer('pointer'); }}
-        onMouseOut={event => { if (outside(row, event)) { setOver(false); ctx.renderer.setMousePointer('auto'); } }}
-        onMouseDown={async event => {
-          if (event.button !== 0 || !props.task.session || opening()) return;
-          event.preventDefault(); event.stopPropagation(); setOpening(true);
-          try { await controller.openTask(props.task); } finally { setOpening(false); }
-        }}>
-        <text fg={['waiting', 'blocked'].includes(props.task.status) || ['Prepared', 'Sending', 'Unknown'].includes(props.task.resumeDelivery?.state) ? warning : running() ? info : muted}>{label()}</text>
-        <text fg={over() ? text : muted}>{short(props.task.title)}</text>
-        <Show when={props.task.status === 'blocked'}><text fg={warning}>{blockSummary(props.task)}</text></Show>
-        <Show when={opening()}><text fg={muted}>Открываем сессию…</text></Show>
-        <Show when={taskDetail()?.error}><text fg={errorColor}>Сессия недоступна · повторите</text></Show>
-      </box>;
-    }
-    const assigned = () => state().data?.tasks.filter((task: any) => task.status === 'active').slice(0, 3) ?? [];
-    const waiting = () => state().data?.tasks.filter((task: any) => ['waiting', 'blocked'].includes(task.status)).slice(0, 2) ?? [];
-    onCleanup(() => { if (hovered()) ctx.renderer.setMousePointer('auto'); });
-    return <Show when={visible()}><box flexDirection="column" marginTop={1}>
+    const filter = async () => {
+      const value = await ctx.ui.dialog.select({ title: 'Показать задачи', current: state().filter,
+        options: [{ title: 'Текущие', value: 'current' }, { title: 'Все на странице', value: 'all' },
+          ...Object.entries(taskStatus).map(([value, title]) => ({ title, value }))] });
+      if (value) controller.filter(value);
+      queueBox?.focus();
+    };
+    ctx.keymap.layer(() => ({ enabled: () => visible() && !!ownBox, target: () => ownBox, commands: [
+      { id: 'boy-scout-wishes.down', bind: 'down', run: () => controller.move(1) },
+      { id: 'boy-scout-wishes.up', bind: 'up', run: () => controller.move(-1) },
+      { id: 'boy-scout-wishes.enter', bind: 'enter', run: showDetails },
+      { id: 'boy-scout-wishes.filter', bind: 'a', run: filter },
+      { id: 'boy-scout-wishes.refresh', bind: 'r', run: () => void controller.refresh() },
+      { id: 'boy-scout-wishes.next', bind: 'n', run: () => controller.page(1) },
+      { id: 'boy-scout-wishes.previous', bind: 'p', run: () => controller.page(-1) },
+      { id: 'boy-scout-wishes.blur', bind: 'escape', run: () => queueBox?.blur() },
+    ] }));
+    return <Show when={visible()}><box ref={node => { ownBox = queueBox = node; }} focusable={true} flexDirection="column" marginTop={1}
+      onMouseDown={() => queueBox?.focus()}>
       <text fg={text}><b>Очередь задач</b></text>
       <Show when={state().data} fallback={<text fg={state().error ? errorColor : muted}>{state().error || '◌ Чтение очереди'}</text>}>
-        <box flexDirection="row" flexShrink={0}>
-          <text fg={info}>{`→ Назначено ${state().data.counts.active}`}</text><text fg={muted}> · </text>
-          <text fg={state().data.counts.waiting ? warning : muted}>{`! Ожидают ${state().data.counts.waiting}`}</text>
-        </box>
-        <Show when={state().data.counts.blocked}><text fg={warning}>{`! Заблокировано ${state().data.counts.blocked}`}</text></Show>
-        <Show when={state().data.counts.deferred}><text fg={muted}>{`– Отложено ${state().data.counts.deferred}`}</text></Show>
-        <Show when={state().data.counts.new}><text fg={muted}>{`○ В очереди ${state().data.counts.new}`}</text></Show>
-        <For each={assigned()}>{task => <TaskLink task={task} />}</For>
-        <For each={waiting()}>{task => <TaskLink task={task} />}</For>
-        <box flexDirection="column" marginTop={1} paddingLeft={2} flexShrink={0}>
-          <Show when={state().data.counts.waiting + (state().data.counts.blocked ?? 0) > waiting().length}><text fg={muted}>{`Ещё ожидают: ${state().data.counts.waiting + (state().data.counts.blocked ?? 0) - waiting().length}`}</text></Show>
-          <text fg={muted}>{`Проверено ${new Date(state().data.observedAt).toLocaleTimeString()}`}</text>
+        <text fg={muted}>{`Проверено ${new Date(state().data.observedAt).toLocaleTimeString()}`}</text>
+        <text fg={info} onMouseDown={event => { event.stopPropagation(); void filter(); }}>{`Фильтр: ${state().filter === 'current' ? 'Текущие' : state().filter === 'all' ? 'Все' : taskStatus[state().filter]} · a`}</text>
+        <scrollbox ref={node => { list = node; }} height={22} focusable={false}>
+          <Show when={!rows().length}><text fg={muted}>Нет задач на странице. Смените фильтр или страницу.</text></Show>
+          <For each={rows()}>{(task, index) => <box ref={node => { rowNodes.set(task.id, node); }} id={`wish-${task.id}`} flexDirection="column" marginBottom={1}
+            backgroundColor={state().selected === index() ? ctx.theme.background.raised.high : undefined}
+            onMouseDown={event => { if (event.button === 0) { event.preventDefault(); event.stopPropagation(); controller.choose(index()); showDetails(); } }}>
+            <text fg={statusColor(task.status)}>{`${state().selected === index() ? '▶ ' : ''}№${task.id} · ${taskStatus[task.status] ?? task.status}`}</text>
+            <text fg={text}>{task.title}</text>
+            <Show when={['Prepared', 'Sending', 'Unknown'].includes(task.resumeDelivery?.state)}>
+              <text fg={warning}>{`Доставка продолжения: ${{ Prepared: 'подготовлена', Sending: 'отправляется', Unknown: 'Unknown' }[task.resumeDelivery.state]} · проверьте подробности`}</text>
+            </Show>
+            <Show when={task.status === 'blocked'}>
+              <Show when={task.block?.reason}><text fg={errorColor}>{task.block.reason}</text></Show>
+              <text fg={errorColor}>{blockSummary(task)}</text>
+            </Show>
+            <Show when={task.status === 'active'}>
+              <Show when={state().details[task.id]?.error}><text fg={warning}>Сессия: Unknown · повторите в подробностях</text></Show>
+              <text fg={muted}>{state().details[task.id]?.value ? `${state().details[task.id]?.error ? 'Последнее подтверждение' : 'Сессия'}: ${state().details[task.id].value.state === 'running' ? 'выполняется' : 'не выполняется'} · ${new Date(state().details[task.id].value.observedAt).toLocaleTimeString()}` : 'Активность сессии не проверена'}</text>
+            </Show>
+          </box>}</For>
+        </scrollbox>
+        <box flexDirection="row" gap={1}>
+          <text fg={state().offset ? info : muted} onMouseDown={() => controller.page(-1)}>← p</text>
+          <text fg={muted}>{`${state().offset + 1}–${state().offset + state().data.tasks.length} / ${state().data.total}`}</text>
+          <text fg={state().data.nextOffset != null ? info : muted} onMouseDown={() => controller.page(1)}>n →</text>
         </box>
       </Show>
-      <box ref={node => { actionRow = node; }} flexDirection="row" marginTop={1} backgroundColor={hovered() ? info : undefined}
-        onMouseOver={() => { setHovered(true); ctx.renderer.setMousePointer('pointer'); }}
-        onMouseMove={() => { setHovered(true); ctx.renderer.setMousePointer('pointer'); }}
-        onMouseOut={event => { if (outside(actionRow, event)) { setHovered(false); ctx.renderer.setMousePointer('auto'); } }}
-        onMouseDown={event => { if (event.button === 0) { event.preventDefault(); event.stopPropagation(); open(); } }}>
-        <text selectable={false} fg={hovered() ? ctx.theme.background.base : info}
-          bg={hovered() ? info : undefined}>
-          {hovered() ? '→ Открыть очередь /wishes' : '  Открыть очередь /wishes'}
-        </text>
-      </box>
-      <Show when={state().error && state().data}><text fg={errorColor}>Ошибка чтения · /wishes → r</text></Show>
+      <text fg={info} onMouseDown={open}>Выбрать задачу /wishes</text>
+      <text fg={muted}>↑↓ Выбор · Enter Подробности</text>
+      <text fg={info} onMouseDown={() => void controller.refresh()}>r Повторить чтение</text>
+      <Show when={state().error && state().data}><text fg={errorColor}>Ошибка чтения · {state().error}</text></Show>
     </box></Show>;
   }
   function QueuePanel(props: { panel: any }) {
     const visible = () => props.panel.name === panelName && scope()?.sessionID === props.panel.sessionID;
     createEffect(() => { if (visible()) { const detach = controller.attach(true); onCleanup(detach); } });
-    const filter = async () => {
-      const value = await ctx.ui.dialog.select({ title: 'Показать задачи', current: state().filter,
-        options: [{ title: 'Текущие', value: 'current' }, { title: 'Все на странице', value: 'all' },
-          { title: 'Ожидают человека', value: 'waiting' }, { title: 'Заблокированы', value: 'blocked' },
-          { title: 'Отложены', value: 'deferred' }, { title: 'Отменены', value: 'cancelled' },
-          { title: 'В main', value: 'done' }, { title: 'Исторические', value: 'review' }] });
-      if (value) controller.filter(value);
-    };
     ctx.keymap.layer(() => ({ enabled: () => visible() && props.panel.focused,
       commands: [
         { id: 'boy-scout-wishes.refresh', bind: 'r', run: () => void controller.refresh() },
-        { id: 'boy-scout-wishes.down', bind: 'down', run: () => controller.move(1) },
-        { id: 'boy-scout-wishes.up', bind: 'up', run: () => controller.move(-1) },
-        { id: 'boy-scout-wishes.enter', bind: 'enter', run: () => controller.open() },
-        { id: 'boy-scout-wishes.filter', bind: 'a', run: filter },
-        { id: 'boy-scout-wishes.next', bind: 'n', run: () => controller.page(1) },
-        { id: 'boy-scout-wishes.previous', bind: 'p', run: () => controller.page(-1) },
+        { id: 'boy-scout-wishes.open-session', bind: 'enter', run: () => controller.open() },
         { id: 'boy-scout-wishes.retry-session', bind: 's', run: () => controller.retryDetail() },
         { id: 'boy-scout-wishes.fullscreen', bind: 'f', run: props.panel.toggleFullscreen },
         { id: 'boy-scout-wishes.close', bind: 'escape', run: props.panel.close },
@@ -148,7 +148,7 @@ export function setupQueueUi(ctx) {
     const detail = () => state().details[selected()?.id];
     return <Show when={visible()}><box flexDirection="column" height="100%" padding={1} gap={1} border={['left']} borderColor={ctx.theme.border.base} onMouseDown={() => props.panel.focus()}>
       <box flexDirection="column" flexShrink={0}>
-       <text fg={info}><b>Очередь задач boy-scout</b></text>
+       <text fg={info}><b>Подробности задачи</b></text>
       <Show when={state().error}><text fg={errorColor}>Ошибка: {state().error} · r — повторить</text></Show>
       <Show when={state().data} fallback={<text>◌ Чтение очереди</text>}>
         <box flexDirection="row" flexShrink={0}>
@@ -160,37 +160,21 @@ export function setupQueueUi(ctx) {
         <text fg={state().data.supervisionError || state().data.supervision?.paused ? warning : muted}>{state().data.supervisionError ? `Планировщик: ${state().data.supervisionError}` :
           state().data.supervision?.paused ? 'Автовосстановление на паузе' :
           state().data.supervision?.periodicRecovery ? 'Автовосстановление включено' : 'Автовосстановление не включено'}</text>
-        <box flexDirection="row" flexShrink={0}>
-          <text fg={muted}>{`В очереди: ${state().data.counts.new} · `}</text>
-          <text fg={info}>{`Назначено: ${state().data.counts.active}`}</text><text fg={muted}> · </text>
-          <text fg={state().data.counts.waiting ? warning : muted}>{`Ожидают: ${state().data.counts.waiting}`}</text>
-        </box>
-        <Show when={state().data.counts.blocked || state().data.counts.deferred}><text fg={warning}>{`Заблокировано: ${state().data.counts.blocked ?? 0} · Отложено: ${state().data.counts.deferred ?? 0}`}</text></Show>
-        <text fg={muted}>Фильтр: {state().filter === 'current' ? 'Текущие' : state().filter === 'all' ? 'Все' : taskStatus[state().filter]}</text>
       </Show>
-      </box>
-      <box flexDirection="column" height="35%" minHeight={6}>
-      <text fg={info} flexShrink={0}><b>Задачи</b></text>
-      <scrollbox flexGrow={1} focusable={false}>
-        <Show when={state().data && !rows().length}><text>Задач с выбранным статусом на этой странице нет.</text></Show>
-        <For each={rows()}>{(task, index) => <box flexDirection="column" marginBottom={1} paddingLeft={1}
-          backgroundColor={state().selected === index() ? ctx.theme.background.raised.high : undefined}>
-          <text fg={statusColor(task.status)}>{`${state().selected === index() ? '▶ ' : '  '}№${task.id} · ${marker(task.status)} ${taskStatus[task.status] ?? task.status}`}</text>
-          <text fg={state().selected === index() ? text : muted}>{task.title}</text>
-        </box>}</For>
-      </scrollbox>
       </box>
       <box flexDirection="column" flexGrow={1} minHeight={6} border={['top']} borderColor={ctx.theme.border.base}>
       <text fg={info} flexShrink={0}><b>Подробности</b></text>
       <scrollbox flexGrow={1} focusable={true}>
-        <Show when={selected()}>{task => <box flexDirection="column" gap={1}>
-          <text fg={muted}>№{task().id} · {task().agent || 'Агент не назначен'}</text>
+        <Show when={selected()} fallback={<text fg={warning}>Выбранная задача больше не входит в эту страницу или фильтр. Выберите её заново в правой очереди.</text>}>{task => <box flexDirection="column" gap={1}>
+          <text fg={statusColor(task().status)}>№{task().id} · {taskStatus[task().status] ?? task().status}</text>
+          <text fg={text}><b>{task().title}</b></text>
+          <text fg={muted}>{task().agent || 'Агент не назначен'}</text>
           <Show when={task().status === 'active'}><text fg={muted}>Назначение не доказывает выполнение сессии.</text></Show>
           <Show when={task().status === 'waiting'}><text fg={warning}>! Ожидает ответа или решения человека.</text></Show>
           <Show when={['deferred', 'cancelled'].includes(task().status) || (task().status === 'waiting' && task().stateReason)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>
           <Show when={task().status === 'blocked' || (task().status === 'deferred' && task().block)}>
-            <text fg={warning}>{task().block?.reason || 'Причина блокировки не опубликована.'}</text>
-            <text fg={warning}>{blockSummary(task())}</text>
+            <text fg={statusColor(task().status)}>{task().block?.reason || 'Причина блокировки не опубликована.'}</text>
+            <text fg={statusColor(task().status)}>{blockSummary(task())}</text>
             <Show when={task().block?.observation}>{observation => <>
               <Show when={['Unknown', 'Ready'].includes(observation().state)}><text fg={observation().state === 'Unknown' ? errorColor : text}>{observation().message}</text></Show>
               <text fg={info}>{observation().nextAction}</text>
@@ -227,9 +211,9 @@ export function setupQueueUi(ctx) {
       </scrollbox>
       </box>
       <box flexDirection="column" flexShrink={0}>
-      <text fg={muted}>↑↓ Выбрать · Enter Открыть сессию · r Обновить</text>
-      <text fg={muted}>a Фильтр · s Повторить сессию · f На весь экран</text>
-      <text fg={muted}>p/n Страницы · Esc Закрыть · Отвечайте в исходной сессии</text>
+      <Show when={selected()?.session}><text fg={info} onMouseDown={() => void controller.open()}>Enter Открыть исходную сессию</text></Show>
+      <text fg={muted}>r Обновить · s Повторить сессию · f На весь экран</text>
+      <text fg={info} onMouseDown={open}>Esc Закрыть · Выбрать другую задачу /wishes</text>
       </box>
     </box></Show>;
   }

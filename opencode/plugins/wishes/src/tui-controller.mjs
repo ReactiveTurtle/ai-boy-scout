@@ -1,6 +1,6 @@
 import { Reads } from './reads.mjs';
 
-export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает человека', blocked: 'Заблокировано', deferred: 'Отложено', cancelled: 'Отменено', done: 'В main', review: 'Историческая проверка' };
+export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает ответа', blocked: 'Заблокировано', deferred: 'Отложено', cancelled: 'Отменено', done: 'В main', review: 'Историческая проверка' };
 export function blockSummary(task) {
   const block = task.block, observation = block?.observation;
   if (!block) return 'Причина не опубликована; откройте сессию для проверки.';
@@ -63,8 +63,10 @@ export function createQueueController({ call, changed, openSession, interval = s
     try {
       const data = await call('status', { directory: scope.location.directory, offset: state.offset }, { location: scope.location, signal: requests.signal });
       if (ownGeneration !== generation || disposed) return;
+      const selectedId = selected()?.id;
       publish({ data, loading: false, error: '' });
-      publish({ selected: Math.min(state.selected, Math.max(0, rows().length - 1)) });
+      const retained = rows().findIndex(task => task.id === selectedId);
+      publish({ selected: retained >= 0 ? retained : selectedId != null ? -1 : Math.min(state.selected, Math.max(0, rows().length - 1)) });
       preview();
     } catch (error) {
       if (ownGeneration === generation && !disposed) publish({ loading: false, error: errorText(error) });
@@ -89,6 +91,7 @@ export function createQueueController({ call, changed, openSession, interval = s
         if (!views && timer) { cancelInterval(timer); timer = undefined; }
       };
     },
+    choose(index) { publish({ selected: Math.max(0, Math.min(rows().length - 1, index)) }); preview(); },
     move(delta) { publish({ selected: Math.max(0, Math.min(rows().length - 1, state.selected + delta)) }); preview(); },
     filter(value) { publish({ filter: value, selected: 0 }); preview(); },
     page(delta) {
