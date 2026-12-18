@@ -37,6 +37,8 @@ internal static class WorktreeJson
 [JsonSerializable(typeof(ArchiveSettingsValue))]
 [JsonSerializable(typeof(ArchiveDeleteResult))]
 [JsonSerializable(typeof(DirectoryUsersResult))]
+[JsonSerializable(typeof(GitLockView))]
+[JsonSerializable(typeof(ClearGitLock))]
 [JsonSerializable(typeof(ProcessStopIntent))]
 [JsonSerializable(typeof(ProcessStopView))]
 [JsonSerializable(typeof(RequestProcessStop))]

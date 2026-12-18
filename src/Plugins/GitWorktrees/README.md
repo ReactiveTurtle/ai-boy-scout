@@ -96,6 +96,18 @@ Permanent+Replaces. Изменённые/отсутствующие ZIP, Unknown
 кнопками для Unverified. Подтверждение удаления/проверки версии и SHA, backend
 restore refusal и остальные причины блокировок не меняются.
 
+## Локальный повтор и index.lock (2.3.20)
+
+Обычный pre-delete repair виден на месте с «Повторить», без нового AInbox.
+`git-lock` — отдельная read-only диагностика выбранного admin/index.lock; доступный
+файл не объявляется устаревшим автоматически. Очистка требует проверки человеком
+завершения Git и отдельного подтверждения snapshot, проходит прежний mutation
+admission и удаляет только тот же exclusive plain-file handle. Clear не ставит
+worktree в очередь; lost response сверяется GET исходной receipt, без replay.
+Unknown/ссылки/занятость/identity/HEAD/branch/ownership/disabled не обходятся.
+Новых прав read-only агентам подтверждать за человека нет. Контракт/проверки —
+`docs/git-lock-local-retry.md` и `tests/WorktreeRemovalQueueSmoke/git-lock-installed.mjs`.
+
 ## Удаление непроверенного ZIP и исходные действия worktree (2.1.8)
 
 Unverified ZIP можно явно удалить обычной кнопкой, без восстановления исходной

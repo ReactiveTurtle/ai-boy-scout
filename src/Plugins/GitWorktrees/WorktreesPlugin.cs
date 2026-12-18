@@ -25,6 +25,7 @@ public sealed class WorktreesPlugin : ITodoGraphPlugin
         services.AddSingleton<ArchiveAvailabilityReader>();
         services.AddScoped<ArchivedRemoval>();
         services.AddScoped<DirectoryUsers>();
+        services.AddSingleton<GitLockAdmission>(); services.AddScoped<GitLockRepair>();
         services.AddScoped<ProcessStops>();
         services.AddScoped<RemovalRecovery>();
         services.AddScoped<WorktreeRemoval>();
@@ -145,6 +146,12 @@ public sealed class WorktreesPlugin : ITodoGraphPlugin
         }
         endpoints.MapGet("/projects/{projectId:guid}/removal-queue/{requestId:guid}/directory-users", async (Guid projectId, Guid requestId, [FromServices] DirectoryUsers users, CancellationToken token) =>
             WorktreeJson.Result(await users.Read(projectId, requestId, token)));
+        endpoints.MapGet("/projects/{projectId:guid}/removal-queue/{requestId:guid}/git-lock", async (Guid projectId, Guid requestId, [FromServices] GitLockRepair repair, CancellationToken token) =>
+            WorktreeJson.Result(await repair.Read(projectId, requestId, token)));
+        endpoints.MapPost("/projects/{projectId:guid}/removal-queue/{requestId:guid}/git-lock/clear", async (Guid projectId, Guid requestId, [FromBody] ClearGitLock request, [FromServices] GitLockRepair repair, CancellationToken token) =>
+            MutationJournal.Result(await repair.Clear(projectId, requestId, request, token), WorktreeJson.Options));
+        endpoints.MapGet("/projects/{projectId:guid}/removal-queue/{requestId:guid}/git-lock/receipts/{commandId:guid}", async Task<IResult> (Guid projectId, Guid requestId, Guid commandId, [FromServices] GitLockRepair repair, CancellationToken token) =>
+            await repair.Receipt(projectId, requestId, commandId, token) is { } receipt ? WorktreeJson.Result(receipt) : Results.NotFound());
         endpoints.MapPost("/projects/{projectId:guid}/removal-queue/{requestId:guid}/process-stops", async (Guid projectId, Guid requestId, [FromBody] RequestProcessStop request, [FromServices] ProcessStops stops, CancellationToken token) =>
             WorktreeJson.Result(new PluginReceipt(request.RequestId, "Completed", "Сохранён запрос разрешения, не остановка процесса.", WorktreeJson.Node(ProcessStops.View(await stops.Request(projectId, requestId, request, token))))));
         endpoints.MapPost("/projects/{projectId:guid}/removal-queue/{requestId:guid}/process-stops/{stopId:guid}/decision", async (Guid projectId, Guid requestId, Guid stopId, [FromBody] RemovalDecision request, [FromServices] ProcessStops stops, CancellationToken token) =>

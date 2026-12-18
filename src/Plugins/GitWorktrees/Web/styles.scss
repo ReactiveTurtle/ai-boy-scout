@@ -28,6 +28,7 @@ button.create-worktree {
 .removal-entry button:not(.tg-button) { min-height: 34px; padding: 4px 8px; }
 .branch-delete-choice { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: $text-small; }
 .branch-delete-choice input { margin: 0; width: 1rem; height: 1rem; flex: 0 0 auto; accent-color: $accent-strong; }
+tg-worktree-git-lock { display: block; margin-block: 0.5rem; }
 .removal-entry button:not(.tg-button) .material-symbols-rounded { font-size: 18px; }
 .removal-entry .removal-trigger { background: $surface; border-color: $line; color: $ink; }
 .removal-entry button.danger { color: #ac3735; border-color: #d98280; background: #fff0ee; }

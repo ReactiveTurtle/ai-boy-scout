@@ -3,6 +3,7 @@ import { css, unsafeCSS } from 'lit';
 import styles from './styles.scss';
 import { pluginHttpError } from '../../UI/http-error.mjs';
 import './directory-users.mjs';
+import './git-lock.mjs';
 import { archivePresentation } from './archive-model.mjs';
 
 // One poll per visible project, not one request for every worktree row. The
@@ -172,11 +173,14 @@ export class RemovalQueueWidget extends PluginWidget {
   async retryKnownRemoval(job) {
     if (this.busy || this.pending || this.queueError || this.acceptedRemoval || !job.archive?.canRetry) return;
     if (await this.mutate(`removal-queue/${job.requestId}/retry`, {})) {
-      this.removalAccepted?.(job.requestId, 'permanent'); this.notice = ''; this.closeRemoval?.();
+      this.removalAccepted?.(job.requestId, job.permanent ? 'permanent' : 'archive'); this.notice = ''; this.closeRemoval?.();
       await refreshQueue(this.projectId, true);
     }
   }
   removalCause(job) {
+    if (job.message?.includes('недопустимая ссылка')) return 'В служебных файлах Git обнаружена ссылка. Её цель не затрагивается; восстановите Git metadata вручную и повторите проверку.';
+    if (job.message?.includes('Обнаружен Git-lock: git-metadata/index.lock')) return 'Удаление остановлено из-за index.lock. Дождитесь окончания Git; если файл остался после сбоя, проверьте его здесь.';
+    if (job.message?.includes('заблокированы или содержат ссылку: git-metadata/index.lock')) return 'В прошлой попытке Git metadata не прошли проверку. Уточните состояние lock перед повтором.';
     if (job.message?.includes('being used by another process')) return 'В прошлый раз папку использовала другая программа. Закройте её перед повторной попыткой.';
     return job.message?.split('\n').filter(Boolean).slice(0, 2).join('\n') || 'Причина предыдущей остановки не сохранена. Перед повторной попыткой состояние будет проверено заново.';
   }
@@ -189,6 +193,7 @@ export class RemovalQueueWidget extends PluginWidget {
     return this.problemJobId === job.requestId ? html`<dialog class="removal-problems-dialog" aria-label="Проблемы удаления" @close=${() => { this.problemJobId = null; }}>
       <div class="toolbar"><h2>Проблемы удаления</h2><button autofocus @click=${event => event.target.closest('dialog').close()}>Закрыть</button></div>
       <p class="path">${job.directory}</p>${this.jobMessage(job, { showCause: true })}${users}
+      ${job.archive?.previousDecisions?.length ? html`<h3>Предыдущие ожидания</h3><ul>${job.archive.previousDecisions.map(item => html`<li><p>${item.message}</p><p class="hint">Исходное ожидание: <code>${item.decisionId}</code>${item.inboxId ? ` · AInbox № ${item.inboxId}` : ''}</p></li>`)}</ul>` : nothing}
     </dialog>` : nothing;
   }
   jobMessage(job, { showCause = false } = {}) {
@@ -250,23 +255,26 @@ export class RemovalQueueWidget extends PluginWidget {
     const users = job.archive?.deletionStarted && (job.archive.decisionKind === 'partial' || job.state === 'Deferred') ? html`<tg-worktree-directory-users .projectId=${this.projectId} .requestId=${job.requestId} .job=${job} @processstopchanged=${() => refreshQueue(this.projectId)}></tg-worktree-directory-users>` : nothing;
     if (!['AwaitingDecision', 'AwaitingDelivery', 'Deferred'].includes(job.state)) return nothing;
     const delivering = job.state === 'AwaitingDelivery' && !job.archive?.deliveryError;
-    const directRetry = job.permanent && (job.archive?.canRetry || job.archive?.localRetry);
+    const directRetry = job.archive?.canRetry || job.archive?.localRetry;
+    const preDeleteRepair = !job.archive?.deletionStarted && job.archive?.decisionKind === 'repair';
     const ready = directRetry ? job.archive.canRetry : job.state === 'Deferred' || job.state === 'AwaitingDecision' && !!job.archive?.inboxId;
     const newRisk = !job.permanent && !job.archiveWorktree && job.archive?.decisionKind === 'incomplete';
     const deliveryId = `removal-delivery-${job.requestId}`;
     return html`<section class="archive-decision removal-decision" aria-label="Решение об удалении worktree">
       <strong>${icon('warning')}Удаление не завершилось</strong>
       <p class="decision-guidance decision-reason">${this.removalCause(job)}</p>
-      <p class="hint">${job.permanent ? 'Удалятся оставшиеся локальные файлы. Существующие ZIP сохранятся.' : 'Сохраним оставшиеся файлы в новом ZIP. Worktree не удаляется.'} ${job.permanent && job.deleteBranch ? 'Сохранён ваш выбор удалить локальную ветку; неслитые коммиты без других ссылок могут быть потеряны.' : 'Ветка и история Git сохранятся.'}</p>
+      <p class="hint">${job.permanent ? 'Удалятся оставшиеся локальные файлы. Существующие ZIP сохранятся.' : directRetry ? 'Повторим исходное архивирование и удаление worktree с прежними проверками.' : 'Сохраним оставшиеся файлы в новом ZIP. Worktree не удаляется.'} ${job.deleteBranch ? job.permanent ? 'Сохранён ваш выбор удалить локальную ветку; неслитые коммиты без других ссылок могут быть потеряны.' : 'Сохранён ваш выбор удалить локальную ветку только после проверки полного архива истории.' : 'Ветка и история Git сохранятся.'}</p>
       ${stopPending ? html`<p class="hint" role="status">Сначала завершите или отмените запрос остановки процесса. Удаление пока не продолжается.</p>` : nothing}
       ${stopPending ? users : nothing}
       <div class="actions decision-actions" role="group" aria-label="Повтор удаления" aria-describedby=${!ready && !directRetry ? deliveryId : nothing}>
         ${uiButton({ label: directRetry ? 'Повторить' : job.permanent ? 'Удалить worktree…' : 'Архивировать…', icon: directRetry ? 'refresh' : job.permanent ? 'delete_forever' : 'inventory_2', color: job.permanent ? 'red' : 'yellow', variant: 'fill-outlined', className: 'decision-retry', busy: directRetry && this.busy, busyLabel: 'Добавляем в очередь…', disabled: blocked || !ready || stopPending, onClick: () => directRetry ? this.retryKnownRemoval(job) : this.retryRemoval(job) })}
         ${directRetry ? uiButton({ label: 'Отменить продолжение', color: 'gray', variant: 'outlined', disabled: blocked || stopPending, onClick: () => this.cancelJob(job) }) : nothing}
       </div>
+      ${preDeleteRepair ? html`<tg-worktree-git-lock .context=${{...this.context, projectId: this.projectId, directory: job.directory, removalId: job.requestId}}></tg-worktree-git-lock>` : nothing}
       ${newRisk ? html`<p class="hint">Прежний ZIP может быть неполным. Архивирование создаст новый снимок без удаления worktree.</p>` : nothing}
       <button class="decision-problems" @click=${() => this.openProblems(job)}>Подробности предыдущей попытки</button>
       ${this.problems(job, stopPending ? nothing : users)}
+      ${directRetry && job.archive?.inboxId ? html`<p class="hint">Прежнее обращение AInbox № ${job.archive.inboxId} сохранено в истории. Обычный повтор не отправляет ответ за вас.</p>` : nothing}
       ${directRetry ? html`<p class="hint">Повтор относится к исходному удалению. Программы автоматически не останавливаются; перед выполнением заново проверим папку и Git.</p>` : html`<div class="decision-delivery" aria-busy=${delivering}>
         ${delivering ? html`<span class="preloader" role="status" aria-label="Публикация обращения AInbox">Сохраняем запрос в AInbox</span>` : job.state === 'Deferred' ? html`<p class="hint">Удаление ранее было отложено. Само оно не возобновится.</p>` : ready ? html`<p class="hint">Запрос AInbox № ${job.archive.inboxId}. Повтор можно запустить здесь.</p>` : nothing}
         ${!ready ? html`<p id=${deliveryId} class="hint">${job.archive?.deliveryError ? 'Восстановите подключение AInbox. Затем проверьте состояние того же запроса.' : 'Ожидаем подтверждения запроса в AInbox.'} Удаление пока не запускается; контекст и архивы сохранены.</p>

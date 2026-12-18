@@ -13,7 +13,9 @@ public sealed record ArchivedRemovalProgress(IReadOnlyList<WorktreeArchive> Arch
     string? DeliveryError = null, string? Choice = null, Guid? MutationId = null, bool DeletionStarted = false,
     IReadOnlyList<Guid>? FailedAttemptsToDiscard = null, Guid? VerifiedReplacementId = null, bool? DeleteBranchOnCompletion = null,
     JsonObject? MutationPayload = null, bool LocalRetry = false, IReadOnlyList<Guid>? RetryCommands = null,
-    IReadOnlyList<Guid>? PreviousMutations = null, long? InboxCancellationPending = null, string? InboxCleanupError = null);
+    IReadOnlyList<Guid>? PreviousMutations = null, long? InboxCancellationPending = null, string? InboxCleanupError = null,
+    IReadOnlyList<RemovalDecisionHistory>? PreviousDecisions = null);
+public sealed record RemovalDecisionHistory(Guid DecisionId, long? InboxId, string? Kind, string? Message);
 public sealed record ArchiveRemovalResult(string State, string? Message);
 internal sealed record ArchiveDeleteResult(bool Removed, IReadOnlyList<string> Remaining, bool BranchDeleted = false);
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
@@ -38,14 +40,22 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
     }, token);
     private async Task<ArchiveRemovalResult> Pause(QueuedRemoval job, string kind, string message, CancellationToken token)
     {
+        var local = kind == "repair" && job.Archive is { DeletionStarted: false, MutationId: null };
         await Update(job.Request.RequestId, current => current with { Archive = current.Archive! with {
+            PreviousDecisions = RememberDecision(current.Archive!), LocalRetry = local,
             DecisionId = Guid.NewGuid(), InboxId = null, DecisionKind = kind, DecisionMessage = message, DeliveryError = null, Choice = null, ApprovedSnapshot = null } }, token);
-        return new("AwaitingDelivery", message);
+        return new(local ? "Deferred" : "AwaitingDelivery", message);
     }
-    internal static bool CanRetryPermanent(QueuedRemoval job) => job.Request.Permanent &&
+    private static IReadOnlyList<RemovalDecisionHistory>? RememberDecision(ArchivedRemovalProgress progress) => progress.DecisionId is not { } id ||
+        progress.PreviousDecisions?.Any(item => item.DecisionId == id) == true ? progress.PreviousDecisions :
+        [.. progress.PreviousDecisions ?? [], new(id, progress.InboxId, progress.DecisionKind, progress.DecisionMessage)];
+    internal static bool BeforeDeletionRepair(QueuedRemoval job) => !job.Request.ArchiveOnly &&
+        job.Archive is { DeletionStarted: false, MutationId: null, DecisionKind: "repair", Choice: null };
+    internal static bool CanRetryPermanent(QueuedRemoval job) =>
+        job.Archive is { } archive &&
         job.State is "AwaitingDecision" or "AwaitingDelivery" or "Deferred" &&
-        job.Archive is { DeletionStarted: true, DecisionKind: "partial", MutationId: not null, Choice: null } &&
-        (job.Archive.LocalRetry || job.Archive.InboxId is not null) &&
+        (BeforeDeletionRepair(job) || job.Request.Permanent && job.Archive is { DeletionStarted: true, DecisionKind: "partial", MutationId: not null, Choice: null }) &&
+        (archive.LocalRetry || archive.InboxId is not null) &&
         job.ProcessStops?.Any(ProcessStops.Pending) != true;
 
     private async Task<ArchiveRemovalResult> PausePermanentRetry(QueuedRemoval job, string message, CancellationToken token)
@@ -60,14 +70,19 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
         var job = Current(id);
         if (job.ProjectId != projectId) throw new KeyNotFoundException();
         if (job.Archive?.RetryCommands?.Contains(commandId) == true) return job;
-        if (!CanRetryPermanent(job)) throw new InvalidOperationException("Повтор доступен только для подтверждённого частичного удаления без ожидающей остановки процесса. Unknown сначала требует проверки.");
+        if (!CanRetryPermanent(job)) throw new InvalidOperationException("Повтор доступен до начала удаления либо после подтверждённого частичного удаления, без ожидающей остановки процесса. Unknown сначала требует проверки.");
         if (job.Archive!.RetryCommands?.Count >= 100) throw new InvalidOperationException("Сохранено 100 повторов. Сначала сохраните/разберите историю, новый повтор не принят.");
         await DemandCurrent(job, token);
         await projects.DemandIdleAsync(projectId, job.Request.Directory, token);
-        var mutation = job.Archive.MutationId!.Value;
-        var receipt = MutationJournal.Read(Data(job), mutation);
+        var beforeDeletion = BeforeDeletionRepair(job);
+        var mutation = job.Archive.MutationId;
+        if (beforeDeletion && MutationJournal.Read(Data(job), job.Request.RequestId) is not null)
+            throw new InvalidOperationException("Найдена исходная квитанция мутации. Сначала проверьте её исход; повтор не принят.");
+        if (!beforeDeletion)
+        {
+        var receipt = MutationJournal.Read(Data(job), mutation!.Value);
         if (job.Archive.MutationPayload is { } payload && receipt is not null)
-            receipt = await MutationJournal.Execute(Data(job), mutation, payload, _ => throw new InvalidOperationException("Исходная квитанция исчезла; прежнее удаление не повторяется."), token, WorktreeJson.Options);
+            receipt = await MutationJournal.Execute(Data(job), mutation.Value, payload, _ => throw new InvalidOperationException("Исходная квитанция исчезла; прежнее удаление не повторяется."), token, WorktreeJson.Options);
         else if (DeleteBranchRequested(job)) throw new InvalidOperationException("Не подтверждены точные исходные аргументы удаления ветки; автоматического повтора нет.");
         if (receipt?.State != "Completed" || receipt.RequestId != mutation) throw new InvalidOperationException("Исход удаления не подтверждён. Повтор не поставлен в очередь.");
         var result = JsonSerializer.SerializeToElement(receipt.Result, Json);
@@ -76,8 +91,12 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
             throw new InvalidOperationException("Квитанция не содержит подтверждённого результата удаления. Повтор не принят.");
         var outcome = result.Deserialize<ArchiveDeleteResult>(Json)!;
         if (outcome.Removed || outcome.BranchDeleted) throw new InvalidOperationException("Прежнее удаление уже завершено; повтор не требуется.");
-        var identity = await UnavailableWorktree.Guard(job.Repository, job.Common, job.Request, store.DataDirectory, token);
-        if (identity.Identity != job.Identity) throw new InvalidOperationException("Папка/регистрация пересозданы; прежнее согласие не разрешает их удаление.");
+        }
+        var identity = Directory.Exists(job.Request.Directory)
+            ? (await UnavailableWorktree.Guard(job.Repository, job.Common, job.Request, store.DataDirectory, token)).Identity
+            : job.Request.Permanent ? (await MissingRegistration.Capture(job.Repository, job.Common, job.Request with { Permanent = false, CleanupMissing = true }, token)).Identity
+                : throw new InvalidOperationException("Папка недоступна. Восстановите доступ или подтвердите отдельную очистку регистрации.");
+        if (identity != job.Identity) throw new InvalidOperationException("Папка/регистрация пересозданы; прежнее согласие не разрешает их удаление.");
         return await store.Change(jobs =>
         {
             var index = jobs.FindIndex(item => item.ProjectId == projectId && item.Request.RequestId == id);
@@ -88,8 +107,9 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
                 throw new InvalidOperationException("Операция изменилась во время проверки. Повтор не принят.");
             return jobs[index] = current with { State = "Waiting", Message = "Повтор добавлен в очередь; перед удалением снова проверим адрес, Git и данные.", RecoverySnapshot = null,
                 Archive = current.Archive with { LocalRetry = false, DecisionKind = null, Choice = null, ApprovedSnapshot = null, MutationId = null, MutationPayload = null,
-                    RetryCommands = [.. current.Archive.RetryCommands ?? [], commandId], PreviousMutations = [.. current.Archive.PreviousMutations ?? [], mutation],
-                    InboxCancellationPending = current.Archive.InboxCancellationPending ?? (!current.Archive.LocalRetry ? current.Archive.InboxId : null), InboxCleanupError = null } };
+                    RetryCommands = [.. current.Archive.RetryCommands ?? [], commandId], PreviousMutations = mutation is { } knownMutation ? [.. current.Archive.PreviousMutations ?? [], knownMutation] : current.Archive.PreviousMutations,
+                    PreviousDecisions = RememberDecision(current.Archive),
+                    InboxCancellationPending = current.Archive.InboxCancellationPending ?? (!beforeDeletion && !current.Archive.LocalRetry ? current.Archive.InboxId : null), InboxCleanupError = null } };
         }, token);
     }
     public async Task<ArchiveRemovalResult> Run(QueuedRemoval job, CancellationToken token)
@@ -289,7 +309,7 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
     public async Task<ArchiveRemovalResult> Recover(QueuedRemoval job, CancellationToken token)
     {
         if (job.Request.ArchiveOnly) return await RecoverBackup(job, token);
-        if (job.Request.Permanent && job.Archive!.LocalRetry) return new("Deferred", job.Archive.DecisionMessage);
+        if (job.Archive!.LocalRetry) return new("Deferred", job.Archive.DecisionMessage);
         if (job.Archive!.DecisionKind is not null) return new(job.Archive.InboxId is null ? "AwaitingDelivery" : "AwaitingDecision", job.Archive.DecisionMessage);
         if (job.Archive.MutationId is not { } mutation) return new("Waiting", job.Request.Permanent ? "Проверка прервана до удаления; файлы не удалялись." : "Архивация прервана до удаления; исходные файлы не удалялись.");
         var receipt = MutationJournal.Read(Data(job), mutation);

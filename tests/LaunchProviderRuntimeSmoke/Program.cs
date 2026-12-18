@@ -27,6 +27,7 @@ if (args.Contains("--command-admission")) { await CommandAdmissionChecks.RunAsyn
 if (args is ["--public-command-admission", var admissionFixture]) { await PublicCommandAdmissionChecks.RunAsync(admissionFixture); return; }
 if (args is ["--durable-worktree-guard", var ownerFixture, var callerFixture]) { await DurableWorktreeGuardChecks.RunAsync(ownerFixture, callerFixture); return; }
 if (args is ["--guarded-removal", var removalFixture, var removalOwner]) { await GuardedRemovalChecks.RunAsync(removalFixture, removalOwner); return; }
+if (args is ["--git-lock-repair", var lockFixture, var lockOwner]) { await GuardedRemovalChecks.RunAsync(lockFixture, lockOwner, lockRepairOnly: true); return; }
 if (args is ["--command-catalog", var commandCatalogFixture, var commandCatalogCaller]) { await CommandCatalogChecks.RunAsync(commandCatalogFixture, commandCatalogCaller); return; }
 if (args is ["--command-catalog-compatibility"]) { CommandCatalogChecks.CheckCompatibility(); return; }
 if (args is ["--addressed-recovery", var recoveryOwner]) { await AddressedRecoveryChecks.RunAsync(recoveryOwner); return; }

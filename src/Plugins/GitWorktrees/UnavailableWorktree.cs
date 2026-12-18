@@ -112,7 +112,8 @@ internal static class UnavailableWorktree
                 {
                     var attributes = File.GetAttributes(child); var isDirectory = (attributes & FileAttributes.Directory) != 0; var link = (attributes & FileAttributes.ReparsePoint) != 0;
                     if (!metadata && Path.GetFileName(child).Equals(".git", StringComparison.OrdinalIgnoreCase) && !PluginGit.Same(child, Path.Combine(request.Directory, ".git"))) throw new InvalidOperationException("Внутри worktree обнаружен вложенный Git repository: " + name + ". Он не удаляется.");
-                    if (metadata && (link || Path.GetFileName(child).EndsWith(".lock", StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException("Служебные файлы Git заблокированы или содержат ссылку: " + name);
+                    if (metadata && link) throw new InvalidOperationException("В служебных файлах Git обнаружена недопустимая ссылка: " + name + ". Цель ссылки не затрагивается; восстановите Git metadata вручную и повторите проверку.");
+                    if (metadata && Path.GetFileName(child).EndsWith(".lock", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Обнаружен Git-lock: " + name + ". Дождитесь завершения Git и нажмите «Повторить». Если index.lock остался после сбоя, используйте «Проверить Git-lock»; сам файл не доказывает активность или устаревание.");
                     var metadataName = metadata ? name["git-metadata/".Length..] : "";
                     if (metadata && (!isDirectory && (metadataName.Equals("refs", StringComparison.OrdinalIgnoreCase) || metadataName.StartsWith("refs/", StringComparison.OrdinalIgnoreCase)) ||
                         isDirectory && (metadataName.StartsWith("rebase-", StringComparison.OrdinalIgnoreCase) || metadataName.Equals("sequencer", StringComparison.OrdinalIgnoreCase)) ||

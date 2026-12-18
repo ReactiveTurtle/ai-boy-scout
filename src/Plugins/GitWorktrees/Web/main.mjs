@@ -8,7 +8,7 @@ class RemoveWorktree extends RemovalQueueWidget {
   static properties = { ...RemovalQueueWidget.properties, removalOpen: { state: true }, removalMode: { state: true }, accessChecking: { state: true }, accessError: { state: true }, retentionDays: { state: true }, retentionError: { state: true }, deleteBranch: { state: true }, acceptedRemoval: { state: true }, archiveSelection: { state: true }, admissionChecking: { state: true }, admissionMessage: { state: true } };
   constructor() { super(); this.removalOpen = false; this.removalMode = null; this.accessChecking = false; this.accessError = ''; this.deleteBranch = false; this.branchChoiceTouched = false; }
   get job() { return (this.queueItems ?? []).find(job => ['Waiting', 'Running', 'AwaitingDecision', 'AwaitingDelivery', 'Deferred', 'Unknown'].includes(job.state) && this.sameDirectory(job.directory, this.context.tree?.path ?? '')); }
-  get pausedArchive() { return this.context.tree?.available === true && this.context.tree?.exists === true && this.job?.archiveWorktree && !this.job.archive?.deletionStarted && ['AwaitingDecision', 'AwaitingDelivery', 'Deferred'].includes(this.job.state); }
+  get pausedArchive() { return this.context.tree?.available === true && this.context.tree?.exists === true && this.job?.archiveWorktree && !this.job.archive?.deletionStarted && !this.job.archive?.canRetry && !this.job.archive?.localRetry && ['AwaitingDecision', 'AwaitingDelivery', 'Deferred'].includes(this.job.state); }
   get recovering() { return this.job?.state === 'Unknown'; }
   get recoveryCanceled() { return this.recovering && this.job.recovery?.state === 'Canceled'; }
   get progressing() { return !!this.acceptedRemoval || this.job?.state === 'Running' || this.recovering && ['ApplyingDecision', 'PreparingPermanent'].includes(this.job.recovery?.state); }
@@ -128,7 +128,7 @@ class RemoveWorktree extends RemovalQueueWidget {
     } finally { if (current()) this.accessChecking = false; }
   }
   get jobLabel() {
-    return this.job?.state === 'Waiting' ? `В очереди · № ${this.job.position}` : this.job?.state === 'Running' ? this.job.archiveWorktree ? 'Архивирование выполняется' : 'Удаление выполняется' : this.pausedArchive ? 'Архивирование не завершено' : this.job?.state === 'Deferred' ? 'Операция отложена' : this.job?.state === 'Unknown' ? 'Нужна проверка исхода' : this.job ? 'Нужно решение' : '';
+    return this.job?.archive?.canRetry || this.job?.archive?.localRetry ? 'Можно повторить' : this.job?.state === 'Waiting' ? `В очереди · № ${this.job.position}` : this.job?.state === 'Running' ? this.job.archiveWorktree ? 'Архивирование выполняется' : 'Удаление выполняется' : this.pausedArchive ? 'Архивирование не завершено' : this.job?.state === 'Deferred' ? 'Операция отложена' : this.job?.state === 'Unknown' ? 'Нужна проверка исхода' : this.job ? 'Нужно решение' : '';
   }
   branchChoice() {
     return this.removalMode === 'permanent' && this.context.tree?.branch ? html`<label class="branch-delete-choice"><input type="checkbox" .checked=${this.deleteBranch} ?disabled=${this.busy || !!this.pending} @change=${event => { this.branchChoiceTouched = true; this.deleteBranch = event.target.checked; }}>Удалить локальную ветку</label>` : nothing;

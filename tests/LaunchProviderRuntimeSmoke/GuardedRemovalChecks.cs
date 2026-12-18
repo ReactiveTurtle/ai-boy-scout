@@ -20,7 +20,7 @@ using TodoGraph.PluginSupport;
 internal static class GuardedRemovalChecks
 {
     private const string Owner = "mutation-owner", Consumer = "git-worktrees";
-    internal static async Task RunAsync(string removalBinary, string ownerBinary)
+    internal static async Task RunAsync(string removalBinary, string ownerBinary, bool lockRepairOnly = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(5)); var token = budget.Token;
         var root = Path.GetFullPath(Path.Combine("artifacts/guarded-worktree-removal", Guid.NewGuid().ToString("N")));
@@ -97,6 +97,7 @@ internal static class GuardedRemovalChecks
         var bindings = app.Services.GetRequiredService<ApplicationLaunchBindings>();
         try
         {
+            if (lockRepairOnly) { await LockRepairChecks(); return; }
             var held = await Request("held-normal", guard: "hold-enter"); await Enqueue(client, held);
             await Until(() => File.Exists(Mark(held, ".entered")), token);
             Check(Directory.Exists(DirectoryOf(held)) && bindings.Read(project.Id).WorktreeGuardContract is null, "Enqueue/guard acquisition deleted files or fabricated first-launch pin");
@@ -161,6 +162,103 @@ internal static class GuardedRemovalChecks
             await app.StopAsync(token);
         }
         Task<string> Git(string directory, params string[] args) => PluginGit.Required(directory, args, token);
+        async Task LockRepairChecks()
+        {
+            var request = await Request("lock-repair", permanent: true);
+            var directory = DirectoryOf(request);
+            var admin = await Git(directory, "rev-parse", "--path-format=absolute", "--git-dir");
+            var lockFile = Path.Combine(admin, "index.lock");
+            await File.WriteAllTextAsync(lockFile, "own leftover lock", token);
+            var index = await File.ReadAllBytesAsync(Path.Combine(admin, "index"), token);
+            await Enqueue(client, request);
+            var item = await Finished(client, request);
+            Check(item["state"]!.GetValue<string>() == "Deferred" && item["archive"]!["localRetry"]!.GetValue<bool>() && item["archive"]!["canRetry"]!.GetValue<bool>(), "Git lock did not remain a local retry: " + item);
+            Check(item["archive"]!["inboxId"] is null && item["archive"]!["mutationId"] is null && File.Exists(Path.Combine(directory, "own-untracked.txt")), "Lock error dispatched a decision/mutation or removed files");
+            var id = request["requestId"]!.GetValue<string>();
+            var api = $"/api/plugins/{Consumer}/projects/{project.Id}/removal-queue/{id}/git-lock";
+            var retry = $"/api/plugins/{Consumer}/projects/{project.Id}/removal-queue/{id}/retry";
+            async Task<JsonObject> Inspect() => (await client.GetFromJsonAsync<JsonObject>(api, token))!;
+            async Task Refuse(string path, object payload, int status = 409)
+            {
+                using var response = await client.PostAsJsonAsync(path, payload, token);
+                Check((int)response.StatusCode == status, "Expected refusal " + status + ": " + await response.Content.ReadAsStringAsync(token));
+            }
+            var view = await Inspect();
+            Check(view["state"]!.GetValue<string>() == "Unconfirmed" && view["snapshot"]!.GetValue<string>().Length == 64, "Free file was falsely declared stale or no snapshot: " + view);
+            var snapshot = view["snapshot"]!.GetValue<string>();
+            var command = Guid.NewGuid();
+            await File.WriteAllTextAsync(Path.Combine(markers, command.ToString("N") + ".mode"), "normal", token);
+            var clear = new { requestId = command, snapshot, confirmGitStopped = true };
+            await Refuse(api + "/clear", new { requestId = Guid.NewGuid(), snapshot, confirmGitStopped = false }, 400);
+            await Refuse(api.Replace(project.Id.ToString(), Guid.NewGuid().ToString()) + "/clear", clear, 403);
+            await settings.SetEnabledAsync(project.Id, Consumer, false, token);
+            await Refuse(api + "/clear", clear, 403);
+            await settings.SetEnabledAsync(project.Id, Consumer, true, token);
+            using (var held = new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Check((await Inspect())["state"]!.GetValue<string>() == "Busy", "Exclusively held lock not distinguished");
+                // A failed native open must never unlink the file.
+                using var denied = await client.PostAsJsonAsync(api + "/clear", clear, token);
+                Check(!denied.IsSuccessStatusCode && File.Exists(lockFile), "Busy lock was removed");
+            }
+            await File.WriteAllTextAsync(lockFile, "changed own lock", token);
+            await Refuse(api + "/clear", clear);
+            Check(File.Exists(lockFile), "Changed snapshot was removed");
+            await Git(repository, "worktree", "lock", directory);
+            await Refuse(api + "/clear", clear);
+            await Git(repository, "worktree", "unlock", directory);
+            var symlinkTarget = Path.Combine(root, "never-delete-target.txt");
+            await File.WriteAllTextAsync(symlinkTarget, "preserve", token);
+            File.Delete(lockFile); // Own fixture only; not a repair callback.
+            File.CreateSymbolicLink(lockFile, symlinkTarget);
+            Check((await Inspect())["state"]!.GetValue<string>() == "Unsafe", "Symlink was not distinguished");
+            using (var denied = await client.PostAsJsonAsync(api + "/clear", clear, token)) Check(!denied.IsSuccessStatusCode, "Symlink accepted");
+            Check(await File.ReadAllTextAsync(symlinkTarget, token) == "preserve", "Symlink target changed");
+            File.Delete(lockFile); await File.WriteAllTextAsync(lockFile, "confirmed own leftover", token);
+            snapshot = (await Inspect())["snapshot"]!.GetValue<string>();
+            command = Guid.NewGuid();
+            clear = new { requestId = command, snapshot, confirmGitStopped = true };
+            // Hold the existing native owner guard. Another diagnostic and mutation must
+            // both hit the SAME finite owner budget instead of creating parallel scans.
+            var marker = Path.Combine(markers, command.ToString("N"));
+            await File.WriteAllTextAsync(marker + ".mode", "hold-enter", token);
+            var pending = client.PostAsJsonAsync(api + "/clear", clear, token);
+            await Until(() => File.Exists(marker + ".entered"), token);
+            using (var concurrent = await client.GetAsync(api, token)) Check((int)concurrent.StatusCode == 409, "Concurrent diagnostic bypassed owner budget");
+            await Refuse(api + "/clear", new { requestId = Guid.NewGuid(), snapshot, confirmGitStopped = true });
+            Check(Refused(() => { using var lease = PluginGit.Lease(common); }), "Clear bypassed actual repository admission");
+            await File.WriteAllTextAsync(marker + ".release", "own release", token);
+            using (var response = await pending) Check(response.IsSuccessStatusCode, "Clear failed: " + await response.Content.ReadAsStringAsync(token));
+            Check(!File.Exists(lockFile) && Directory.Exists(directory) && File.Exists(Path.Combine(directory, "own-untracked.txt")), "Clear removed worktree or did not unlink exact lock");
+            var afterIndex = await File.ReadAllBytesAsync(Path.Combine(admin, "index"), token);
+            Check(index.SequenceEqual(afterIndex), "Repair changed Git index");
+            Check((await QueueItem(client, request))["state"]!.GetValue<string>() == "Deferred", "Clear automatically resumed deletion");
+            Check((await Inspect())["state"]!.GetValue<string>() == "Missing", "Removed lock not reported Missing");
+            var receipt = await client.GetFromJsonAsync<JsonObject>(api + "/receipts/" + command, token);
+            Check(receipt!["state"]!.GetValue<string>() == "Completed" && receipt["result"]!["removed"]!.GetValue<bool>(), "Original receipt missing");
+            await File.WriteAllTextAsync(lockFile, "NEW lock must survive exact replay", token);
+            using (var replay = await client.PostAsJsonAsync(api + "/clear", clear, token)) Check(replay.IsSuccessStatusCode, "Exact replay did not return original receipt");
+            Check(await File.ReadAllTextAsync(lockFile, token) == "NEW lock must survive exact replay", "Replay removed a replacement lock");
+            var receiptFile = Path.Combine(common, "todograph-plugin-receipts", Consumer, project.Id.ToString("N"), "git-lock-repair", id.Replace("-", ""), command.ToString("N") + ".json");
+            var savedReceipt = await File.ReadAllBytesAsync(receiptFile, token);
+            var uncertain = JsonNode.Parse(savedReceipt)!; uncertain["state"] = "Unknown";
+            await File.WriteAllTextAsync(receiptFile, uncertain.ToJsonString(), token); // Own fault injection, no native action.
+            await Refuse(api + "/clear", clear);
+            Check(await File.ReadAllTextAsync(lockFile, token) == "NEW lock must survive exact replay", "Unknown receipt replay removed replacement");
+            await File.WriteAllBytesAsync(receiptFile, savedReceipt, token);
+            await Refuse(api + "/clear", new { requestId = command, snapshot = new string('a', 64), confirmGitStopped = true });
+            File.Delete(lockFile); // Explicit fixture teardown; actual deletion continuation below.
+            var retryId = Guid.NewGuid();
+            using (var response = await client.PostAsJsonAsync(retry, new { requestId = retryId }, token)) Check(response.IsSuccessStatusCode, "Local retry failed");
+            Check((await Finished(client, request))["state"]!.GetValue<string>() == "Completed" && !Directory.Exists(directory), "Actual guarded retry did not complete own deletion");
+            Check(await Git(repository, "rev-parse", "refs/heads/" + request["expectedBranch"]!.GetValue<string>()) == head, "Local retry lost branch");
+            using (var replay = await client.PostAsJsonAsync(retry, new { requestId = retryId }, token)) Check(replay.IsSuccessStatusCode, "Retry command replay failed");
+            Check(File.Exists(marker + ".scope-disposed"), "Actual owner cleanup missing");
+            await File.WriteAllTextAsync(Path.Combine(root, "lock-result.json"), JsonSerializer.Serialize(new { passed = true, actualHostSqliteGitPolicy = true, safeHandleUnlink = true,
+                freeIsNotStale = true, busyChangedSymlinkDisabledForeignAndLockedRefused = true, sharedBudget = true, originalReceiptReplay = true, automaticRemovalAfterClear = false,
+                ownWorktreeRetry = true, realServiceManagementStarted = false, realAInboxDecision = false }), token);
+            Console.WriteLine("PASS native Git-lock repair / actual host admission / original receipt / local retry: " + root);
+        }
     }
     private static void Copy(string source, string destination)
     {
