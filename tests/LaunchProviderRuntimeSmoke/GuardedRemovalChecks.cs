@@ -20,7 +20,7 @@ using TodoGraph.PluginSupport;
 internal static class GuardedRemovalChecks
 {
     private const string Owner = "mutation-owner", Consumer = "git-worktrees";
-    internal static async Task RunAsync(string removalBinary, string ownerBinary, bool lockRepairOnly = false)
+    internal static async Task RunAsync(string removalBinary, string ownerBinary, bool lockRepairOnly = false, bool localFailuresOnly = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(5)); var token = budget.Token;
         var root = Path.GetFullPath(Path.Combine("artifacts/guarded-worktree-removal", Guid.NewGuid().ToString("N")));
@@ -98,6 +98,7 @@ internal static class GuardedRemovalChecks
         try
         {
             if (lockRepairOnly) { await LockRepairChecks(); return; }
+            if (localFailuresOnly) { await LocalFailureChecks(); return; }
             var held = await Request("held-normal", guard: "hold-enter"); await Enqueue(client, held);
             await Until(() => File.Exists(Mark(held, ".entered")), token);
             Check(Directory.Exists(DirectoryOf(held)) && bindings.Read(project.Id).WorktreeGuardContract is null, "Enqueue/guard acquisition deleted files or fabricated first-launch pin");
@@ -162,6 +163,113 @@ internal static class GuardedRemovalChecks
             await app.StopAsync(token);
         }
         Task<string> Git(string directory, params string[] args) => PluginGit.Required(directory, args, token);
+        async Task LocalFailureChecks()
+        {
+            Check(app.Services.GetService<ModuleContracts.Inbox.IInboxChoiceRequests>() is null, "Local failure fixture must not register an AInbox service");
+            var prefix = $"/api/plugins/{Consumer}/projects/{project.Id}/removal-queue";
+            async Task<JsonObject> Post(HttpClient http, string path, object payload)
+            {
+                using var response = await http.PostAsJsonAsync(path, payload, token);
+                var text = await response.Content.ReadAsStringAsync(token);
+                Check(response.IsSuccessStatusCode, path + ": " + text); return JsonNode.Parse(text)!.AsObject();
+            }
+            async Task Denied(HttpClient http, string path, object payload, int status = 409)
+            { using var response = await http.PostAsJsonAsync(path, payload, token); Check((int)response.StatusCode == status, "Expected local refusal: " + await response.Content.ReadAsStringAsync(token)); }
+            async Task<JsonObject> Ready(HttpClient http, JsonObject request)
+            {
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(token); wait.CancelAfter(TimeSpan.FromSeconds(35));
+                while (true) { var item = await QueueItem(http, request); if (item["recovery"]?["state"]?.GetValue<string>() == "AwaitingDecision") return item; await Task.Delay(50, wait.Token); }
+            }
+            var pre = await Request("local-pre", permanent: true); var admin = await Git(DirectoryOf(pre), "rev-parse", "--path-format=absolute", "--git-dir");
+            var gitLock = Path.Combine(admin, "index.lock"); File.WriteAllText(gitLock, "owned fixture only"); await Enqueue(client, pre);
+            var preResult = await Finished(client, pre);
+            Check(preResult["state"]!.GetValue<string>() == "Deferred" && preResult["archive"]!["canRetry"]!.GetValue<bool>() && preResult["archive"]!["inboxId"] is null, "Pre-delete failure required AInbox");
+            await Post(client, prefix + "/" + pre["requestId"]!.GetValue<string>() + "/cancel", new { requestId = Guid.NewGuid() }); File.Delete(gitLock);
+
+            var incomplete = await Request("local-incomplete", archive: true); incomplete["archiveWorktree"] = false; incomplete["archiveUnavailable"] = true;
+            var incompleteDirectory = DirectoryOf(incomplete); File.Move(Path.Combine(incompleteDirectory, ".git"), Path.Combine(root, "own-incomplete-gitfile"));
+            var unreadable = Path.Combine(incompleteDirectory, "own-untracked.txt");
+            using (var held = new FileStream(unreadable, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                await Enqueue(client, incomplete); var paused = await Finished(client, incomplete);
+                Check(paused["state"]!.GetValue<string>() == "AwaitingDecision" && paused["archive"]!["localDecision"]!.GetValue<bool>() && paused["archive"]!["inboxId"] is null && paused["archive"]!["mutationId"] is null && File.Exists(unreadable), "Incomplete archive inferred loss consent or required AInbox: " + paused);
+                var choicePath = prefix + "/" + incomplete["requestId"]!.GetValue<string>() + "/decision";
+                var choiceId = paused["archive"]!["decisionId"]!.GetValue<Guid>();
+                await Denied(client, choicePath, new { requestId = Guid.NewGuid(), decisionId = Guid.NewGuid(), optionId = "delete-rest" });
+                await Post(client, choicePath, new { requestId = Guid.NewGuid(), decisionId = choiceId, optionId = "delete-rest" });
+                var partialResult = await Finished(client, incomplete);
+                Check(partialResult["archive"]!["deletionStarted"]!.GetValue<bool>() && partialResult["archive"]!["localRetry"]!.GetValue<bool>(), "Explicit local incomplete-archive consent was not preserved");
+                await Post(client, prefix + "/" + incomplete["requestId"]!.GetValue<string>() + "/cancel", new { requestId = Guid.NewGuid() });
+            }
+            Check(File.Exists(unreadable), "Cancellation lost remaining unarchived bytes");
+
+            // Read sharing permits a complete ZIP but denies File.Delete on Windows.
+            var partial = await Request("local-partial", archive: true); var directory = DirectoryOf(partial);
+            var heldPath = Path.Combine(directory, "own-untracked.txt");
+            using (var held = new FileStream(heldPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await Enqueue(client, partial); var failed = await Finished(client, partial);
+                Check(failed["state"]!.GetValue<string>() == "Deferred" && failed["archive"]!["localRetry"]!.GetValue<bool>() && failed["archive"]!["inboxId"] is null && failed["archive"]!["decisionKind"]!.GetValue<string>() == "partial", "Confirmed archive partial did not offer local retry: " + failed);
+                var id = partial["requestId"]!.GetValue<string>(); var retry = prefix + "/" + id + "/retry"; var command = new { requestId = Guid.NewGuid() };
+                await settings.SetEnabledAsync(project.Id, Consumer, false, token); await Denied(client, retry, command, 403); await settings.SetEnabledAsync(project.Id, Consumer, true, token);
+                await Post(client, retry, command); await Post(client, retry, command); await Finished(client, partial);
+                var queue = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, "queue", "queue.json"), token))!.AsArray();
+                var current = queue.Single(value => value!["request"]!["requestId"]!.GetValue<string>() == id)!;
+                Check(current["archive"]!["retryCommands"]!.AsArray().Count == 1 && current["archive"]!["previousMutations"]!.AsArray().Count == 1, "Duplicate retry created another mutation");
+            }
+            var before = await QueueItem(client, partial); var mutation = before["archive"]!["mutationId"]!.GetValue<Guid>();
+            var receiptPath = Path.Combine(common, "todograph-plugin-receipts", Consumer, project.Id.ToString("N"), mutation.ToString("N") + ".json");
+            var receiptBytes = await File.ReadAllTextAsync(receiptPath, token);
+            await app.StopAsync(token);
+            var queueFile = Path.Combine(root, "queue", "queue.json"); var seed = JsonNode.Parse(await File.ReadAllTextAsync(queueFile, token))!.AsArray();
+            var saved = seed.Single(value => value!["request"]!["requestId"]!.GetValue<string>() == partial["requestId"]!.GetValue<string>())!;
+            var legacyId = Guid.NewGuid(); saved["state"] = "Unknown";
+            saved["recovery"] = new JsonObject { ["decisionId"] = legacyId.ToString(), ["state"] = "AwaitingDecision", ["message"] = "Owned legacy external reply must not apply", ["inboxId"] = 170017, ["choice"] = "permanent", ["choiceVersion"] = 2 };
+            await File.WriteAllTextAsync(queueFile, seed.ToJsonString(), token);
+            await using var restart = Build(); await restart.StartAsync(token); using var http = new HttpClient { BaseAddress = new(restart.Urls.Single()) };
+            await Task.Delay(2300, token); var frozen = await QueueItem(http, partial);
+            Check(frozen["state"]!.GetValue<string>() == "Unknown" && frozen["recovery"]!["state"]!.GetValue<string>() == "AwaitingDecision" && frozen["recovery"]!["deliveryError"] is null && frozen["recovery"]!["decisionId"]!.GetValue<Guid>() == legacyId && File.Exists(heldPath), "Legacy late reply resumed deletion or external delivery was attempted");
+            await Git(repository, "worktree", "lock", "--", directory);
+            var recoveryPath = prefix + "/" + partial["requestId"]!.GetValue<string>() + "/recovery"; var check = new { requestId = Guid.NewGuid() };
+            await Post(http, recoveryPath, new { requestId = Guid.NewGuid() }); var repair = await Ready(http, partial);
+            Check(!repair["recovery"]!["canContinue"]!.GetValue<bool>() && repair["recovery"]!["inboxId"] is null, "Failed reconciliation offered destructive bypass or required AInbox");
+            await Git(repository, "worktree", "unlock", "--", directory);
+            await Post(http, recoveryPath, check); var ready = await Ready(http, partial); var decision = ready["recovery"]!["decisionId"]!.GetValue<Guid>();
+            await Post(http, recoveryPath, check); Check((await QueueItem(http, partial))["recovery"]!["decisionId"]!.GetValue<Guid>() == decision, "Duplicate check changed assessment");
+            Check(ready["recovery"]!["localDecision"]!.GetValue<bool>() && ready["recovery"]!["inboxId"] is null && ready["recovery"]!["previousDecisions"]![0]!["decisionId"]!.GetValue<Guid>() == legacyId, "Local reconciliation lost history or required AInbox");
+            // Changed contents invalidate consent and create a fresh assessment, never an automatic delete.
+            File.WriteAllText(Path.Combine(directory, "new-after-check.txt"), "preserve changed content");
+            await Post(http, recoveryPath + "/decision", new { requestId = Guid.NewGuid(), decisionId = decision, optionId = "permanent" });
+            JsonObject fresh;
+            do { await Task.Delay(100, token); fresh = await Ready(http, partial); } while (fresh["recovery"]!["decisionId"]!.GetValue<Guid>() == decision);
+            Check(File.Exists(heldPath), "Changed assessment deleted files");
+            decision = fresh["recovery"]!["decisionId"]!.GetValue<Guid>();
+            var assessedJobs = JsonNode.Parse(await File.ReadAllTextAsync(queueFile, token))!.AsArray();
+            var successor = assessedJobs.Single(value => value!["request"]!["requestId"]!.GetValue<string>() == partial["requestId"]!.GetValue<string>())!["recovery"]!["next"]!["requestId"]!.GetValue<Guid>();
+            var history = assessedJobs.Single(value => value!["request"]!["requestId"]!.GetValue<string>() == partial["requestId"]!.GetValue<string>())!["recovery"]!["previousDecisions"]!.AsArray();
+            Check(history[0]!["inboxId"]!.GetValue<int>() == 170017 && history[0]!["choice"]!.GetValue<string>() == "permanent", "Full legacy assessment history was not preserved");
+            File.WriteAllText(Path.Combine(markers, successor.ToString("N") + ".mode"), "normal");
+            var consent = new { requestId = Guid.NewGuid(), decisionId = decision, optionId = "permanent" };
+            await Post(http, recoveryPath + "/decision", consent); await Post(http, recoveryPath + "/decision", consent);
+            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                wait.CancelAfter(TimeSpan.FromSeconds(35));
+                while ((await QueueItem(http, partial))["state"]!.GetValue<string>() != "Continued") await Task.Delay(50, wait.Token);
+            }
+            var parent = await QueueItem(http, partial); var childId = parent["recovery"]!["continuedBy"]!.GetValue<string>();
+            var child = new JsonObject { ["requestId"] = childId }; var result = await Finished(http, child);
+            Check(result["state"]!.GetValue<string>() == "Completed" && !Directory.Exists(directory) && result["recoveryOf"]!.GetValue<string>() == partial["requestId"]!.GetValue<string>(), "Fresh guarded linked continuation did not complete: " + result);
+            await Post(http, recoveryPath + "/decision", consent); await Post(http, recoveryPath, check);
+            var all = await http.GetFromJsonAsync<JsonObject>(prefix, token);
+            Check(all!["items"]!.AsArray().Count(value => value?["recoveryOf"]?.GetValue<string>() == partial["requestId"]!.GetValue<string>()) == 1, "Late duplicate created a second continuation");
+            Check(await File.ReadAllTextAsync(receiptPath, token) == receiptBytes, "Original receipt changed");
+            Check(await Git(repository, "rev-parse", "refs/heads/" + partial["expectedBranch"]!.GetValue<string>()) == head, "Local continuation lost branch");
+            await restart.StopAsync(token);
+            await File.WriteAllTextAsync(Path.Combine(root, "local-failure-result.json"), JsonSerializer.Serialize(new { passed = true, actualPrivateOwner = true, actualHostAdmissionSqliteGit = true, noAInboxServiceRegistered = true,
+                preDeleteLocalFailure = true, incompleteArchiveExplicitLocalConsent = true, reconciliationFailureLocalRepair = true, confirmedArchivePartialAndRetry = true, duplicateCheckRetryDecision = true, disabledRefused = true, legacyLateReplyFrozen = true, legacyHistoryPreserved = true,
+                changedSnapshotRejected = true, freshLinkedContinuation = true, originalReceiptUnchanged = true, userWorktreesTouched = false }), token);
+            Console.WriteLine("PASS local failed deletion / real private package and host / no AInbox / own Git only: " + root);
+        }
         async Task LockRepairChecks()
         {
             var request = await Request("lock-repair", permanent: true);

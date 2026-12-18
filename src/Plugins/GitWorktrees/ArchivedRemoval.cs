@@ -14,7 +14,7 @@ public sealed record ArchivedRemovalProgress(IReadOnlyList<WorktreeArchive> Arch
     IReadOnlyList<Guid>? FailedAttemptsToDiscard = null, Guid? VerifiedReplacementId = null, bool? DeleteBranchOnCompletion = null,
     JsonObject? MutationPayload = null, bool LocalRetry = false, IReadOnlyList<Guid>? RetryCommands = null,
     IReadOnlyList<Guid>? PreviousMutations = null, long? InboxCancellationPending = null, string? InboxCleanupError = null,
-    IReadOnlyList<RemovalDecisionHistory>? PreviousDecisions = null);
+    IReadOnlyList<RemovalDecisionHistory>? PreviousDecisions = null, bool LocalDecision = false);
 public sealed record RemovalDecisionHistory(Guid DecisionId, long? InboxId, string? Kind, string? Message);
 public sealed record ArchiveRemovalResult(string State, string? Message);
 internal sealed record ArchiveDeleteResult(bool Removed, IReadOnlyList<string> Remaining, bool BranchDeleted = false);
@@ -40,22 +40,21 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
     }, token);
     private async Task<ArchiveRemovalResult> Pause(QueuedRemoval job, string kind, string message, CancellationToken token)
     {
-        var local = kind == "repair" && job.Archive is { DeletionStarted: false, MutationId: null };
+        var local = !job.Request.ArchiveOnly && (kind == "partial" || kind == "repair" && job.Archive is { MutationId: null });
         await Update(job.Request.RequestId, current => current with { Archive = current.Archive! with {
-            PreviousDecisions = RememberDecision(current.Archive!), LocalRetry = local,
+            PreviousDecisions = RememberDecision(current.Archive!), LocalRetry = local, LocalDecision = !job.Request.ArchiveOnly,
             DecisionId = Guid.NewGuid(), InboxId = null, DecisionKind = kind, DecisionMessage = message, DeliveryError = null, Choice = null, ApprovedSnapshot = null } }, token);
-        return new(local ? "Deferred" : "AwaitingDelivery", message);
+        return new(local ? "Deferred" : !job.Request.ArchiveOnly ? "AwaitingDecision" : "AwaitingDelivery", message);
     }
     private static IReadOnlyList<RemovalDecisionHistory>? RememberDecision(ArchivedRemovalProgress progress) => progress.DecisionId is not { } id ||
         progress.PreviousDecisions?.Any(item => item.DecisionId == id) == true ? progress.PreviousDecisions :
         [.. progress.PreviousDecisions ?? [], new(id, progress.InboxId, progress.DecisionKind, progress.DecisionMessage)];
     internal static bool BeforeDeletionRepair(QueuedRemoval job) => !job.Request.ArchiveOnly &&
-        job.Archive is { DeletionStarted: false, MutationId: null, DecisionKind: "repair", Choice: null };
+        job.Archive is { MutationId: null, DecisionKind: "repair", Choice: null };
     internal static bool CanRetryPermanent(QueuedRemoval job) =>
         job.Archive is { } archive &&
         job.State is "AwaitingDecision" or "AwaitingDelivery" or "Deferred" &&
-        (BeforeDeletionRepair(job) || job.Request.Permanent && job.Archive is { DeletionStarted: true, DecisionKind: "partial", MutationId: not null, Choice: null }) &&
-        (archive.LocalRetry || archive.InboxId is not null) &&
+        (BeforeDeletionRepair(job) || job.Archive is { DeletionStarted: true, DecisionKind: "partial", MutationId: not null, Choice: null }) &&
         job.ProcessStops?.Any(ProcessStops.Pending) != true;
 
     private async Task<ArchiveRemovalResult> PausePermanentRetry(QueuedRemoval job, string message, CancellationToken token)
@@ -109,7 +108,7 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
                 Archive = current.Archive with { LocalRetry = false, DecisionKind = null, Choice = null, ApprovedSnapshot = null, MutationId = null, MutationPayload = null,
                     RetryCommands = [.. current.Archive.RetryCommands ?? [], commandId], PreviousMutations = mutation is { } knownMutation ? [.. current.Archive.PreviousMutations ?? [], knownMutation] : current.Archive.PreviousMutations,
                     PreviousDecisions = RememberDecision(current.Archive),
-                    InboxCancellationPending = current.Archive.InboxCancellationPending ?? (!beforeDeletion && !current.Archive.LocalRetry ? current.Archive.InboxId : null), InboxCleanupError = null } };
+                    LocalDecision = true } };
         }, token);
     }
     public async Task<ArchiveRemovalResult> Run(QueuedRemoval job, CancellationToken token)
@@ -346,7 +345,7 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
     {
         // Superseded legacy requests are cleanup, not a lifecycle dependency of
         // the already admitted retry. Their late replies never create another job.
-        foreach (var saved in store.Read().Where(job => job.Archive?.InboxCancellationPending is not null).Take(1))
+        foreach (var saved in store.Read().Where(job => job.Request.ArchiveOnly && job.Archive?.InboxCancellationPending is not null).Take(1))
         {
             using var cleanup = CancellationTokenSource.CreateLinkedTokenSource(token); cleanup.CancelAfter(TimeSpan.FromSeconds(2));
             try
@@ -366,7 +365,7 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
         foreach (var saved in jobs)
         {
             var job = Current(saved.Request.RequestId); var progress = job.Archive!;
-            if (progress.LocalRetry) continue;
+            if (progress.LocalRetry || !job.Request.ArchiveOnly) continue; // Legacy removal decisions are history, never new delivery or implicit destructive consent.
             // An explicit retry can supersede this legacy decision while AInbox
             // is awaited. Late delivery/reply/error must not change its new attempt.
             bool SameDecision(QueuedRemoval current) => current.Archive is { LocalRetry: false } archive &&
@@ -410,7 +409,23 @@ public sealed partial class ArchivedRemoval(RemovalQueueStore store, ArchiveSett
         var job = Current(id);
         if (job.ProcessStops?.Any(ProcessStops.Pending) == true) throw new InvalidOperationException("Сначала завершите или отмените запрос остановки процесса. Удаление не продолжалось.");
         if (job.ProjectId != projectId) throw new KeyNotFoundException();
-        if (request.RequestId == Guid.Empty || job.Archive is not { } progress || progress.DecisionId != request.DecisionId || progress.InboxId is null) throw new InvalidOperationException("Ожидание изменилось или не доставлено. Обновите очередь.");
+        if (request.RequestId == Guid.Empty || job.Archive is not { } progress || progress.DecisionId != request.DecisionId) throw new InvalidOperationException("Ожидание изменилось. Обновите очередь.");
+        if (progress.LocalDecision && !job.Request.ArchiveOnly)
+        {
+            if (progress.Choice == request.OptionId && progress.DecisionKind is null) return;
+            if (job.State != "AwaitingDecision" || progress.DecisionKind != "incomplete" || !Options(job).Any(option => option.Id == request.OptionId) || request.CleanupFailedAttempts || request.DeleteBranch is not null)
+                throw new InvalidOperationException("Решение не относится к текущему локальному ожиданию.");
+            await DemandCurrent(job, token);
+            await Update(id, current => current.State == "AwaitingDecision" && current.Archive?.DecisionId == request.DecisionId ? current with {
+                State = request.OptionId == "cancel" ? "Canceled" : request.OptionId == "defer" ? "Deferred" : "Waiting",
+                Message = "Локальный выбор сохранён; перед выполнением снова проверим адрес и данные.",
+                Archive = current.Archive with { Choice = request.OptionId, DecisionKind = null,
+                    PreviousDecisions = RememberDecision(current.Archive),
+                    ApprovedSnapshot = request.OptionId == "delete-rest" ? current.Archive.Archives.LastOrDefault()?.SnapshotToken : null } } : current, token);
+            return;
+        }
+        if (!job.Request.ArchiveOnly) throw new InvalidOperationException("Прежнее обращение сохранено в истории. Используйте локальный повтор или проверку результата; ответ в AInbox не отправлялся.");
+        if (progress.InboxId is null) throw new InvalidOperationException("Ожидание не доставлено. Обновите очередь.");
         if (progress.Choice == request.OptionId && progress.DecisionKind is null) return;
         if (!Options(job).Any(option => option.Id == request.OptionId)) throw new InvalidOperationException("Вариант не относится к этому ожиданию.");
         if (job.State != "AwaitingDecision") throw new InvalidOperationException("Решение пока недоступно; проверьте доставку исходного запроса.");
