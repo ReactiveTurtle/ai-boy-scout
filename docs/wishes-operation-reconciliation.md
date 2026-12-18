@@ -1,0 +1,131 @@
+# Адресная сверка workspace operation — №29
+
+## Статус первого среза
+
+Owner API реализован и проверяется **в ветке №29**. До интеграции canonical main
+не предоставляет эту capability. UI-действие в OpenCode и надёжный учёт полного
+scope новых wrappers относятся к следующим итерациям; вся задача ещё не завершена.
+Реальные receipts №16/№21 не сверялись с записью и не менялись.
+
+Владелец — существующие `wishes.ps1` и `wish-lock-lifecycle.ps1`; данные остаются
+у очереди, receipts — у original wrapper. Ни TodoGraph host, ни новый dispatcher,
+ни AInbox не участвуют. Для хеширования/обхода используются штатные .NET коллекции,
+SHA-256 и Windows CIM; внешняя библиотека для этого среза не нужна.
+
+## Контракт `workspace-reconciliation-v1`
+
+Сначала проверяется canonical `status.capabilities.operationReconciliation`.
+Поддержка в worktree не означает поддержку у запущенного canonical owner.
+
+```powershell
+# Условный пример; не применять к чужой задаче без адресного разрешения.
+$cli = '<canonical-root>/scripts/wishes.ps1'
+$view = & $cli inspect-operation -Id 42 -Session ses_owner -RequestId '<original-32hex-id>' -Json | ConvertFrom-Json
+& $cli reconcile-operation -Id 42 -Session ses_owner -RequestId $view.requestId -ExpectedRevision $view.revision -Json
+```
+
+`inspect-operation` — read-only. `reconcile-operation` повторяет проверку под
+registry lock и сохраняет отдельный `OperationReconciliations` event, не меняя
+статус задачи, original receipt/UUID, LockOperations, parent/child, command,
+ветку, сессию или dispatcher. `RequestId` ищется у указанной задачи; произвольные
+пути, caller-provided outcome/exitCode/evidence и force не принимаются.
+
+`ExpectedRevision` — SHA-256 исходных свидетельств и текущего task status,
+полученная через inspect. При изменении результата нужна новая **сверка того же
+ID**, не новая команда. Повтор неизменного результата возвращает прежний event
+с теми же sequence/checkedAt; конкурентные вызовы сериализуются. Неизвестный
+ответ записи сначала сверяется inspect/list по тому же ID. Никаких prompt,
+build, update, повторов команды, остановок процессов и удаления locks нет.
+
+Ответ включает:
+
+| Поле | Смысл |
+| --- | --- |
+| `requestId`, `revision`, `proofFingerprint` | Original ID, версия наблюдения и свидетельств |
+| `checkedAt`, `persisted`, `sequence` | Время наблюдения; сохранён ли результат; номер сохранённого события |
+| `executionState` | `Running`, `Quiescent` или `Unknown` для connected scope |
+| `outcome` | `Completed`, `Failed`, `InterruptedBeforeExecution` или `Unknown` исходной команды |
+| `transitionEligible` | Дальнейшее локальное выполнение исключено; само по себе это ещё не сохранённый допуск |
+| `message`, `nextAction` | Причина и следующий безопасный шаг |
+| `scope` | Original parent/child IDs, receipt hash, phase/exitCode, lease, owner identity и наблюдаемые потомки |
+
+`Quiescent + Unknown` не означает успех, отсутствие побочного эффекта или
+разрешение на retry. Перезагрузка ОС не отменяет уже совершённый эффект, включая
+внешние операции. `finish` интегрирует проверенную задачу, а не утверждает успех
+старой команды; её Unknown остаётся в истории.
+
+## Свидетельства и ограничения legacy
+
+- Сверяются owner session, штатные worktree/branch, неизменная original identity,
+  resource path, start-time, хеш receipt, допустимое развитие lifecycle и terminal
+  exitCode. Connected parent/child graph проверяется целиком; cycle/missing parent
+  и неоднозначные записи не допускают переход.
+- Живой owner, зарегистрированный или обнаруженный OS child, held receipt lease
+  удерживают guard. Reused PID, missing/corrupt receipt и ошибка доступа — Unknown.
+  Ошибка inventory не становится пустым деревом.
+- Фазы Created/Queued/Acquired при доказанно отсутствующих owner/children/lease
+  подтверждают прерывание до допуска пользовательской команды. Wrapper сохраняет
+  Executing до исполнения command, поэтому регресс фазы из Executing запрещён.
+- Для старого Executing/Delegating одного пустого текущего дерева недостаточно:
+  промежуточный процесс мог уже исчезнуть, оставив неучтённого потомка. Даже
+  terminal outcome не доказывает завершение произвольных detached children.
+- Первый срез умеет исключить дальнейшее **локальное** выполнение legacy scope
+  по подтверждённой загрузке ОС позже всех original receipts, но не инициирует
+  reboot. Identity ambiguity/lease/read failure по-прежнему запрещают допуск.
+  Новое полное execution-scope evidence требует следующей согласованной итерации,
+  а не пользовательского флага «считать завершённым».
+
+Сохранённое quiescence evidence проверяется заново перед переходом. Новая запись
+сверки не обходит delivery Unknown, dependencies, agent-slot admission, ownership,
+branch/worktree и существующий native-idle/pending workflow. Если wrapper пропал
+до terminal callback и в реестре остался Executing/Delegating, требуется адресная
+сверка, а не просто terminal-фаза файла без подтверждённого полного scope.
+
+Лимиты: существующие 256 original operations, 64KiB на receipt, до 1024 событий
+сверки на задачу, до 32768 OS processes и 4096 наблюдаемых потомков одного wrapper.
+CIM операции имеют timeout 10s; один inventory обслуживает connected component.
+Превышение лимита/ошибка — Unknown или адресный отказ, не автоматическая очистка.
+Публичный status не запускает OS inventory: `operationsRequiringInspection`
+содержит оригинальную команду/ID, дешёвое observation и историческое
+`lastReconciliation` с его настоящим временем. Это не свежий transition admission.
+
+## Проверки и повтор
+
+```powershell
+& scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command '& ./tests/wishes-reconciliation-smoke.ps1'
+```
+
+Тест создаёт отдельные own Git/queue/worktree и процессы. Реально проверяются
+crash до эффекта, живой child после parent exit, остановка только fixture child,
+Unknown после исчезновения процессов, запрет wait/defer/block/finish, успешная
+адресная сверка до исполнения и resume, stale revision, foreign owner, restart,
+конкуренция и неизменность original receipt. Helper fixtures отдельно проверяют
+boot evidence (без настоящей перезагрузки), reused PID, held lease, terminal
+outcome отдельно от quiescence, missing/corrupt/sharing-denied receipt,
+inventory failure, cycle/missing parent и изменённую команду.
+
+Реальный after-reboot runtime, новый contained runner и установленный TUI здесь
+не проверены. Этот документ не утверждает готовность всей возможности.
+
+## Свидетельства первого этапа (18Dec2026)
+
+- Финальный owner fixture: `artifacts/wishes-reconciliation-proof/f83ea19791d743c2b82a1c63b433fcd3/result.json`, PASS.
+- Issued admission: `artifacts/wishes-issued-proof/f61c4e5e951e4cd0a237801e06a3707c/result.json`, PASS.
+- Предшествующая regression chain `a9ae608a832d4a9fb7ffb4b695d2eeb7`
+  завершилась Completed/0: actual lifecycle, blocked/dispatcher, wishes и public
+  status PASS. Последующие owner helper/validation изменения проверены финальным
+  targeted fixture выше; вся широкая цепочка после них повторно не запускалась.
+- Generic workspace-lock smoke не PASS: terminal Failed/1, request
+  `da43ecb85663485f954389be38ed6d49`, лог
+  `artifacts/wish29-workspace-lock-recovery.log`. Старый nested fixture без своего
+  Git обнаруживает enclosing canonical repo/session; callback не подтверждён,
+  есть CLIXML transport errors. Отдельное наблюдение
+  `BSR-cdb14b9e664921e62b03468f4582c09c`; production guards не обходились.
+  Следующий plugin-update-lock smoke в этой цепочке не запускался.
+- Первый owner прогон завершился на Windows Access denied при atomic replace
+  own registry. Следующие targeted прогоны прошли; причина первого отказа не
+  установлена. Он не засчитан как PASS и не скрыт повторным результатом.
+
+Server restarts не привели к повтору completed проверок или неизвестных команд:
+исходные wrapper request IDs сверялись по canonical list и receipts. Указанные
+failed requests сохранили свои receipts; ручной reconciliation не применялся.

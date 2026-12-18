@@ -127,3 +127,141 @@ function Close-WorkspaceOperation($Context,[int]$ExitCode) {
     try { Update-WorkspaceOperation $Context $(if ($ExitCode -eq 0) {'Completed'} else {'Failed'}) $null $ExitCode }
     finally { $Context.stream.Dispose() }
 }
+
+# Addressed reconciliation never edits a wrapper receipt or executes its command.
+function Get-WorkspaceProofHash($Value) {
+    $bytes=[Text.Encoding]::UTF8.GetBytes(($Value | ConvertTo-Json -Depth 12 -Compress))
+    $hash=[Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($hash.ComputeHash($bytes))).Replace('-','').ToLowerInvariant() }
+    finally { $hash.Dispose() }
+}
+function Get-WorkspaceReconciliationSystemSnapshot {
+    # One bounded OS inventory for an entire connected operation scope. Access
+    # failure is not an empty process tree. No polling, cleanup or stop here.
+    try {
+        $processes=@(Get-CimInstance Win32_Process -OperationTimeoutSec 10 -ErrorAction Stop | Select-Object -First 32769 ProcessId,ParentProcessId,CreationDate)
+        if (!$processes.Count -or $processes.Count -gt 32768) { throw 'Не подтверждён полный ограниченный снимок дерева процессов.' }
+        $boot=(Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 10 -ErrorAction Stop).LastBootUpTime
+        if (!$boot) { throw 'Не удалось подтвердить загрузку ОС.' }
+        return [pscustomobject]@{state='Known';bootAt=([DateTimeOffset]$boot).ToUniversalTime().ToString('o');processes=$processes;message=''}
+    } catch { return [pscustomobject]@{state='Unknown';bootAt=$null;processes=@();message=$_.Exception.Message} }
+}
+function Get-WorkspaceReconciliationProcess($Record,$Snapshot) {
+    if ($Snapshot.state -ne 'Known') { return 'Unknown' }
+    $found=@($Snapshot.processes | Where-Object ProcessId -EQ $Record.processId)
+    if (!$found.Count) { return 'Absent' }
+    if ($found.Count -ne 1 -or !$found[0].CreationDate) { return 'Unknown' }
+    # CIM creation time has microsecond precision, receipt FILETIME has 100ns.
+    $expected=[DateTimeOffset]::Parse($Record.processStartedAt).UtcDateTime.Ticks
+    $actual=([DateTimeOffset]$found[0].CreationDate).UtcDateTime.Ticks
+    if (($actual-($actual%10)) -ne ($expected-($expected%10))) { return 'Reused' }
+    return 'Running'
+}
+function Get-WorkspaceReconciliationProof($Task,[string]$RequestId,[string]$Root,$Snapshot) {
+    $now=[DateTimeOffset]::UtcNow.ToString('o')
+    $scope=[Collections.Generic.List[object]]::new()
+    $execution='Unknown';$outcome='Unknown';$message='';$next='Восстановить чтение исходной операции и повторить её сверку, не команду.'
+    try {
+        $operations=@($Task.LockOperations | Where-Object { $_ })
+        if ($RequestId -cnotmatch '^[a-f0-9]{32}$' -or $operations.Count -gt 256) { throw 'Недопустимый ID или размер истории операций.' }
+        if (@($operations | Group-Object requestId | Where-Object Count -GT 1).Count) { throw 'Неоднозначная история исходных операций.' }
+        $target=@($operations | Where-Object requestId -CEQ $RequestId)
+        if ($target.Count -ne 1) { throw 'Исходная операция не найдена у задачи.' }
+        if ($Snapshot.state -eq 'Known' -and [DateTimeOffset]::Parse($Snapshot.bootAt) -gt [DateTimeOffset]::UtcNow.AddSeconds(5)) { throw 'Время загрузки ОС находится в будущем; восстановите достоверность проверки.' }
+        foreach ($op in $operations) {
+            $ancestors=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            $ancestor=$op
+            while ($ancestor) {
+                if (!$ancestors.Add([string]$ancestor.requestId)) { throw 'Циклическая связь исходных операций.' }
+                $ancestor=@($operations | Where-Object requestId -CEQ $ancestor.parentRequestId | Select-Object -First 1)[0]
+            }
+        }
+        # Reconcile the entire connected parent/child component, never just a
+        # dead root while one of its registered children is still executing.
+        $ids=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        [void]$ids.Add($RequestId)
+        do {
+            $changed=$false
+            foreach ($op in $operations) {
+                if ($ids.Contains($op.requestId) -and $op.parentRequestId) {
+                    if (!@($operations | Where-Object requestId -CEQ $op.parentRequestId).Count) { throw 'Не найдена исходная родительская операция.' }
+                    if ($ids.Add($op.parentRequestId)) { $changed=$true }
+                }
+                if ($op.parentRequestId -and $ids.Contains($op.parentRequestId) -and $ids.Add($op.requestId)) { $changed=$true }
+            }
+        } while ($changed)
+        $byParent=@{}
+        foreach ($process in $Snapshot.processes) {
+            $parent=[int]$process.ParentProcessId
+            if (!$byParent.ContainsKey($parent)) { $byParent[$parent]=[Collections.Generic.List[object]]::new() }
+            $byParent[$parent].Add($process)
+        }
+        foreach ($known in @($operations | Where-Object { $ids.Contains($_.requestId) } | Sort-Object requestId)) {
+            if ($known.contract -cne 'workspace-operation-v1' -or $known.requestId -cnotmatch '^[a-f0-9]{32}$' -or $known.sessionId -cne $Task.Session -or $known.hostName -cne [Environment]::MachineName -or !$known.processStartedAt) { throw 'Не подтверждена исходная identity операции.' }
+            $kind=Split-Path $known.lockPath -Leaf
+            if ($kind -notin @('build-test.lock','todograph-update.lock')) { throw 'Неизвестный ресурс исходной операции.' }
+            $allowed=@(foreach ($base in @($Root,$Task.Worktree)) { if ($base) { [IO.Path]::GetFullPath((Join-Path $base "artifacts/$kind")) } })
+            if ([IO.Path]::GetFullPath($known.lockPath) -notin $allowed) { throw 'Ресурс находится вне исходной задачи.' }
+            $path=Join-Path "$($known.lockPath).operations" "$($known.requestId).json"
+            $receipt=Read-WorkspaceOperation $path
+            foreach ($field in @('contract','requestId','sessionId','processId','processStartedAt','hostName','lockPath','command','parentRequestId','createdAt')) {
+                if ([string]$receipt.$field -cne [string]$known.$field) { throw "Изменилась identity исходной операции ($field)." }
+            }
+            $started=[DateTimeOffset]::Parse($receipt.processStartedAt)
+            $created=[DateTimeOffset]::Parse($receipt.createdAt)
+            $updated=[DateTimeOffset]::Parse($receipt.updatedAt)
+            if ($receipt.processId -le 0 -or $started -gt $created -or $created -gt $updated -or $updated -gt [DateTimeOffset]::UtcNow.AddSeconds(5)) { throw 'Не подтверждены PID/start-time или времена исходной receipt.' }
+            if ($receipt.phase -notin @('Created','Queued','Acquired','Delegating','Executing','Completed','Failed')) { throw 'Недопустимая фаза исходной receipt.' }
+            $rank=@{Created=0;Queued=1;Acquired=2;Delegating=3;Executing=3;Completed=4;Failed=4}
+            if (!$rank.ContainsKey([string]$known.phase) -or $rank[$receipt.phase] -lt $rank[$known.phase] -or ($rank[$receipt.phase] -eq $rank[$known.phase] -and $receipt.phase -cne $known.phase) -or ($known.phase -in @('Completed','Failed') -and $receipt.exitCode -ne $known.exitCode)) { throw 'Исходный lifecycle изменился назад или потерял terminal result.' }
+            if ($receipt.phase -in @('Completed','Failed') -and (($receipt.exitCode -isnot [int] -and $receipt.exitCode -isnot [long]) -or $receipt.exitCode -lt [int]::MinValue -or $receipt.exitCode -gt [int]::MaxValue -or ($receipt.phase -eq 'Completed' -and $receipt.exitCode -ne 0) -or ($receipt.phase -eq 'Failed' -and $receipt.exitCode -eq 0))) { throw 'Terminal receipt не подтверждает exitCode.' }
+            $process=Get-WorkspaceReconciliationProcess $receipt $Snapshot
+            $descendants=[Collections.Generic.List[object]]::new()
+            $parents=[Collections.Generic.HashSet[int]]::new();[void]$parents.Add([int]$receipt.processId)
+            $pending=[Collections.Generic.Queue[int]]::new();$pending.Enqueue([int]$receipt.processId)
+            while ($pending.Count) {
+                foreach ($child in $byParent[$pending.Dequeue()]) {
+                    if ($child -and $parents.Add([int]$child.ProcessId)) {
+                        if ($parents.Count -gt 4096) { throw 'Превышен лимит потомков исходного scope.' }
+                        # A reused PID cannot lend its descendants to the old
+                        # command. It is an ambiguity, never evidence of safety.
+                        $descendants.Add([ordered]@{pid=$child.ProcessId;startedAt=([DateTimeOffset]$child.CreationDate).ToUniversalTime().ToString('o')})
+                        $pending.Enqueue([int]$child.ProcessId)
+                    }
+                }
+            }
+            $scope.Add([ordered]@{requestId=$receipt.requestId;parentRequestId=$receipt.parentRequestId;receiptHash=(Get-WorkspaceProofHash $receipt);phase=$receipt.phase;exitCode=$receipt.exitCode;lease=(Get-WorkspaceLeaseState $path);process=$process;descendants=@($descendants.ToArray() | Sort-Object pid,startedAt);createdAt=$receipt.createdAt})
+        }
+        if ($Snapshot.state -ne 'Known') { throw "Не удалось проверить процессы/ОС: $($Snapshot.message)" }
+        if (@($scope | Where-Object { $_.lease -eq 'Unknown' -or $_.process -in @('Unknown','Reused') }).Count) { throw 'Lease или process identity не подтверждены; guard сохранён.' }
+        $targetProof=@($scope | Where-Object requestId -CEQ $RequestId)[0]
+        if ($targetProof.phase -in @('Completed','Failed')) { $outcome=$targetProof.phase }
+        if (@($scope | Where-Object { $_.lease -eq 'Held' -or $_.process -eq 'Running' -or $_.descendants.Count }).Count) {
+            $execution='Running';$message='Живой owner, child или lease: дальнейшее выполнение возможно.'
+            $next='Дождаться исходного выполнения и повторить сверку по тому же ID; переход не останавливает процессы.'
+        } else {
+            $boot=[DateTimeOffset]::Parse($Snapshot.bootAt)
+            $afterBoot=@($scope | Where-Object { [DateTimeOffset]::Parse($_.createdAt) -ge $boot })
+            $preEffect=@($scope | Where-Object { $_.phase -notin @('Created','Queued','Acquired') })
+            if (!$afterBoot.Count -or !$preEffect.Count) {
+                $execution='Quiescent'
+                if (!$preEffect.Count) { $outcome='InterruptedBeforeExecution' }
+                $message='Дальнейшее локальное выполнение исходного scope исключено; это не подтверждает успех команды.'
+                $next='Сохранить сверку; затем выполнить нужный штатный переход задачи. Не повторять исходную команду автоматически.'
+            } else {
+                $message='Wrapper/lease отсутствуют, но legacy receipt не учитывает всех потомков; полный scope не подтверждён.'
+                $next='Нужно проверяемое свидетельство завершения всего исходного scope. Более поздняя загрузка ОС может исключить дальнейшее локальное выполнение, но не доказывает исход; перезагрузка автоматически не выполняется.'
+            }
+        }
+    } catch { $execution='Unknown';$message=$_.Exception.Message }
+    $proof=[ordered]@{taskId=$Task.Id;sessionId=$Task.Session;branch=$Task.Branch;worktree=$Task.Worktree;requestId=$RequestId;executionState=$execution;outcome=$outcome;scope=@($scope.ToArray());systemState=$Snapshot.state;bootAt=$Snapshot.bootAt;message=$message}
+    $fingerprint=Get-WorkspaceProofHash $proof
+    $revision=Get-WorkspaceProofHash ([ordered]@{proof=$fingerprint;status=$Task.Status})
+    return [pscustomobject]@{contract='workspace-reconciliation-v1';requestId=$RequestId;revision=$revision;proofFingerprint=$fingerprint;checkedAt=$now;executionState=$execution;outcome=$outcome;transitionEligible=($execution -eq 'Quiescent');message=$message;nextAction=$next;scope=@($scope.ToArray())}
+}
+function Test-WorkspaceReconciledTransition($Task,$Operation,[string]$Root) {
+    $saved=@($Task.OperationReconciliations | Where-Object { $_.transitionEligible -and @($_.scope | Where-Object requestId -CEQ $Operation.requestId).Count } | Select-Object -Last 1)
+    if (!$saved.Count) { return $false }
+    $current=Get-WorkspaceReconciliationProof $Task $saved[0].requestId $Root (Get-WorkspaceReconciliationSystemSnapshot)
+    return $current.transitionEligible -and $saved[0].proofFingerprint -ceq $current.proofFingerprint
+}
