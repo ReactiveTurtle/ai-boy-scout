@@ -71,4 +71,12 @@ public static class SpikeJob
             } finally { Marshal.FreeHGlobal(b); }
         } finally { CloseHandle(h); }
     }
+    // Test custodian acquires its own explicit, non-inheritable QUERY handle.
+    // Never create/recreate an object when recovering a name.
+    public static IntPtr OpenQuery(string name)
+    {
+        IntPtr h = OpenJobObjectW(4, false, name);
+        if (h == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        return h;
+    }
 }

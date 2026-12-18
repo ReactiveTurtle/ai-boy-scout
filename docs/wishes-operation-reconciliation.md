@@ -161,3 +161,28 @@ Missing не доказывает quiescence; внутренняя причин�
 завершение процессов, второй dispatcher и безусловное снятие guard не предлагаются.
 Production поведение этим исследованием не менялось; UI не реализован, API не
 установлен в canonical owner, реальные receipts №16/№21 не менялись.
+
+## ITR-004: независимый хранитель handle — только исследование
+
+В ограниченном собственном fixture хранитель вне Job независимо открыл QUERY handle;
+ready/ACK до crash фиксировали PID/start, generation и исходное имя. После crash
+root свежий наблюдатель видел живой leaf в Job; после release leaf свежий QUERY
+вернул EMPTY при живом хранителе. При потере хранителя свежий QUERY вернул
+missing/error 2 при живом leaf: доказательство остаётся Unknown. Флаги Job — 0,
+KILL_ON_JOB_CLOSE не применялся, production Stop не менялся.
+
+Исправленный прогон `eed28b2a1bdc4296a31ca74f732d9e84` Completed/0:
+`artifacts/wish29-custodian-itr004-c8a71e-correction1/`. Независимый прогон
+`e0d1624b3dcd46f3aa499f71becbe1d3` Completed/0:
+`artifacts/wish29-custodian-independent-f4b927/` и соответствующий wrapper log.
+Это PASS ограниченного эксперимента, не продукта. Предыдущий прогон
+`e61e6597f1074eb2834034572285ff98` Failed/1: наблюдение живого leaf было
+пропущено из-за неограниченного ожидания pipe EOF. Исправление отделило root exit
+от ограниченного drain; удержание pipe handles потомками — лишь гипотеза,
+согласующаяся со временем наблюдений, не доказанная причина.
+
+Внешняя CIM delegation и произвольные команды этим scope не покрыты. Не проверены
+production restart/reconciliation и guard admission, ACL, reboot, hostile IPC,
+повторное использование имени, гонки и x86. Исследование не разрешает production
+implementation или снятие guard. Принятие ITR-004 человеком не подтверждено;
+review этой правки документа ещё требуется.

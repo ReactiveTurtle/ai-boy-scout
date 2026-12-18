@@ -141,3 +141,99 @@ documents that destruction requires last handle closure and associated processes
 exiting; this does not establish that OpenJobObject can recover the name in this case.
 https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
 https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-createjobobjectw
+
+## ITR-004: independently held original handle — test only
+
+Baseline `859ccbcdaaf55ad59973350aab48db17c4abed0b`; verifier
+`wish29-custodian-itr004-c8a71e`. `CustodianRun.ps1` reuses this helper's bounded
+64-member query and `Run.ps1` Leaf/Observe roles. It adds only `OpenQuery`, never
+creates a missing Job to recover it. The orchestrator starts the custodian outside
+the target Job; it explicitly opens QUERY with inherit=false while root still holds
+the original handle. The ready record pins PID/UTC start, generation and original
+name; root acknowledges the same record before intentional own-root crash.
+This is a non-hostile inert fixture handshake, **not** authenticated production IPC.
+
+The two sequential cases require pre-crash root+leaf membership and custodian
+nonmembership, then fresh-process QUERY showing leaf after root death. One case
+releases leaf and requires queryable EMPTY while the exact custodian remains alive,
+then closes custodian normally. The other intentionally loses the exact custodian
+while leaf lives and requires fresh missing/error2, recorded proof Unknown. Later
+leaf exit cannot restore original custody evidence. Neither proof means command
+success, arbitrary-command containment or permission to release a production guard.
+
+Limits: maximum four scenario workers concurrently; QUERY handles close after each
+fresh observation. Custodian has120s fallback, leaf100s; root90s after ack. Handshake
+waits25s, observers15s, root crash wait15s; cleanup uses only own Process objects,
+never tree kill. Leaf exits via own release/deadline and cleanup waits by PID/start
+up to110s without killing it. Each role launch/identity/command/cwd and parent-owned
+worker stdout/stderr/exit are retained. Root exit is separate from pipe EOF; stream
+drain is bounded1s, deferred on the crash critical path, and attempted again after
+leaf release. The killed root's in-memory leaf pipe readers are not recoverable;
+Leaf is silent and its identity/release-to-exit outcome is recorded, not its numeric
+exit code. Parent-owned worker stream completion is recorded in `*-streams.json`.
+
+Exact command, CWD `D:\Projects\boy-scout-wish-000029`:
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId wish29-custodian-itr004-c8a71e -Command 'pwsh -NoProfile -File tests/WishOperationScopeSpike/CustodianRun.ps1 -Evidence artifacts/wish29-custodian-itr004-c8a71e' *> artifacts/wish29-custodian-itr004-c8a71e-wrapper.log
+```
+
+Evidence must be a new directory. Inspect original receipt/status before retry;
+do not rerun an Unknown execution. Test writing completed before execution/review.
+No production scripts/contracts, plugins, UI, dependencies or real receipts changed.
+Original ITR003 limitations and external-delegation counterexample remain valid.
+Not tested: production wrapper restart/reconciliation, hostile IPC/name reuse, ACLs,
+reboot, keeper-death races during query, external service work, arbitrary commands.
+
+### Initial failure and correction1 (18Dec2026)
+
+Initial original receipt `e61e6597f1074eb2834034572285ff98` is **Failed/1**, updated
+12:35:37Z, not Unknown. Error (CustodianRun.ps1 Assert):
+`ASSERT: fresh QUERY recovers surviving leaf with original custodian alive`.
+Evidence `artifacts/wish29-custodian-itr004-c8a71e/` and matching wrapper log remain.
+Precrash members were root47580 and leaf66392, custodian43944 independently ready.
+Postcrash QUERY was empty, but its process started12:35:35.792Z; precrash snapshot
+was12:33:57.810Z and leaf started12:33:55.339Z with100s fallback. Required live-leaf
+observation was missed; this is not negative evidence against handle retention.
+All own workers exited, leafAlive=false; lost-custodian case did not execute.
+
+Verified fixture defect: process wait was bounded, but subsequent pipe reads used
+unbounded GetResult. Descendants retaining inherited pipe handles is the causal
+hypothesis consistent with the ~98s delay, not a separately traced handle proof.
+Correction1 separates root exit from pipe drain and bounds every drain. Before
+the new run, original terminal receipt and cleanup were read; all five original
+worker/leaf PIDs were absent. No unknown operation was retried.
+
+Exactly one corrected foreground run, timeout240000ms, completed **exit0**:
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId wish29-custodian-itr004-c8a71e -Command 'pwsh -NoProfile -File tests/WishOperationScopeSpike/CustodianRun.ps1 -Evidence artifacts/wish29-custodian-itr004-c8a71e-correction1' *> artifacts/wish29-custodian-itr004-c8a71e-correction1-wrapper.log
+```
+
+Original receipt `eed28b2a1bdc4296a31ca74f732d9e84` was read **Completed/0**,
+updated12:37:29.6948191Z. CWD and SessionId unchanged. Test writing completed before
+this run; only documentation/review evidence changed afterwards. Receipts under
+`artifacts/build-test.lock.operations/`; role command/cwd/identity/UTC timestamps,
+exits and streams under each scenario in the correction1 directory.
+
+| Actual sequence | Custodian-held | Custodian-lost |
+| --- | --- | --- |
+| Own root crash, exit-1 | root43468 at12:37:21.424Z | root113796 at12:37:27.119Z |
+| Fresh QUERY after root crash | members `[32684]`, original leaf alive | members `[55796]`, original leaf alive |
+| Custodian |13880, original generation/name pinned and alive through EMPTY |60620 intentionally crashed, exit-1 at12:37:27.820Z |
+| Next observation | leaf released, fresh QUERY EMPTY, flags0, custodian still alive | fresh QUERY missing/error2, leaf55796 alive, proof Unknown |
+| Finish | custodian released normally, exit0 | leaf released, still missing; proof remains Unknown |
+
+Generation/name: held `db4383fc888c4f65b6ea7fe355caa393`, lost
+`f086f9dcfcd44e5c95fd6e2eff8aa991`, names `Local\Wish29Custodian-<generation>`.
+Every fresh observer exited0; root/custodian intentional crashes exited-1.
+Both cleanup records show workersExited=true and leafAlive=false. Read-only
+postchecks found all13 worker/leaf PIDs absent. Streams files record complete=true.
+Leaf numeric exit codes were not captured; release-to-exit waits succeeded.
+
+Result: original independently held handle preserved QUERY access across this
+own-root crash, including a positive queryable EMPTY after leaf release. Losing
+that custodian instead left fresh missing with a live leaf and proof Unknown.
+This completes the **bounded experiment**, not product readiness, general scope
+proof, command success, authenticated custody or production guard admission.
+Independent review/rerun of correction1 and human acceptance are still pending.
