@@ -1,6 +1,43 @@
 # Очередь задач в OpenCode — задача №11
 
-## Установленная версия
+## Установленная версия0.3.0 — №13
+
+OpenCode-плагин `boy-scout-wishes`0.3.0 остаётся read-only. Добавлены blocked,
+deferred/cancelled, причина и номера зависимостей, FIFO position/time,
+подтверждённый holder либо честный Unknown/last Shared entrant, исходные
+request/command и следующий шаг. Очередь и продолжение принадлежат прежним
+`wishes.ps1`/singleton `wish-pool`, не плагину. Полный owner/lifecycle контракт —
+[ожидание зависимостей](wishes-dependencies.md).
+
+Immutable package:
+`%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.0-a0ee77b5a5e4fbf6`, fingerprint
+`a0ee77b5a5e4fbf6c231fc90b13949f5f824aa32a85477b09542ef403cbf1644`.
+13 Node tests, TSX parse и build PASS; actual installed RPC PASS, актуальная
+очередь/границы/own session без writes. Actual installed maximized TUI PASS
+18Dec (`artifacts/opencode-wishes-installed-tui-0.3.0-r5/result.json`): queue,
+sidebar, новые фильтры, Escape и отсутствие нового user message. Три PNG
+просмотрены. Предыдущие R1–R4 не PASS: Windows foreground был LockApp.
+
+Новые blocked-состояния проверены отдельно настоящим renderer и own Git/CLI/
+FIFO в `artifacts/wishes-blocked-tui-r3`, включая last-good/read retry,
+независимую ошибку native preview, crash→Unknown, defer/cancel и7просмотренных PNG.
+В production registry тестовые blocked не создавались; №9/10 за владельцев не
+продолжались. Repo AGENTS и start/resume prompt прямо предписывают продолжать
+доступную разрешённую работу той же задачи при LockApp, откладывая только UI.
+
+Повтор installed проверки без новой сессии/prompt и без повторной установки:
+
+```powershell
+# Через invoke-verify со своим SessionId, command из корня сохраняемого checkout:
+node tests/OpenCodeWishes/installed-current-tui.mjs artifacts/my-new-installed-proof ses_d7b7a0b96ffe8HBrjI3mTXaYy0
+```
+
+Source/evidence этой задачи сохраняются перед finish; финальный путь указан в
+отчёте. Windows login/reboot, GUI/Web и настоящие пользовательские build/update
+команды не проверялись.20 npm dev-toolchain advisories сохранены как
+BSR-949970fbea7fc16115f53f4e3b2e062d; lockfile dependencies не обновлялись.
+
+## Предыдущая установленная версия0.2.8
 
 OpenCode-плагин `boy-scout-wishes` **0.2.8** принадлежит этому репозиторию:
 `opencode/plugins/wishes`. Пользователь выбрал **TUI**. В боковой области сессии

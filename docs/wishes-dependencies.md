@@ -1,6 +1,7 @@
 # Ожидание зависимостей очереди — №13
 
-Статус: **в разработке в ветке №13**, не установленная возможность.
+Статус18Dec2026: **source и OpenCode0.3.0 проверены**; итоговый dispatcher handoff
+и локальная интеграция выполняются штатным `finish` (receipt вне worktree).
 Владелец данных и переходов — `scripts/wishes.ps1`. Исполнители №9/10 не
 переводятся автоматически на новый сценарий и сохраняют своё владение.
 
@@ -9,6 +10,13 @@
 Пользователь подтвердил `blocked`, `deferred`, `cancelled`, расширение публичной
 read-only проекции и минимальный lifecycle общего build/update wrapper.
 `waiting` по-прежнему означает ожидание ответа человека.
+
+Обратное давление: не более3 active и9 выданных исполнений вместе с blocked
+ресурсными командами. Dependency-only ожидание без живой команды в issued-лимит
+не входит. Проверка атомарна у владельца claim/resume/prepare-resume; dispatcher
+также ограничивает выдачу новых задач. Возврат уже учтённой ресурсной команды
+не создаёт новую reservation. При заполнении лимита нужно дождаться исходной
+команды либо явно отложить ещё ожидающую; создавать второй wrapper нельзя.
 
 Отдельные виды блокировки:
 
@@ -135,14 +143,17 @@ Existing proof directory повторно не используется; пре�
 сначала сверяется. Это actual renderer/owner/locks, но **не** installed RPC:
 установка и её read-only runtime proof фиксируются отдельно.
 
-## Остаток до завершения №13
+## Завершение №13
 
-- проверка установленного TUI/RPC и финальные регрессии после main;
-- штатная поставка, singleton handoff без второго dispatcher, локальный finish.
+- Проверка установленного TUI/RPC и финальные регрессии после main выполнены.
+- Поставка scripts: canonical graceful Stop → local finish/FF → canonical Start.
+  Не второй dispatcher; agent sessions и ownership других задач не меняются.
+  Итоговый JSON/новый PID и совпадение source hashes сохраняются рядом с evidence.
 
-Пока это checkpoint ветки: production очередь и dispatcher не менялись,
-подготовлен source OpenCode0.3.0; установленный0.2.8 и TodoGraph wishes1.0.2
-на момент source-проверки не изменялись, №13 ещё не завершена.
+TodoGraph wishes1.0.2 и API/host не обновляются этой задачей. Собственный source
+OpenCode0.3.0 сохранён в этом репозитории; package установлен независимо от
+кода dispatcher. До финального handoff runtime dispatcher ещё прежний; actual handoff
+подтверждается только сохранённой receipt, не одним наличием нового файла.
 
 ## Повтор проверки
 
@@ -180,7 +191,7 @@ GUI artifact PASS; это **не** проверка реального TUI. Sour
 (16moderate/1high/3critical); отдельный отчёт
 `BSR-949970fbea7fc16115f53f4e3b2e062d`, без audit fix/upgrade.
 
-## Установка0.3.0 и текущая блокировка финальной проверки
+## Установка0.3.0 и история блокировки визуальной проверки
 
 17Dec2026 установлен immutable OpenCode package:
 `C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/wishes/0.3.0-a0ee77b5a5e4fbf6`,
@@ -202,10 +213,44 @@ HWND4136068, inputDesktop Default. Это экран блокировки Window
 RPC или сборки. AppActivate не помог; пробная COM-ветка удалена как ненужная.
 Не отключать экран/защиту и не подменять снимок кадром renderer. Нужна ручная
 разблокировка Windows, затем обычный rerun installed-current-tui в новом proof
-directory с уже сохранённой fixture session. Задача переводится в waiting.
+directory с уже сохранённой fixture session.17Dec задача была переведена в waiting.
 
 После main ff4665b (интегрирована без конфликтов) весь final backend/wrapper/
 plugin regression +13Node/check:tui/build PASS: blocked proof
 `b9c72030c64745a187a41903a26fd009`, lifecycle `3caeffafbb5b42d7b980fd73d116f26f`,
 status `1c1caa7ae88e439ebe4305904cfc6a5b`, plugin-lock smoke `hGmKLt`.
 Dispatcher source в main ещё прежний; singleton handoff и finish **не** выполнялись.
+
+18Dec07:02Z actual installed TUI0.3.0 **PASS**:
+`artifacts/opencode-wishes-installed-tui-0.3.0-r5/result.json`. Без новой сессии,
+переустановки, fixture injection и user message; real queue/sidebar/new status
+filters/Escape в maximized native console. Три PNG просмотрены в OpenCode.
+LockApp больше не блокирует проверку. Core/wrapper/13Node/TSX и новые pre-use
+инструкции повторно PASS после main4dfe491; agent-continuation smoke также PASS.
+
+Сохраняемый комплект до удаления worktree:
+`%LOCALAPPDATA%/boy-scout-opencode/evidence/wish-000013-0.3.0`.
+В нём source fixture proof/7PNG, installed RPC/TUI proof/3PNG, результаты latest
+owner/lifecycle/status tests и финальная handoff receipt. Test code остаётся
+в Git; generated packages/node_modules/runtime registry в коммиты не входят.
+GUI/Web, login/reboot и настоящие пользовательские build/update commands ради
+теста не запускались. Не выдавать эти пути за проверенные.
+
+Финальная регрессия18Dec после issued-budget hardening PASS: issued
+`a022854b58cb4176aed2df2596a04335`, owner `72d241046e774197a808b1d1238db75c`,
+lifecycle `1f7b7a0e487f4c84b419a46781b740b0`, status
+`30ca1ddaa2b54130857a2ce03d72a829`, original wishes smoke. Issued fixture
+проверяет полный лимит без native create/prompt, ровно одну выдачу после defer
+и отказ ручного resume при полном лимите. Предыдущий сбой assertions был в
+script-scope числовых test counters; общий mutable call list устраняет его,
+не меняя production admission ради теста.
+
+## Уточнение пользователя18Dec: не простаивать при LockApp
+
+Блокировка рабочего стола задерживает только интерактивную проверку и снимки.
+Доступные разрешённые шаги этой же задачи продолжаются; UI-остаток сохраняется
+отдельно, не объявляется проверенным. Если независимых шагов больше нет, слот
+освобождается штатно с конкретной причиной восстановления. Чужие задачи не
+подхватываются и guards не обходятся. Правило передаётся исполнителю в AGENTS.md.
+При восстановлении18Dec07:00Z foreground WindowsTerminal, не LockApp; installed
+проверка повторяется с прежней fixture-сессией, без повторной установки пакета.

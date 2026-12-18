@@ -28,6 +28,7 @@ function StartWish($task,$slot) {
     $text=@"
 Ты исполнитель уже взятой задачи №$($job.Id), сессия $($s.id). Прочитай AGENTS.md. Работай только в $($job.Worktree). Проверь пересечения с активными задачами. Повторно add/claim не вызывай.
 Перед вопросом (даже текстовым) выполни & '$cli' wait -Id $($job.Id) -Session $($s.id). После ответа вызови resume с теми же параметрами до продолжения. Если нет места, дождись его.
+Если Windows заблокирована (LockApp), отложи только видимую UI-проверку/скриншот и продолжай остальные разрешённые шаги этой же задачи. Не простаивай при доступной независимой работе, не бери чужие задачи и не обходи lock screen/foreground guards; непроверенный UI не объявляй готовым.
 Для зависимости от интеграции другой задачи используй & '$cli' block -Id $($job.Id) -Session $($s.id) -Reason '<понятная причина>' -DependsOn <номера>. Заверши ход без WISH_CONTINUE: диспетчер проверит зависимости и продолжит исходную сессию при свободном слоте. check-block -Id $($job.Id) -Json только читает состояние. Unknown, missing/cycle и ошибка проверки не разрешают продолжение. waiting — только ответ человека, не ожидание зависимости.
 После проверок закоммить только свою работу и вызови из '$root' & '$cli' finish -Id $($job.Id) -Session $($s.id). Без push и force. Если main ушла вперёд, интегрируй её в своей ветке и повтори проверки. Отложить/отменить можно штатными defer/cancel с -Reason; это не удаляет worktree и не останавливает сессию. Только если нужно продолжить автоматически в active, заверши ход единственной строкой [WISH_CONTINUE]. Используй канонический '$cli', а не старую копию CLI в worktree.
 Поручение: $($job.Title)
@@ -124,7 +125,7 @@ function SendPreparedWish($prepared) {
         }
         & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState Sending | Out-Null
         $attempted=$true
-        $text="Автоматическое продолжение №$($job.Id): интеграция зависимостей подтверждена, исходный слот занят этой задачей. Это не ответ человека и не новое разрешение. Прочитай AGENTS.md и docs/wishes-dependencies.md; повторно проверь ownership, main, пересечения и предусловия. Продолжи сохранённую работу в $($job.Worktree), без add/claim и повтора уже выполненных эффектов. CLI: '$cli'. Если нужен ответ человека, выполни wait; при новой зависимости — block."
+        $text="Автоматическое продолжение №$($job.Id): интеграция зависимостей подтверждена, исходный слот занят этой задачей. Это не ответ человека и не новое разрешение. Прочитай AGENTS.md и docs/wishes-dependencies.md; повторно проверь ownership, main, пересечения и предусловия. Продолжи сохранённую работу в $($job.Worktree), без add/claim и повтора уже выполненных эффектов. CLI: '$cli'. Если Windows заблокирована (LockApp), отложи только UI-проверку/снимок и продолжай остальные разрешённые шаги той же задачи, без чужих поручений и обхода guards. Если нужен ответ человека, выполни wait; при новой зависимости — block."
         $receipt=(Api "/api/session/$($job.Session)/prompt" @{id=$prepared.ResumeDelivery.id;text=$text;delivery='queue'}).data
         if (!$receipt -or $receipt.id -cne $prepared.ResumeDelivery.id -or $receipt.sessionID -cne $job.Session -or $receipt.type -ne 'user') { throw 'Native не подтвердил исходную доставку.' }
         & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState Sent | Out-Null
@@ -158,8 +159,10 @@ try {
             }
             $active=@(& $cli list -Status active)
             $free=@('pool-1','pool-2','pool-3' | Where-Object { $active.Agent -notcontains $_ })
-            if ($active.Count -lt 3) {
-                foreach ($job in (& $cli list -Status new | Sort-Object Id | Select-Object -First (3-$active.Count))) {
+            $resourceWaits=@(& $cli list -Status blocked | Where-Object { $_.Block.kind -in @('build-test.lock','todograph-update.lock') })
+            $room=[Math]::Min(3-$active.Count,9-$active.Count-$resourceWaits.Count)
+            if ($room -gt 0) {
+                foreach ($job in (& $cli list -Status new | Sort-Object Id | Select-Object -First $room)) {
                     if (Test-Path $stopFile) { break }
                     StartWish $job $free[0]
                     $free=@($free | Select-Object -Skip 1)

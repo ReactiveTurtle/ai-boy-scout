@@ -145,6 +145,12 @@ try {
     }
     if ($Action -in 'claim','resume','prepare-resume') {
         if ($active.Count -ge 3 -or $active.Session -ccontains $Session) { throw 'Нет свободного места или сессия занята' }
+        # Releasing an executor slot must not turn a single contended resource
+        # into unbounded native-session/process fan-out. A resource waiter keeps
+        # an issued reservation; dependency-only idle sessions do not.
+        $resourceWaits=@($items | Where-Object { $_.Status -eq 'blocked' -and $_.Block.kind -in @('build-test.lock','todograph-update.lock') })
+        $alreadyIssued=$task.Status -eq 'blocked' -and $task.Block.kind -in @('build-test.lock','todograph-update.lock')
+        if (!$alreadyIssued -and $active.Count+$resourceWaits.Count -ge 9) { throw 'Лимит выданных исполнений (9): дождитесь завершения исходной команды или явно отложите ещё ожидающую. Новая сессия/заявка не создавалась.' }
     }
     if ($Action -eq 'claim') {
         if ($task.Status -ne 'new' -or !$Agent -or $active.Agent -contains $Agent -or $items.Session -ccontains $Session) { throw 'Задача, агент или сессия недоступны' }

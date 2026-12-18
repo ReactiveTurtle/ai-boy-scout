@@ -116,6 +116,7 @@ $pendingForms=$false
 Reject { & $pool -Once } 'Lost delivery response was ignored.'
 Check ($calls.Count -eq 2) 'Dispatcher did not continue exactly two original sessions.'
 Check ($calls[0].sid -ceq 'ses_five' -and $calls[0].text -match 'AGENTS.md' -and $calls[0].text -match 'не новое разрешение') 'Resume lost identity/instructions.'
+Check ($calls[0].text -match 'LockApp' -and $calls[0].text -match 'продолжай остальные разрешённые шаги той же задачи' -and $calls[0].text -match 'без чужих поручений') 'Resume omitted locked-desktop continuation boundary.'
 Check ((& $cli list -Id 5).ResumeDelivery.state -eq 'Sent') 'Confirmed admission not persisted.'
 $uncertain=& $cli list -Id 7
 Check ($uncertain.Status -eq 'active' -and $uncertain.ResumeDelivery.state -eq 'Unknown' -and $uncertain.ResumeDelivery.id -ceq $calls[1].id) 'Unknown delivery lost reservation or original ID.'
