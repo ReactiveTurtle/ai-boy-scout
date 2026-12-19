@@ -132,12 +132,18 @@ try {
     $tree=Join-Path (Split-Path $root) "$(Split-Path $root -Leaf)-$key"
     $branch="wishes/$key"
     $active=@($items | Where-Object Status -eq active)
-    if ($Action -eq 'resume' -and $task.Status -eq 'waiting' -and $task.WaitReturnState -in @('blocked','deferred')) {
-        if ($task.Session -cne $Session) { throw 'Не совпадает владелец' }
+    function AssertWishTransition {
+        # Called under registry.lock, including the early question-return path.
+        # A historical task status cannot waive possible execution or delivery.
+        if ($task.ResumeDelivery.state -in @('Prepared','Sending','Unknown')) { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
         if ($task.OperationResolutions -and ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch)) { throw 'Не совпадает исходный worktree или ветка решения владельца.' }
         foreach ($operation in @($task.LockOperations | Where-Object { $_.phase -in @('Executing','Delegating') })) {
-            if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw 'Свидетельства исходной операции изменились; повторите inspect-operation. Решение владельца не отменяет свежую проверку.' }
+            if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw "Исходная команда выполняется либо её исход неизвестен. Выполните inspect-operation -Id $Id -Session $Session -RequestId $($operation.requestId). Для Quiescent — reconcile-operation; только для LegacyScopeIncomplete — явное решение resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope. Переход не останавливает процесс и не повторяет команду." }
         }
+    }
+    if ($Action -eq 'resume' -and $task.Status -eq 'waiting' -and $task.WaitReturnState -in @('blocked','deferred')) {
+        if ($task.Session -cne $Session) { throw 'Не совпадает владелец' }
+        AssertWishTransition
         $returnState=$task.WaitReturnState
         $task | Add-Member -Force NoteProperty WaitReturnState ''
         SaveWish $task $returnState
@@ -296,12 +302,8 @@ try {
         SaveWish $task $target
         return
     }
-    if ($task.ResumeDelivery.state -in @('Prepared','Sending','Unknown') -and $task.Status -eq 'active') { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
-    if ($task.Status -eq 'active' -or $Action -in @('resume','prepare-resume') -or ($Action -eq 'wait' -and $task.Status -in @('blocked','deferred') -and $task.OperationResolutions)) {
-        if ($task.OperationResolutions -and ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch)) { throw 'Не совпадает исходный worktree или ветка решения владельца.' }
-        foreach ($operation in @($task.LockOperations | Where-Object { $_.phase -in @('Executing','Delegating') })) {
-            if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw "Исходная команда выполняется либо её исход неизвестен. Выполните inspect-operation -Id $Id -Session $Session -RequestId $($operation.requestId). Для Quiescent — reconcile-operation; только для LegacyScopeIncomplete — явное решение resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope. Переход не останавливает процесс и не повторяет команду." }
-        }
+    if ($task.Status -eq 'active' -or $Action -in @('wait','block','defer','cancel','resume','prepare-resume','finish')) {
+        AssertWishTransition
     }
     if ($Action -eq 'wait' -and $task.Status -in @('blocked','deferred')) {
         if ($task.Block.kind -in @('build-test.lock','todograph-update.lock') -and (Get-WorkspaceOperationObservation $task.Block.operationPath).live) { throw 'Исходная команда ожидает ресурс; для отдельного решения сначала явно отложите её через defer и дождитесь завершения wrapper.' }
@@ -323,7 +325,6 @@ try {
     if ($Action -in @('defer','cancel')) {
         if ($task.Status -notin @('active','waiting','blocked','deferred')) { throw 'Недопустимый переход.' }
         if ([string]::IsNullOrWhiteSpace($Reason)) { throw 'Укажите причину -Reason.' }
-        if ($task.ResumeDelivery.state -in @('Prepared','Unknown') -and $task.Status -eq 'active') { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
         SaveWish $task $(if ($Action -eq 'defer') {'deferred'} else {'cancelled'}) -RecordEvent:($task.StateReason -cne $Reason)
         return
     }

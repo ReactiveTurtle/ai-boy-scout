@@ -57,6 +57,14 @@ worktree, историю и не останавливает native-сессию.
 через это состояние возврата. Для ещё живой ресурсной команды сначала нужен
 явный defer/cancel и завершение её wrapper; `wait` не останавливает команду.
 
+Статусные `wait/block/defer/cancel/resume/prepare-resume/finish`, включая возврат
+в прежний `blocked/deferred` после вопроса, проверяют исходные Executing/Delegating
+операции под registry lock независимо от текущего статуса. Нужна сохранённая и
+свежая quiescence-сверка либо действующее адресное OwnerResolution; исторический
+статус/решение не отменяет проверку. Prepared/Sending/Unknown доставки также нельзя
+обойти сменой статуса. Отказ не меняет task metadata; следующий шаг — сверка
+исходного ID, не повтор команды. Допустимый dependency block не разрешает исполнение.
+
 Read-only `list`/`status` включают block metadata; `status` сохраняет имя
 `wish-queue-status-v1` и добавляет counts blocked/deferred/cancelled.
 Существующий TodoGraph reader использует JSON object и прежний discriminator;
