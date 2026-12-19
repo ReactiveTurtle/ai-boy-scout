@@ -1,5 +1,91 @@
 # Очередь задач в OpenCode
 
+## Source-барьер единого выпуска №22 + №29
+
+Адресным решением согласован порядок: проверенная активация №34 её владельцем →
+локальная интеграция source №22 с сохранением №34/guards → **один** общий пакет
+0.3.5 и одно штатное обновление владельцем №29. Отдельный candidate №22
+`0.3.5-e3d85e6c64cfe8f0` **не устанавливать**. Нижняя история candidate/прежних
+предложений не является разрешением на отдельную установку или restart.
+
+Source donor №22 — `fd96fbdab8b7711f00efbc81f477dc72f06c750f`, feature commit
+`4c164aa8b049a5512e35c5b0cf392f547e069561`. При включении main сохранены
+`559de56bd55e2b4176cd925bb7174c659ec5c1e4` (№34) и
+`cd2640e7663f89fbdfbedaa6692df7282a9e15b7` (status-independent guards).
+Два согласованных resolution сохраняют оба правила AGENTS и оба уникальных
+capability `dependencyObservation` / `executorAdmission`; остальные capabilities,
+Unknown/transition/admission guards не заменялись. Diff `wish-pool.ps1` против
+№34 отсутствует; diff `wishes.ps1` — только extraction dependency checker №22.
+
+Полный guarded прогон после resolution — original request
+`9723e0340de84f0e80d0f2636d19e4c1`, Completed/exit0: dependency-view
+`569c6a1e9d824bf7aa8a102be6b57ae8`, transition guards **196 denials**
+(`Temp/opencode/queue-transition-guards-fixture-ef0493414b064d65a7b2c1dbd48ab89d`),
+slots `e9327be2ea7c472ea97da3624efbf134`, blocked
+`6b3820fbeca64ab2b033b3a31e2f3a2f`, lifecycle `5cf6abf34c2f43e1a599ea948e99d844`,
+status `dfd7ed23000d42a9a07d29cb8990d664`, reconciliation
+`1b2847cb2cdd4c36ac008d25f3d98a00`, owner-resolution
+`bad797a02c6a470da7a485d8ad520fce`, original wishes smoke, **18 Node tests**, TSX
+parse/build и continuation (10 clauses/19 scenarios/17 unsafe mutations rejected).
+Fixtures только собственные; реальные Unknown-команды не повторялись.
+
+Это source-барьер, **не done №22 и не доказательство установленного UI**. Остаток:
+владелец №29 включает approved operation UI в тот же0.3.5, проверяет готовый общий
+артефакт, выполняет единственное разрешённое обновление и применимую runtime/UI
+проверку обоих изменений. До неё №22 не завершать, отдельный пакет не ставить,
+не создавать обратную зависимость №22→№29 и не менять барьер/статус №29 за владельца.
+Сохранённые runners/предыдущий незасчитанный sidebar proof описаны ниже.
+
+## Актуальные ожидаемые зависимости — №22 (candidate0.3.5)
+
+Исходники0.3.5 добавляют потребление свежих read-only `pendingIds/integratedIds`
+из canonical owner с capability `dependencyObservation=wish-dependencies-v1`.
+Согласован только этот срез, не новый dispatcher/status/history contract.
+Правый список показывает только ещё ожидаемые IDs; подробности сохраняют исходный
+список и показывают подтверждённые интеграции отдельно. Ready не означает запуск.
+Unknown и ошибка чтения не затирают последнее успешное подтверждение и его время.
+Контракт и owned owner fixtures — [wishes-dependencies](wishes-dependencies.md).
+
+18Node tests и owner/dependency/status regressions PASS. TSX parse/build PASS.
+Контролируемый maximized native renderer проверяет автоматическое частичное
+завершение, Unknown/last-good, отказ чтения и Ready без запуска. R1 не PASS:
+после снимка не восстановился input focus. R2 assertions PASS и реальные PNG
+подробностей просмотрены (partial/Unknown/Ready); sidebar PNG R1/R2 пустые, поэтому
+визуальная проверка списка на этих попытках **не** засчитана. R3 повторил эти
+renderer assertions и owner/status/build regressions; подробности видимы, но
+снимки sidebar по-прежнему пустые даже после обычного hide/show. Итог визуального
+саморевью сохранён отдельно: `artifacts/wish22-dependency-tui-r3/visual-review.json`.
+Это не общий visible UI PASS и не основание объявлять задачу завершённой.
+
+Это source/owned projection, **не установленное обновление**. В production пока
+0.3.4 и прежняя canonical owner projection. Для проверки0.3.5 необходимы локальная
+интеграция owner source и отдельно разрешённая immutable установка выбранного
+пакета; ни установка, ни раннее завершение задачи не подразумеваются этим текстом.
+
+Read-only baseline19Dec на установленной0.3.4 дополнительно воспроизводит исходную
+ошибку на настоящей №35: details показывают «Ожидает №16, №21, №29», хотя canonical
+owner observation сообщает Pending «Ожидается интеграция:16,29», а №21 done.
+Снимок `artifacts/wish22-installed-baseline-034/panel.png` просмотрен; реальные
+задачи не менялись ради проверки. Снимок sidebar этой baseline-попытки показывает
+чат без списка, поэтому он не засчитан как видимая проверка очереди.
+Повтор сравнения обоих host sidebar states также не показал список на PNG:
+`artifacts/wish22-baseline-sidebar-states/{toggled-sidebar,restored-sidebar}.png`.
+Наблюдение записано отдельно как `BSR-a829fa3899958ff0821b40d4f30225a3`;
+причина не установлена, исправления host/sidebar lifecycle в №22 не добавляются.
+
+Сохраняемые runners через `invoke-verify.ps1` со своим SessionId:
+
+```powershell
+node tests/OpenCodeWishes/dependency-view-tui.mjs artifacts/my-new-dependency-proof
+# После неудачного теста использовать уже созданную empty fixture session/repo:
+node tests/OpenCodeWishes/dependency-view-tui.mjs artifacts/my-new-retry opencode/plugins/wishes artifacts/original-proof
+# Только после реальной установки и canonical capability, без test injection:
+node tests/OpenCodeWishes/dependency-view-installed.mjs artifacts/my-new-installed-dependency-proof ses_existing_owned
+```
+
+Fixture создаёт только собственную пустую UI-сессию без prompt/назначенной задачи;
+повтор использует её же. Реальные №17/18/19 и чужие решения не изменяются.
+
 ## Одна правая очередь — №21
 
 Пакет **0.3.4**: `%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.4-ef1fe7cf8f474fe4`.

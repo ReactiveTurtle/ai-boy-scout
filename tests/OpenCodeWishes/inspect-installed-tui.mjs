@@ -22,10 +22,17 @@ const wait = async (test, name) => {
 let launched = false;
 try {
   await terminal('Launch', '-SessionId', session, '-Directory', process.cwd(), '-ProofDirectory', proof); launched = true;
-  await wait(frame => frame.text.includes('Открыть очередь /wishes'), 'sidebar');
+  await wait(frame => frame.text.includes('Выбрать задачу /wishes'), 'sidebar');
   await terminal('Capture', '-Output', join(proof, 'sidebar.png'));
+  // Compare both supported host-sidebar states against real native screenshots;
+  // an offscreen contribution in a renderer snapshot is not visual proof.
+  await drive(proof, 'sidebar');
+  await terminal('Capture', '-Output', join(proof, 'toggled-sidebar.png'));
+  await drive(proof, 'sidebar');
+  await terminal('Capture', '-Output', join(proof, 'restored-sidebar.png'));
   await drive(proof, 'open');
-  await wait(frame => frame.text.includes('Подробности') && frame.text.includes('Фильтр:'), 'panel');
+  await drive(proof, 'enter');
+  await wait(frame => frame.text.includes('Подробности задачи'), 'panel');
   await terminal('Capture', '-Output', join(proof, 'panel.png'));
   await writeFile(join(proof, 'result.json'), JSON.stringify({ inspectedInstalled: true, session, promptsSent: 0, screenshots: ['sidebar.png', 'panel.png'] }, null, 2));
 } finally { if (launched) await terminal('Close'); }

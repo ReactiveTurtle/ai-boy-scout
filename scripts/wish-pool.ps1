@@ -108,7 +108,7 @@ function ResumeDependencyWish($job) {
     $check=$observed.Block.observation
     if ($check.state -ne 'Ready') { return }
     $active=@(& $cli list -Status active)
-    if ($active.Count -ge 3 -or $active.Agent -contains $job.Agent) { return }
+    if ($active.Count -ge 3) { return }
     $idle=GetDependencySession $job
     if (!$idle) { return }
     $fresh=& $cli list -Id $job.Id
@@ -125,7 +125,7 @@ function SendPreparedWish($prepared) {
         }
         & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState Sending | Out-Null
         $attempted=$true
-        $text="Автоматическое продолжение №$($job.Id): интеграция зависимостей подтверждена, исходный слот занят этой задачей. Это не ответ человека и не новое разрешение. Прочитай AGENTS.md и docs/wishes-dependencies.md; повторно проверь ownership, main, пересечения и предусловия. Продолжи сохранённую работу в $($job.Worktree), без add/claim и повтора уже выполненных эффектов. CLI: '$cli'. Если Windows заблокирована (LockApp), отложи только UI-проверку/снимок и продолжай остальные разрешённые шаги той же задачи, без чужих поручений и обхода guards. Если нужен ответ человека, выполни wait; при новой зависимости — block."
+        $text="Автоматическое продолжение №$($job.Id): интеграция зависимостей подтверждена, свободный слот $($job.Agent) атомарно закреплён за этой задачей; исходная сессия и worktree сохранены. Это не ответ человека и не новое разрешение. Прочитай AGENTS.md и docs/wishes-dependencies.md; повторно проверь ownership, main, пересечения и предусловия. Продолжи сохранённую работу в $($job.Worktree), без add/claim и повтора уже выполненных эффектов. CLI: '$cli'. Если Windows заблокирована (LockApp), отложи только UI-проверку/снимок и продолжай остальные разрешённые шаги той же задачи, без чужих поручений и обхода guards. Если нужен ответ человека, выполни wait; при новой зависимости — block."
         $receipt=(Api "/api/session/$($job.Session)/prompt" @{id=$prepared.ResumeDelivery.id;text=$text;delivery='queue'}).data
         if (!$receipt -or $receipt.id -cne $prepared.ResumeDelivery.id -or $receipt.sessionID -cne $job.Session -or $receipt.type -ne 'user') { throw 'Native не подтвердил исходную доставку.' }
         & $cli delivery -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id -DeliveryState Sent | Out-Null
@@ -151,7 +151,7 @@ try {
                     try { WatchWish $job } catch { $issues+=$_.Exception.Message }
                 }
             }
-            # Older blocked work gets the original free slot before new claims.
+            # Older blocked work gets any free interchangeable slot before new claims.
             foreach ($job in (& $cli list -Status blocked | Sort-Object Id)) {
                 if ($job.Agent -match '^pool-[123]$') {
                     try { ResumeDependencyWish $job } catch { $issues+=$_.Exception.Message }

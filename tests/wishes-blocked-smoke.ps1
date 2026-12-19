@@ -22,7 +22,7 @@ GitFixture config user.email fixture@example.invalid
 GitFixture add .
 GitFixture commit -qm base
 $cli=Join-Path $repo 'scripts/wishes.ps1'
-foreach ($number in 1..7) { & $cli add -Title "Fixture $number" | Out-Null }
+foreach ($number in 1..8) { & $cli add -Title "Fixture $number" | Out-Null }
 $one=& $cli claim -Id 1 -Session ses_one -Agent pool-1
 $two=& $cli claim -Id 2 -Session ses_two -Agent pool-2
 $three=& $cli claim -Id 3 -Session ses_three -Agent pool-3
@@ -42,7 +42,7 @@ Reject { & $cli block -Id 2 -Session ses_two -Reason self -DependsOn 2 } 'Self d
 Reject { & $cli block -Id 2 -Session ses_two -Reason missing -DependsOn 999 } 'Missing dependency accepted.'
 Reject { & $cli block -Id 1 -Session ses_other -Reason foreign -DependsOn 3 } 'Foreign owner changed block.'
 Reject { & $cli resume -Id 1 -Session ses_one -ExpectedBlock $blocked.Block.id } 'Pending resumed.'
-# Use the freed slot; only the same agent slot may resume later.
+# No free slot and Pending dependency still prevent continuation.
 $four=& $cli claim -Id 4 -Session ses_four -Agent pool-1
 Reject { & $cli resume -Id 1 -Session ses_one -ExpectedBlock $blocked.Block.id } 'Occupied slot resumed.'
 & $cli wait -Id 4 -Session ses_four | Out-Null
@@ -84,10 +84,12 @@ $seven=& $cli claim -Id 7 -Session ses_seven -Agent pool-3
 & $cli block -Id 5 -Session ses_five -Reason 'Интеграция №6' -DependsOn 6 | Out-Null
 & $cli block -Id 7 -Session ses_seven -Reason 'Интеграция №2' -DependsOn 2 | Out-Null
 & $cli finish -Id 6 -Session ses_six | Out-Null
+$eight=& $cli claim -Id 8 -Session ses_eight -Agent pool-1
 $natives=@{}
 foreach ($job in @($five,$seven)) { $natives[$job.Session]=@{id=$job.Session;location=@{directory=$job.Worktree};time=@{idle=100;busy=1}} }
+$natives['ses_eight']=@{id='ses_eight';location=@{directory=$eight.Worktree};time=@{idle=1;busy=200}}
 $calls=[Collections.Generic.List[object]]::new()
-$receipts=@{};$pendingForms=$true
+$receipts=@{};$pendingForms=$true;$pendingSource='form';$nativeBusy=$false
 function opencode($verb,$method,$route,$flag,$body) {
     $global:LASTEXITCODE=0
     $sid=$route.Split('/')[3]
@@ -99,25 +101,32 @@ function opencode($verb,$method,$route,$flag,$body) {
         $receipts[$payload.id]=$data
         $natives[$sid].time.busy=200
         if ($sid -eq 'ses_seven') { $global:LASTEXITCODE=1; '{"error":"fixture lost response after durable acceptance"}'; return }
-    } elseif ($route -eq '/api/session/active') { $data=@{} }
+    } elseif ($route -eq '/api/session/active') { $data=if ($nativeBusy) { @{ses_five=$true;ses_seven=$true} } else { @{} } }
     elseif ($route -match '/message/(msg_.*)$') { $data=$receipts[$Matches[1]] }
     elseif ($route -match '/(form|permission|inbox)$') {
         $data=@()
-        if ($pendingForms -and $route.EndsWith('/form')) { $data=@(@{id='question';title='Human decision'}) }
+        if ($pendingForms -and $route.EndsWith("/$pendingSource")) { $data=@(@{id='question';title='Human decision'}) }
     } elseif ($route.Contains('/message?')) { $data=@(@{type='idle';id="msg_idle_$sid";outcome='succeeded'}) }
     elseif ($route -eq "/api/session/$sid") { $data=$natives[$sid] }
     else { throw "Unexpected fixture native call: $method $route" }
     @{data=$data} | ConvertTo-Json -Depth 8 -Compress
 }
 $pool=Join-Path $repo 'scripts/wish-pool.ps1'
+$nativeBusy=$true
 & $pool -Once | Out-Null
-Check ($calls.Count -eq 0 -and (& $cli list -Id 5).Status -eq 'blocked') 'Human question did not block automatic delivery.'
+Check ($calls.Count -eq 0 -and (& $cli list -Id 5).Agent -ceq 'pool-1') 'Busy native session transferred/delivered.'
+$nativeBusy=$false
+foreach ($pendingSource in @('form','permission','inbox')) {
+    & $pool -Once | Out-Null
+    Check ($calls.Count -eq 0 -and (& $cli list -Id 5).Status -eq 'blocked' -and (& $cli list -Id 5).Agent -ceq 'pool-1') "Native $pendingSource did not block automatic slot transfer/delivery."
+}
 $pendingForms=$false
 Reject { & $pool -Once } 'Lost delivery response was ignored.'
 Check ($calls.Count -eq 2) 'Dispatcher did not continue exactly two original sessions.'
 Check ($calls[0].sid -ceq 'ses_five' -and $calls[0].text -match 'AGENTS.md' -and $calls[0].text -match 'не новое разрешение') 'Resume lost identity/instructions.'
 Check ($calls[0].text -match 'LockApp' -and $calls[0].text -match 'продолжай остальные разрешённые шаги той же задачи' -and $calls[0].text -match 'без чужих поручений') 'Resume omitted locked-desktop continuation boundary.'
 Check ((& $cli list -Id 5).ResumeDelivery.state -eq 'Sent') 'Confirmed admission not persisted.'
+Check ((& $cli list -Id 5).Agent -ceq 'pool-2' -and (& $cli list -Id 8).Agent -ceq 'pool-1' -and $calls[0].text -match 'атомарно') 'Dependency continuation did not transfer to free slot before one original-session delivery.'
 $uncertain=& $cli list -Id 7
 Check ($uncertain.Status -eq 'active' -and $uncertain.ResumeDelivery.state -eq 'Unknown' -and $uncertain.ResumeDelivery.id -ceq $calls[1].id) 'Unknown delivery lost reservation or original ID.'
 Reject { & $cli defer -Id 7 -Session ses_seven -Reason 'Unsafe slot release' } 'Uncertain delivery freed execution slot.'

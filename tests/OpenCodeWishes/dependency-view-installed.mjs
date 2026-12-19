@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
+import { drive } from './drive.mjs';
+if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
+const proof = resolve(process.argv[2]), session = process.argv[3];
+assert(session?.startsWith('ses_'));
+await mkdir(proof);
+const exec = promisify(execFile), state = join(proof, 'client.json');
+const run = async (file, args) => (await exec(file, args, { timeout: 60000, windowsHide: true, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 })).stdout;
+const api = async path => JSON.parse(await run('opencode', ['api', 'get', path]));
+const terminal = (action, ...args) => run('pwsh', ['-NoProfile', '-File', 'tests/OpenCodeWishes/terminal.ps1', '-Action', action, '-StatePath', state, ...args]);
+const before = (await api(`/api/session/${session}/message?limit=1&order=desc&type=user`)).data.map(item => item.id);
+const catalog = (await api(`/api/plugin?location[directory]=${encodeURIComponent(process.cwd())}`)).data;
+const plugin = catalog.find(item => item.id === 'boy-scout-wishes');
+assert.equal(plugin?.state.status, 'active');
+const release = JSON.parse(await readFile(join(plugin.source.path, 'release.json'), 'utf8'));
+assert.equal(release.version, JSON.parse(await readFile('opencode/plugins/wishes/plugin.json', 'utf8')).version);
+const projection = JSON.parse(await run('pwsh', ['-NoProfile', '-File', join(release.repositoryRoot, 'scripts/wishes.ps1'), 'status', '-Json', '-Limit', '20']));
+assert.equal(projection.capabilities.dependencyObservation, 'wish-dependencies-v1', 'Canonical owner must be updated before installed proof');
+const blocked = projection.tasks.filter(task => task.status === 'blocked');
+const target = blocked.find(task => task.block?.kind === 'wish-dependency' && task.block.observation?.state === 'Pending' && task.block.observation.integratedIds?.length);
+assert(target, 'Need a naturally existing partially integrated blocked task; do not mutate a task for testing');
+const index = blocked.findIndex(task => task.id === target.id);
+const compact = text => text.replace(/\s/g, '');
+const side = frame => frame.text.split('\n').map(line => Array.from(line).slice(-44).join('')).join('\n');
+const panel = frame => frame.text.split('\n').map(line => line.includes('│') ? line.slice(line.indexOf('│') + 1) : '').join('\n');
+const until = async (check, name) => {
+  for (let i = 0; i < 100; i++) { const frame = await drive(proof, 'snapshot', name); if (check(frame)) return frame; await setTimeout(300); }
+  throw new Error(`Not observed: ${name}`);
+};
+const screenshots = [];
+const capture = async name => { await terminal('Capture', '-Output', join(proof, name)); screenshots.push(name); };
+let launched = false;
+try {
+  await terminal('Launch', '-SessionId', session, '-Directory', process.cwd(), '-ProofDirectory', proof); launched = true;
+  await until(frame => side(frame).includes('Очередь задач'), 'installed-queue');
+  await drive(proof, 'open'); await drive(proof, 'filter');
+  await until(frame => frame.text.includes('Показать задачи'), 'filter-dialog');
+  await terminal('Key', '-Key', 'Text', '-Text', 'Заблокировано'); await terminal('Key', '-Key', 'Enter');
+  await until(frame => side(frame).includes('Фильтр: Заблокировано'), 'blocked-filter');
+  for (let i = 0; i < index; i++) await terminal('Key', '-Key', 'Down');
+  await until(frame => side(frame).includes(`▶ №${target.id}`), 'selected-partial-task');
+  const expected = `Ожидает ${target.block.observation.pendingIds.map(id => `№${id}`).join(', ')}`;
+  await until(frame => compact(side(frame)).includes(compact(expected)), 'installed-unresolved-only');
+  await capture('partial-sidebar.png');
+  await terminal('Key', '-Key', 'Enter');
+  const details = await until(frame => panel(frame).includes(`№${target.id} ·`) && compact(panel(frame)).includes(compact(`Интеграция подтверждена: ${target.block.observation.integratedIds.map(id => `№${id}`).join(', ')}`)), 'installed-integrated-details');
+  assert(compact(panel(details)).includes(compact(`Исходные зависимости: ${target.block.dependsOn.map(id => `№${id}`).join(', ')}`)));
+  assert(!panel(details).includes('Фильтр:'), 'No duplicate task list in details');
+  await capture('partial-details.png');
+  await drive(proof, 'close'); await drive(proof, 'open'); await terminal('Key', '-Key', 'Enter');
+  await until(frame => panel(frame).includes(`№${target.id} ·`) && compact(panel(frame)).includes(compact(expected)), 'reopened-details');
+  assert.deepEqual((await api(`/api/session/${session}/message?limit=1&order=desc&type=user`)).data.map(item => item.id), before);
+  await writeFile(join(proof, 'result.json'), JSON.stringify({ rendererAssertionsPassed: true, visibleUiPassed: null, screenshotsRequireReview: true, installedVersion: release.version, fingerprint: release.fingerprint,
+    session, taskId: target.id, originalDependsOn: target.block.dependsOn, observation: target.block.observation, screenshots, promptsSent: 0 }, null, 2));
+  console.log(`PASS installed dependency view: ${proof}`);
+} finally { if (launched) await terminal('Close'); }

@@ -6,7 +6,7 @@ try {
     git -C $repo config user.email smoke@example.invalid
     git -C $repo config user.name smoke
     New-Item -Type Directory "$repo/scripts" | Out-Null
-    Copy-Item "$PSScriptRoot/../scripts/wishes.ps1","$PSScriptRoot/../scripts/workspace-lock.ps1","$PSScriptRoot/../scripts/wish-lock-lifecycle.ps1" "$repo/scripts"
+    Copy-Item "$PSScriptRoot/../scripts/wishes.ps1","$PSScriptRoot/../scripts/workspace-lock.ps1","$PSScriptRoot/../scripts/wish-lock-lifecycle.ps1","$PSScriptRoot/../scripts/wish-pool-status.ps1" "$repo/scripts"
     '/.agent-work/' | Set-Content "$repo/.gitignore"
     git -C $repo add .
     git -C $repo commit -qm base

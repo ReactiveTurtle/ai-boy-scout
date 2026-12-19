@@ -1,11 +1,25 @@
 import { Reads } from './reads.mjs';
 
 export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает ответа', blocked: 'Заблокировано', deferred: 'Отложено', cancelled: 'Отменено', done: 'В main', review: 'Историческая проверка' };
+export function dependencyObservation(task) {
+  const block = task.block, value = block?.observation;
+  if (block?.kind !== 'wish-dependency' || !['Pending', 'Ready'].includes(value?.state) ||
+      !Array.isArray(value.pendingIds) || !Array.isArray(value.integratedIds) || !value.checkedAt) return null;
+  const ids = [...value.pendingIds, ...value.integratedIds];
+  if (!Array.isArray(block.dependsOn) || !ids.length || ids.some(id => !Number.isInteger(id) || !block.dependsOn.includes(id)) ||
+      new Set(ids).size !== ids.length || ids.length !== block.dependsOn.length ||
+      (value.state === 'Ready') !== (value.pendingIds.length === 0)) return null;
+  return value;
+}
 export function blockSummary(task) {
   const block = task.block, observation = block?.observation;
   if (!block) return 'Причина не опубликована; откройте сессию для проверки.';
   if (observation?.state === 'Unknown') return 'Состояние блокировки не подтверждено';
-  if (block.kind === 'wish-dependency') return observation?.state === 'Ready' ? 'Зависимости готовы; проверяется допуск' : `Ожидает ${block.dependsOn?.map(id => `№${id}`).join(', ') || 'проверки зависимостей'}`;
+  if (block.kind === 'wish-dependency') {
+    const confirmed = dependencyObservation(task);
+    if (!confirmed) return 'Зависимости не подтверждены; обновите владельца очереди';
+    return confirmed.state === 'Ready' ? 'Зависимости готовы; проверяется допуск' : `Ожидает ${confirmed.pendingIds.map(id => `№${id}`).join(', ')}`;
+  }
   if (observation?.state === 'Acquired') return 'Ресурс получен; ожидает слот исполнителя';
   if (observation?.state === 'Failed') return 'Исходная команда не завершилась успешно';
   if (observation?.state === 'Completed') return 'Команда завершена; проверьте результат';
@@ -15,7 +29,7 @@ export function blockSummary(task) {
     ? `${resource}: ${observation.position} из ${observation.queuedCount}` : `${resource}: позиция не подтверждена`;
 }
 export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval }) {
-  let state = { scope: null, data: null, loading: false, error: '', details: {}, operations: {}, filter: 'current', offset: 0, selected: 0 };
+  let state = { scope: null, data: null, loading: false, error: '', details: {}, operations: {}, dependencyChecks: {}, filter: 'current', offset: 0, selected: 0 };
   let selection = 0;
   let generation = 0, views = 0, previews = 0, summaries = 0, timer, disposed = false;
   let requests = new AbortController();
@@ -139,7 +153,14 @@ export function createQueueController({ call, changed, openSession, interval = s
       const data = await call('status', { directory: scope.location.directory, offset: state.offset }, { location: scope.location, signal: requests.signal });
       if (ownGeneration !== generation || disposed) return;
       const selectedId = selected()?.id;
-      publish({ data, loading: false, error: '' });
+      const dependencyChecks = {};
+      for (const task of data.tasks) {
+        const observation = data.capabilities?.dependencyObservation === 'wish-dependencies-v1' && dependencyObservation(task);
+        const previous = state.dependencyChecks[task.id];
+        if (observation) dependencyChecks[task.id] = { blockId: task.block.id, observation };
+        else if (previous && previous.blockId === task.block?.id) dependencyChecks[task.id] = previous;
+      }
+      publish({ data, dependencyChecks, loading: false, error: '' });
       const retained = rows().findIndex(task => task.id === selectedId);
       publish({ selected: retained >= 0 ? retained : selectedId != null ? -1 : Math.min(state.selected, Math.max(0, rows().length - 1)) });
       preview();
@@ -151,7 +172,7 @@ export function createQueueController({ call, changed, openSession, interval = s
     snapshot: () => state, rows, selected, refresh, operation, inspectOperation, editReason, resolveInterrupted,
     select(scope) {
       if (JSON.stringify(scope) === JSON.stringify(state.scope)) return;
-      selection++; reset(); publish({ scope, data: null, loading: false, error: '', details: {}, offset: 0, selected: 0 });
+      selection++; reset(); publish({ scope, data: null, loading: false, error: '', details: {}, dependencyChecks: {}, offset: 0, selected: 0 });
       // One initial read enables menu entry + local retry even while sidebar is hidden.
       if (scope) void refresh();
     },
