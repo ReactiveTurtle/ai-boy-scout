@@ -15,7 +15,8 @@ export function blockSummary(task) {
     ? `${resource}: ${observation.position} из ${observation.queuedCount}` : `${resource}: позиция не подтверждена`;
 }
 export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval }) {
-  let state = { scope: null, data: null, loading: false, error: '', details: {}, filter: 'current', offset: 0, selected: 0 };
+  let state = { scope: null, data: null, loading: false, error: '', details: {}, operations: {}, filter: 'current', offset: 0, selected: 0 };
+  let selection = 0;
   let generation = 0, views = 0, previews = 0, summaries = 0, timer, disposed = false;
   let requests = new AbortController();
   let reads = new Reads({ concurrency: 2, waiting: 2, capacity: 24, ttl: 5000 });
@@ -24,6 +25,80 @@ export function createQueueController({ call, changed, openSession, interval = s
     (state.filter === 'current' ? ['new', 'active', 'waiting', 'blocked', 'deferred'].includes(task.status) : task.status === state.filter));
   const selected = () => rows()[state.selected];
   const errorText = error => error?.data?.reason ?? error?.message ?? 'Источник недоступен. Повторите чтение.';
+  const operationKey = (taskId, requestId, scope = state.scope) => `${scope?.location.directory}:${taskId}:${requestId}`;
+  const operation = requestId => state.operations[operationKey(selected()?.id, requestId)];
+  const capture = requestId => {
+    const task = selected(), scope = state.scope;
+    if (disposed || !scope || !task?.operationsRequiringInspection?.some(item => item.requestId === requestId)) return;
+    const key = operationKey(task.id, requestId);
+    if (!state.operations[key] && Object.keys(state.operations).length >= 128) {
+      publish({ operationError: 'Достигнут лимит 128 просмотренных операций. Сохраните исходные ID и завершите проверки у владельца очереди; неизвестные записи автоматически не повторяются.' });
+      return;
+    }
+    const originalSelection = selection;
+    return { key, task, input: { directory: scope.location.directory, taskId: task.id, requestId }, options: { location: scope.location },
+      current: () => !disposed && selection === originalSelection && state.scope === scope && selected()?.id === task.id && selected()?.session === task.session };
+  };
+  const updateOperation = (target, patch) => {
+    if (!disposed) publish({ operations: { ...state.operations, [target.key]: { ...state.operations[target.key], ...patch } } });
+  };
+  const inspectOperation = async requestId => {
+    const target = capture(requestId);
+    if (!target || state.operations[target.key]?.busy) return;
+    updateOperation(target, { busy: 'inspect', error: '' });
+    try {
+      // No Reads cache, no old ExpectedRevision, no selection-triggered writes.
+      const value = await call('inspectOperation', target.input, target.options);
+      if (value.taskId !== target.task.id || value.requestId !== requestId) throw new Error('Ответ относится к другой операции. Повторите чтение.');
+      updateOperation(target, { value, busy: '', error: '',
+        decision: value.lastResolution ? 'confirmed' : state.operations[target.key]?.decision === 'unconfirmed' ? 'unconfirmed' : '' });
+      return target.current() ? value : undefined;
+    } catch (error) { updateOperation(target, { busy: '', error: errorText(error) }); }
+  };
+  const editReason = async (requestId, dialog) => {
+    const target = capture(requestId);
+    if (!target || state.operations[target.key]?.busy) return;
+    updateOperation(target, { busy: 'reason', error: '' });
+    try {
+      const reason = await dialog.prompt({ title: `Причина решения №${target.task.id} · ${requestId} (до 2000 символов)`, placeholder: 'Почему владелец закрывает прерванную операцию с неизвестным исходом?' });
+      if (!target.current() || reason === undefined) return;
+      if (!reason.trim() || reason.length > 2000) { updateOperation(target, { error: 'Введите непустую причину до 2000 символов; решение не отправлялось.' }); return; }
+      updateOperation(target, { reason });
+    } catch (error) { updateOperation(target, { error: `${errorText(error)} Причина не подтверждена; запись не отправлялась.` }); }
+    finally { updateOperation(target, { busy: '' }); }
+  };
+  const resolveInterrupted = async (requestId, dialog) => {
+    const target = capture(requestId);
+    if (!target || state.operations[target.key]?.busy) return;
+    let local = state.operations[target.key];
+    if (!local?.value?.canResolve || local.error || ['confirmed', 'unconfirmed'].includes(local.decision)) return;
+    if (!local.reason) {
+      await editReason(requestId, dialog);
+      if (!target.current()) return;
+      local = state.operations[target.key];
+      if (!local.reason || local.error) return;
+    }
+    updateOperation(target, { busy: 'confirm' });
+    try {
+      const confirmed = await dialog.confirm({ title: `Закрыть как прерванную · №${target.task.id}`,
+        message: `Исходный ID: ${requestId}\nКоманда: ${local.value.command}\n\nИсторическая полнота scope НЕ доказана. Исход останется Unknown, не PASS и не Quiescent. Решение не остановит процессы, не повторит команду и не изменит статус задачи.\nПричина: ${local.reason}\n\nПодтвердить именно это решение?`,
+        label: { confirm: 'Принять неизвестный scope и закрыть', cancel: 'Назад без записи' } });
+      if (!confirmed || !target.current()) return;
+      updateOperation(target, { busy: 'write', error: '' });
+      try {
+        const result = await call('resolveInterrupted', { ...target.input, expectedRevision: local.value.revision,
+          reason: local.reason, confirmed: true, acceptUnknownScope: true }, target.options);
+        updateOperation(target, { decision: result.state === 'confirmed' ? 'confirmed' : 'unconfirmed',
+          resolution: result.resolution, value: { ...local.value, canResolve: false }, error: '' });
+      } catch (error) {
+        // Declared unavailable errors precede dispatch in the owner. Every other
+        // failure may have lost a successful response: only inspect, never replay.
+        updateOperation(target, { decision: error?.type === 'unavailable' ? '' : 'unconfirmed',
+          value: { ...local.value, canResolve: false }, error: `${errorText(error)} Проверить результат по исходному ID; запись не повторять.` });
+      }
+    } catch (error) { updateOperation(target, { error: `${errorText(error)} Подтверждение не получено; запись не отправлялась.` }); }
+    finally { updateOperation(target, { busy: '' }); }
+  };
   const reset = () => {
     generation++; requests.abort(); reads.close(); requests = new AbortController();
     reads = new Reads({ concurrency: 2, waiting: 2, capacity: 24, ttl: 5000 });
@@ -73,10 +148,10 @@ export function createQueueController({ call, changed, openSession, interval = s
     }
   };
   return {
-    snapshot: () => state, rows, selected, refresh,
+    snapshot: () => state, rows, selected, refresh, operation, inspectOperation, editReason, resolveInterrupted,
     select(scope) {
       if (JSON.stringify(scope) === JSON.stringify(state.scope)) return;
-      reset(); publish({ scope, data: null, loading: false, error: '', details: {}, offset: 0, selected: 0 });
+      selection++; reset(); publish({ scope, data: null, loading: false, error: '', details: {}, offset: 0, selected: 0 });
       // One initial read enables menu entry + local retry even while sidebar is hidden.
       if (scope) void refresh();
     },
@@ -91,13 +166,13 @@ export function createQueueController({ call, changed, openSession, interval = s
         if (!views && timer) { cancelInterval(timer); timer = undefined; }
       };
     },
-    choose(index) { publish({ selected: Math.max(0, Math.min(rows().length - 1, index)) }); preview(); },
-    move(delta) { publish({ selected: Math.max(0, Math.min(rows().length - 1, state.selected + delta)) }); preview(); },
-    filter(value) { publish({ filter: value, selected: 0 }); preview(); },
+    choose(index) { selection++; publish({ selected: Math.max(0, Math.min(rows().length - 1, index)) }); preview(); },
+    move(delta) { selection++; publish({ selected: Math.max(0, Math.min(rows().length - 1, state.selected + delta)) }); preview(); },
+    filter(value) { selection++; publish({ filter: value, selected: 0 }); preview(); },
     page(delta) {
       if (state.loading || (delta > 0 && state.data?.nextOffset == null) || (delta < 0 && !state.offset)) return;
       const offset = delta > 0 ? state.data.nextOffset : Math.max(0, state.offset - 20);
-      reset(); publish({ offset, data: null, details: {}, selected: 0, loading: false, error: '' }); void refresh();
+      selection++; reset(); publish({ offset, data: null, details: {}, selected: 0, loading: false, error: '' }); void refresh();
     },
     retryDetail() { if (selected()) void detail(selected()); },
     open: () => openTask(selected()), openTask,

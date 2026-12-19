@@ -6,8 +6,8 @@ import { createQueueController, taskStatus, blockSummary } from './tui-controlle
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
-// The same registration is used by the real plugin and the explicit, read-only
-// owned-client fixture. No production fixture option or RPC write is introduced.
+// The same registration is used by the real plugin and owned-client fixtures.
+// Decisions use only the addressed owner RPC, never a fixture option or shell.
 export function setupQueueUi(ctx) {
   // 2.2.7 may omit server options in the TUI; deployment is explicit installer data,
   // not a guessed directory or another registry of tasks/sessions.
@@ -135,17 +135,65 @@ export function setupQueueUi(ctx) {
   function QueuePanel(props: { panel: any }) {
     const visible = () => props.panel.name === panelName && scope()?.sessionID === props.panel.sessionID;
     createEffect(() => { if (visible()) { const detach = controller.attach(true); onCleanup(detach); } });
+    const operationAction = async (action: string) => {
+      const task = controller.selected();
+      const originalScope = controller.snapshot().scope;
+      const operations = task?.operationsRequiringInspection ?? [];
+      const requestId = operations.length === 1 ? operations[0].requestId : await ctx.ui.dialog.select({
+        title: `Исходная операция · №${task?.id}`, options: operations.map(item => ({
+          title: item.requestId, value: item.requestId, description: item.command,
+        })),
+      });
+      if (!requestId || controller.snapshot().scope !== originalScope || controller.selected()?.id !== task?.id || controller.selected()?.session !== task?.session) return;
+      if (action === 'inspect') await controller.inspectOperation(requestId);
+      else if (action === 'reason') await controller.editReason(requestId, ctx.ui.dialog);
+      else await controller.resolveInterrupted(requestId, ctx.ui.dialog);
+    };
     ctx.keymap.layer(() => ({ enabled: () => visible() && props.panel.focused,
       commands: [
         { id: 'boy-scout-wishes.refresh', bind: 'r', run: () => void controller.refresh() },
         { id: 'boy-scout-wishes.open-session', bind: 'enter', run: () => controller.open() },
         { id: 'boy-scout-wishes.retry-session', bind: 's', run: () => controller.retryDetail() },
+        { id: 'boy-scout-wishes.inspect-operation', bind: 'i', run: () => operationAction('inspect') },
+        { id: 'boy-scout-wishes.resolve-interrupted', bind: 'c', run: () => operationAction('resolve') },
+        { id: 'boy-scout-wishes.operation-reason', bind: 'e', run: () => operationAction('reason') },
         { id: 'boy-scout-wishes.fullscreen', bind: 'f', run: props.panel.toggleFullscreen },
         { id: 'boy-scout-wishes.close', bind: 'escape', run: props.panel.close },
       ],
     }));
     const selected = () => { state(); return controller.selected(); };
     const detail = () => state().details[selected()?.id];
+    function OperationDetails(props: { item: any }) {
+      const local = () => { state(); return controller.operation(props.item.requestId); };
+      const proof = () => local()?.value;
+      const resolution = () => local()?.resolution ?? proof()?.lastResolution ?? props.item.lastResolution;
+      const canResolve = () => proof()?.canResolve && !local()?.error && !local()?.busy && !['confirmed', 'unconfirmed'].includes(local()?.decision);
+      return <box flexDirection="column" gap={1}>
+        <text fg={warning}><b>Исходная операция · {props.item.requestId}</b></text>
+        <text fg={text}>{props.item.command}</text>
+        <text fg={warning}>{`Наблюдение очереди: ${props.item.observation?.state ?? 'Unknown'} · исход ${props.item.lastReconciliation?.outcome ?? 'Unknown'}`}</text>
+        <Show when={resolution()}>{value => <>
+          <text fg={warning}>{value().warning}</text>
+          <text fg={muted}>{`Историческое решение: ${new Date(value().resolvedAt).toLocaleString()}. Это не свежий допуск и не доказательство завершения.`}</text>
+        </>}</Show>
+        <Show when={proof()}>{value => <>
+          <text fg={local()?.error ? warning : text}>{`${local()?.error ? 'Последняя успешная проверка' : 'Проверка'}: ${new Date(value().checkedAt).toLocaleString()} · выполнение ${value().executionState} · исход ${value().outcome}`}</text>
+          <text fg={muted}>{`Дальнейшее выполнение исключено: ${value().transitionEligible ? 'да' : 'нет'}. Отдельный policy-допуск на момент проверки: ${value().transitionAllowed ? 'да' : 'нет'} (${value().transitionBasis}).`}</text>
+          <text fg={warning}>{value().message}</text>
+          <Show when={!value().canResolve && !resolution()}><text fg={info}>{value().nextAction || 'Восстановите доступ или исходные свидетельства у владельца очереди и повторите проверку. Закрытие этого состояния недоступно.'}</text></Show>
+        </>}</Show>
+        <Show when={local()?.busy}><text fg={warning}>{local().busy === 'write' ? '◌ Решение отправлено; дождитесь результата. Уход не отменяет запись.' : local().busy === 'inspect' ? '◌ Проверка исходной операции' : 'Ожидается явное решение; запись ещё не отправлена.'}</text></Show>
+        <Show when={local()?.decision === 'unconfirmed'}><text fg={warning}>! Ответ решения не подтверждён. Только «Проверить результат» по этому ID; повтор записи запрещён, даже если решение пока не найдено.</text></Show>
+        <Show when={local()?.error}><text fg={errorColor}>{local().error}</text></Show>
+        <text fg={info} onMouseDown={() => void controller.inspectOperation(props.item.requestId)}>i {local()?.decision === 'unconfirmed' ? 'Проверить результат' : 'Проверить исходную операцию'}</text>
+        <Show when={local()?.reason}><text fg={muted}>Сохранённая причина: {local().reason}</text></Show>
+        <Show when={canResolve()}>
+          <text fg={warning}>Историческая полнота scope не доказана. Закрытие сохранит Unknown; это не повтор команды.</text>
+          <text fg={info} onMouseDown={() => void controller.editReason(props.item.requestId, ctx.ui.dialog)}>e {local()?.reason ? 'Изменить причину' : 'Указать причину'}</text>
+          <text fg={warning} onMouseDown={() => void controller.resolveInterrupted(props.item.requestId, ctx.ui.dialog)}>c Закрыть как прерванную</text>
+        </Show>
+      </box>;
+    }
     return <Show when={visible()}><box flexDirection="column" height="100%" padding={1} gap={1} border={['left']} borderColor={ctx.theme.border.base} onMouseDown={() => props.panel.focus()}>
       <box flexDirection="column" flexShrink={0}>
        <text fg={info}><b>Подробности задачи</b></text>
@@ -196,6 +244,8 @@ export function setupQueueUi(ctx) {
             <text fg={warning}>Доставка продолжения не подтверждена; слот сохранён.</text>
             <text fg={info}>Сверьте исходное сообщение {task().resumeDelivery.id}; не повторяйте отправку.</text>
           </Show>
+          <For each={task().operationsRequiringInspection ?? []}>{item => <OperationDetails item={item} />}</For>
+          <Show when={state().operationError}><text fg={errorColor}>{state().operationError}</text></Show>
           <Show when={task().status === 'review'}><text fg={muted}>Историческая запись, диспетчер её не запускает.</text></Show>
           <Show when={!task().session}><text>Сессия ещё не назначена.</text></Show>
           <Show when={detail()?.loading && !detail()?.value}><text>◌ Чтение выбранной сессии</text></Show>
