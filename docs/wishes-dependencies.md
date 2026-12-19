@@ -120,6 +120,42 @@ typed owner CLI вызывается через PowerShell7.5+. Требован
 
 ## Проверка TUI
 
+### Актуальная read-only проекция зависимостей — №22 (source)
+
+`status -Json` с capability `dependencyObservation=wish-dependencies-v1`
+возвращает свежие `block.observation.pendingIds` и `integratedIds` для
+`wish-dependency`. Проверка выполняется единственным owner checker по полному
+снимку реестра, даже при фильтре/пагинации, с прежним критерием `done` плюс
+точный commit в текущей main. Плагин не читает реестр и не проверяет Git сам.
+
+- `Pending`: pendingIds — только ещё не интегрированные исходные зависимости,
+  integratedIds — подтверждённые. `Ready`: pendingIds пуст, но запуск не доказан.
+- `Unknown`: оба поля null, не успешные пустые массивы. Причина и следующий шаг
+  остаются в message/nextAction; локализованный message не является machine API.
+- Original dependsOn, UUID/reason/createdAt, History, task status и сохранённое
+  наблюдение не переписываются чтением. Admission/check-block сохраняют прежнюю
+  форму ответа и все прежние проверки; dispatcher не меняется.
+- Правая очередь выводит только pending IDs; подробности — исходный список и
+  подтверждённые integrated. При Unknown сохраняется последнее успешное
+  подтверждение в памяти открытого представления с его прежним временем, явно
+  не как текущий допуск. После открытия заново истина запрашивается у владельца.
+- Ошибка всего owner read сохраняет готовую страницу, выбор и время успеха.
+  Старый владелец без типизированных IDs не даёт оснований показывать исторический
+  dependsOn как актуальное ожидание: требуется обновить очередь/владельца.
+
+Проверки через `invoke-verify.ps1` со своим SessionId:
+
+```powershell
+& ./tests/wishes-dependency-view-smoke.ps1
+node --test opencode/plugins/wishes/test/*.test.mjs
+node tests/OpenCodeWishes/dependency-view-tui.mjs artifacts/my-new-dependency-proof
+```
+
+Последний runner — собственный контролируемый fixture в настоящем maximized
+native TUI, не установленный RPC и не реальные задачи №17/18/19. Он не отправляет
+prompt. Проверку установленного пакета и canonical capability фиксировать отдельно;
+наличие source и успешная сборка не означают, что обновление установлено.
+
 Source boy-scout-wishes0.3.0 прошёл actual maximized native TUI в отдельном own
 Git/CLI/FIFO fixture (`artifacts/wishes-blocked-tui-r3/result.json`). Renderer —
 тот же exported setup без production fixture options или новых RPC writes;

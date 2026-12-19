@@ -13,6 +13,7 @@ param(
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/workspace-lock.ps1"
 . "$PSScriptRoot/wish-lock-lifecycle.ps1"
+. "$PSScriptRoot/wish-pool-status.ps1"
 function GitAt($dir) {
     $result = & git -C $dir @args
     if ($LASTEXITCODE) { throw "Git failed: $args" }
@@ -26,7 +27,6 @@ if ($Json) { [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } # Stab
 if ($Action -eq 'status') {
     # Release the existing registry lock before process/Task Scheduler reads.
     $snapshot=@(& $PSCommandPath list)
-    . (Join-Path $PSScriptRoot 'wish-pool-status.ps1')
     $view=Get-WishPoolStatus -Root $root -Items $snapshot -Limit $Limit -Offset $Offset -Status $Status -Id $Id
     if ($Json) { ConvertTo-Json -InputObject $view -Depth 8 -Compress } else { $view }
     return
@@ -75,34 +75,9 @@ try {
     })
     if ($items | Group-Object Id | Where-Object Count -gt 1) { throw 'Duplicate wish ID' }
     function TestWishDependencies($subject, [int[]]$dependencies) {
-        $observed=[DateTimeOffset]::UtcNow.ToString('o')
-        try {
-            if (!$dependencies.Count -or $dependencies.Count -gt 32) { throw 'Укажите от 1 до 32 зависимостей.' }
-            # Traverse only the reachable graph. A terminal/unknown edge is not success.
-            $visiting=[Collections.Generic.HashSet[int]]::new()
-            $visited=[Collections.Generic.HashSet[int]]::new()
-            function Visit([int]$node, [int]$depth) {
-                if ($depth -gt 64) { throw 'Граф зависимостей слишком глубокий; уточните зависимости.' }
-                if ($visiting.Contains($node)) { throw "Циклическая зависимость с №$node." }
-                if ($visited.Contains($node)) { return }
-                [void]$visiting.Add($node)
-                $row=$items | Where-Object Id -eq $node
-                if (!$row) { throw "Зависимость №$node не найдена." }
-                if ($node -ne $subject.Id -and $row.Status -in @('cancelled','review')) { throw "Зависимость №$node не может подтвердить интеграцию ($($row.Status))." }
-                if ($node -ne $subject.Id -and $row.Status -eq 'done') {
-                    if ($row.Commit -cnotmatch '^[a-f0-9]{40,64}$') { throw "У №$node нет проверяемого коммита интеграции." }
-                    & git -C $root merge-base --is-ancestor $row.Commit refs/heads/main 2>$null
-                    if ($LASTEXITCODE -ne 0) { throw "Коммит №$node не подтверждён в main." }
-                }
-                $edges=if ($node -eq $subject.Id) { $dependencies } elseif ($row.Status -in @('blocked','deferred') -or ($row.Status -eq 'waiting' -and $row.WaitReturnState -eq 'blocked')) { @($row.Block.dependsOn) } else { @() }
-                foreach ($edge in $edges) { Visit ([int]$edge) ($depth+1) }
-                [void]$visiting.Remove($node);[void]$visited.Add($node)
-            }
-            Visit ([int]$subject.Id) 0
-            $pending=@(foreach ($dependency in $dependencies) { if (($items | Where-Object Id -eq $dependency).Status -ne 'done') { $dependency } })
-            if ($pending.Count) { return [pscustomobject]@{state='Pending';checkedAt=$observed;message="Ожидается интеграция: $($pending -join ', ').";nextAction='Дождаться интеграции зависимостей в main.'} }
-            return [pscustomobject]@{state='Ready';checkedAt=$observed;message='Интеграция зависимостей подтверждена.';nextAction='Проверить сессию, worktree и свободный слот перед продолжением.'}
-        } catch { return [pscustomobject]@{state='Unknown';checkedAt=$observed;message=$_.Exception.Message;nextAction='Исправить зависимости или восстановить проверку; затем повторить.'} }
+        # Admission/durable observations retain their original shape. New IDs are read-only.
+        Get-WishDependencyObservation -Root $root -Items $items -Subject $subject -Dependencies $dependencies |
+            Select-Object state,checkedAt,message,nextAction
     }
     if ($Action -eq 'list') {
         $rows=@($items | Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Agent -or $_.Agent -eq $Agent) -and (!$Id -or $_.Id -eq $Id) } |

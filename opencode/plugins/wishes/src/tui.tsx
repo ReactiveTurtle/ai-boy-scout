@@ -2,7 +2,7 @@ import { Plugin } from '@opencode/plugin/tui';
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import deployment from '../deployment.json';
 import { Wishes } from './rpc.mjs';
-import { createQueueController, taskStatus, blockSummary } from './tui-controller.mjs';
+import { createQueueController, taskStatus, blockSummary, dependencyObservation } from './tui-controller.mjs';
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
@@ -112,7 +112,7 @@ export function setupQueueUi(ctx) {
             </Show>
             <Show when={task.status === 'blocked'}>
               <Show when={task.block?.reason}><text fg={errorColor}>{task.block.reason}</text></Show>
-              <text fg={errorColor}>{blockSummary(task)}</text>
+               <text fg={errorColor}>{`${state().error ? 'Последнее подтверждение: ' : ''}${blockSummary(task)}`}</text>
             </Show>
             <Show when={task.status === 'active'}>
               <Show when={state().details[task.id]?.error}><text fg={warning}>Сессия: Unknown · повторите в подробностях</text></Show>
@@ -172,11 +172,19 @@ export function setupQueueUi(ctx) {
           <Show when={task().status === 'active'}><text fg={muted}>Назначение не доказывает выполнение сессии.</text></Show>
           <Show when={task().status === 'waiting'}><text fg={warning}>! Ожидает ответа или решения человека.</text></Show>
           <Show when={['deferred', 'cancelled'].includes(task().status) || (task().status === 'waiting' && task().stateReason)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>
-          <Show when={task().status === 'blocked' || (task().status === 'deferred' && task().block)}>
+           <Show when={task().block}>
             <text fg={statusColor(task().status)}>{task().block?.reason || 'Причина блокировки не опубликована.'}</text>
-            <text fg={statusColor(task().status)}>{blockSummary(task())}</text>
+             <text fg={statusColor(task().status)}>{blockSummary(task())}</text>
+             <Show when={task().block?.kind === 'wish-dependency'}>
+               <text fg={muted}>{`Исходные зависимости: ${task().block.dependsOn?.map(id => `№${id}`).join(', ') || 'не опубликованы'}`}</text>
+               <Show when={state().dependencyChecks[task().id]}>{check => <>
+                 <Show when={state().error || state().data?.capabilities?.dependencyObservation !== 'wish-dependencies-v1' || !dependencyObservation(task())}><text fg={warning}>Последняя успешная проверка, не текущий допуск:</text></Show>
+                 <text fg={muted}>{`Интеграция подтверждена: ${check().observation.integratedIds.map(id => `№${id}`).join(', ') || 'нет'}`}</text>
+                 <text fg={muted}>{`Успешная проверка зависимостей: ${new Date(check().observation.checkedAt).toLocaleTimeString()}`}</text>
+               </>}</Show>
+             </Show>
             <Show when={task().block?.observation}>{observation => <>
-              <Show when={['Unknown', 'Ready'].includes(observation().state)}><text fg={observation().state === 'Unknown' ? errorColor : text}>{observation().message}</text></Show>
+               <Show when={['Unknown', 'Ready', 'Pending'].includes(observation().state)}><text fg={observation().state === 'Unknown' ? errorColor : text}>{observation().message}</text></Show>
               <text fg={info}>{observation().nextAction}</text>
               <Show when={observation().owner}>{owner => <text fg={owner().state === 'Unconfirmed' ? warning : muted}>
                 {owner().state === 'Confirmed' ? `Владелец: ${owner().sessionId} · PID ${owner().processId}` :

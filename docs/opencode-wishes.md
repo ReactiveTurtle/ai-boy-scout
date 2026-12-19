@@ -1,5 +1,55 @@
 # Очередь задач в OpenCode
 
+## Актуальные ожидаемые зависимости — №22 (candidate0.3.5)
+
+Исходники0.3.5 добавляют потребление свежих read-only `pendingIds/integratedIds`
+из canonical owner с capability `dependencyObservation=wish-dependencies-v1`.
+Согласован только этот срез, не новый dispatcher/status/history contract.
+Правый список показывает только ещё ожидаемые IDs; подробности сохраняют исходный
+список и показывают подтверждённые интеграции отдельно. Ready не означает запуск.
+Unknown и ошибка чтения не затирают последнее успешное подтверждение и его время.
+Контракт и owned owner fixtures — [wishes-dependencies](wishes-dependencies.md).
+
+18Node tests и owner/dependency/status regressions PASS. TSX parse/build PASS.
+Контролируемый maximized native renderer проверяет автоматическое частичное
+завершение, Unknown/last-good, отказ чтения и Ready без запуска. R1 не PASS:
+после снимка не восстановился input focus. R2 assertions PASS и реальные PNG
+подробностей просмотрены (partial/Unknown/Ready); sidebar PNG R1/R2 пустые, поэтому
+визуальная проверка списка на этих попытках **не** засчитана. R3 повторил эти
+renderer assertions и owner/status/build regressions; подробности видимы, но
+снимки sidebar по-прежнему пустые даже после обычного hide/show. Итог визуального
+саморевью сохранён отдельно: `artifacts/wish22-dependency-tui-r3/visual-review.json`.
+Это не общий visible UI PASS и не основание объявлять задачу завершённой.
+
+Это source/owned projection, **не установленное обновление**. В production пока
+0.3.4 и прежняя canonical owner projection. Для проверки0.3.5 необходимы локальная
+интеграция owner source и отдельно разрешённая immutable установка выбранного
+пакета; ни установка, ни раннее завершение задачи не подразумеваются этим текстом.
+
+Read-only baseline19Dec на установленной0.3.4 дополнительно воспроизводит исходную
+ошибку на настоящей №35: details показывают «Ожидает №16, №21, №29», хотя canonical
+owner observation сообщает Pending «Ожидается интеграция:16,29», а №21 done.
+Снимок `artifacts/wish22-installed-baseline-034/panel.png` просмотрен; реальные
+задачи не менялись ради проверки. Снимок sidebar этой baseline-попытки показывает
+чат без списка, поэтому он не засчитан как видимая проверка очереди.
+Повтор сравнения обоих host sidebar states также не показал список на PNG:
+`artifacts/wish22-baseline-sidebar-states/{toggled-sidebar,restored-sidebar}.png`.
+Наблюдение записано отдельно как `BSR-a829fa3899958ff0821b40d4f30225a3`;
+причина не установлена, исправления host/sidebar lifecycle в №22 не добавляются.
+
+Сохраняемые runners через `invoke-verify.ps1` со своим SessionId:
+
+```powershell
+node tests/OpenCodeWishes/dependency-view-tui.mjs artifacts/my-new-dependency-proof
+# После неудачного теста использовать уже созданную empty fixture session/repo:
+node tests/OpenCodeWishes/dependency-view-tui.mjs artifacts/my-new-retry opencode/plugins/wishes artifacts/original-proof
+# Только после реальной установки и canonical capability, без test injection:
+node tests/OpenCodeWishes/dependency-view-installed.mjs artifacts/my-new-installed-dependency-proof ses_existing_owned
+```
+
+Fixture создаёт только собственную пустую UI-сессию без prompt/назначенной задачи;
+повтор использует её же. Реальные №17/18/19 и чужие решения не изменяются.
+
 ## Одна правая очередь — №21
 
 Пакет **0.3.4**: `%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.4-ef1fe7cf8f474fe4`.
