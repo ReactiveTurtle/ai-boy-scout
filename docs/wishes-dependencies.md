@@ -46,7 +46,9 @@ Self, cycle, missing и заведомо неинтегрируемые historic
 Ошибка Git/отсутствие main — `Unknown`, не `Ready`.
 
 `resume` повторяет проверку под registry lock, сверяет revision, исходные
-session/agent/worktree/branch и свободный слот. Не перезаписывает dirty worktree.
+session/worktree/branch и свободный слот. Для pool-1/2/3 действует взаимозаменяемый
+admission №34 ниже: agent — назначение слота, не identity владельца native chat.
+Не перезаписывает dirty worktree.
 `deferred` не запускается автоматически; `cancelled` терминален, но не удаляет
 worktree, историю и не останавливает native-сессию. Старые записи не мигрируются
 массово. Новые переходы дописываются в `History`; repeated identical block
@@ -57,6 +59,14 @@ worktree, историю и не останавливает native-сессию.
 через это состояние возврата. Для ещё живой ресурсной команды сначала нужен
 явный defer/cancel и завершение её wrapper; `wait` не останавливает команду.
 
+Статусные `wait/block/defer/cancel/resume/prepare-resume/finish`, включая возврат
+в прежний `blocked/deferred` после вопроса, проверяют исходные Executing/Delegating
+операции под registry lock независимо от текущего статуса. Нужна сохранённая и
+свежая quiescence-сверка либо действующее адресное OwnerResolution; исторический
+статус/решение не отменяет проверку. Prepared/Sending/Unknown доставки также нельзя
+обойти сменой статуса. Отказ не меняет task metadata; следующий шаг — сверка
+исходного ID, не повтор команды. Допустимый dependency block не разрешает исполнение.
+
 Read-only `list`/`status` включают block metadata; `status` сохраняет имя
 `wish-queue-status-v1` и добавляет counts blocked/deferred/cancelled.
 Существующий TodoGraph reader использует JSON object и прежний discriminator;
@@ -66,7 +76,7 @@ Read-only `list`/`status` включают block metadata; `status` сохран
 
 Singleton dispatcher проверяет blocked раньше новых claim. Нужны правильная
 исходная session/location, native idle, отсутствие form/permission/inbox,
-неизменный idle-message, проверенные зависимости и прежний свободный agent slot.
+неизменный idle-message, проверенные зависимости и свободный agent slot.
 `prepare-resume` повторяет registry/identity/dependency admission атомарно.
 Сначала durable `ResumeDelivery` с caller-assigned `msg_` ID, затем одна передача
 prompt. Новая сессия или worktree при продолжении не создаются.
@@ -96,8 +106,9 @@ owner. Новый wrapper в worktree не записывает новые ст�
 `invoke-verify`, `invoke-update` и shared gate `invoke-plugin-update` используют
 тот же FIFO и locks. Registry callback выполняется **после** освобождения FIFO
 guard. Ожидание освобождает исполнительский слот, но не закрывает исходную
-заявку/процесс. После получения ресурса wrapper заново допускает исходный слот;
-до этого команда не выполняется. Другая ещё выполняющаяся команда той же задачи
+заявку/процесс. После получения ресурса wrapper заново получает допуск слота;
+до этого команда не выполняется. При admission №34 свободный слот может отличаться
+от прежнего; исходный wrapper/request/команда не заменяются. Другая ещё выполняющаяся команда той же задачи
 не позволяет освободить её слот. Nested update держит прежний update lease,
 связь родителя с build/test request и прежний порядок lock acquisition.
 
@@ -118,7 +129,50 @@ Windows PowerShell5.1 остаётся допустимым wrapper host: helper
 typed owner CLI вызывается через PowerShell7.5+. Требование7.5 к самой очереди
 не изменено. Проверены и generic PS5 FIFO, и PS5 queued wish callback.
 
-## Проверка TUI
+## Взаимозаменяемые слоты — №34
+
+Source capability `executorAdmission=interchangeable-slots-v1` относится только
+к **одному текущему dispatcher и трём слотам pool-1/2/3**. Это согласованная
+граница пользовательского «любой свободный пул», не запуск независимых пулов
+AInbox/TranslationWorkbench и не объединение проектных очередей №27/33.
+
+`resume`, `prepare-resume` и возврат original resource wrapper через
+`lock-state/Acquired` выбирают свободный слот под существующим `registry.lock`:
+прежний, если свободен, иначе первый свободный pool-1/2/3. Общий предел остаётся
+3 active / 9 issued. Non-pool historical assignments автоматически не переносятся.
+Отдельный процессный semaphore не вводится: он не охватил бы разные CLI/wrapper
+процессы и не заменил бы durable task reservation и lifecycle доставки.
+
+Все прежние owner/dependency/worktree/branch/operation/delivery guards остаются.
+Native idle/form/permission/inbox и повторный idle-message проверяются dispatcher
+как прежде; ручной `resume` не отправляет prompt и не даёт разрешения на действие.
+Выбор Agent — внутри owner, не доверенный параметр потребителя. Конкурентный
+второй resume той же active session отвергается; другой task не может занять тот
+же слот или превысить общий предел. При полном admission задача/receipts не
+переписываются; живой Acquired-wrapper ждёт, не повторяя команду.
+
+В той же записи перехода `History[].slotTransfer` фиксирует `from`, `to`, `reason`,
+`operation`; прежняя история не мигрируется. Native session, dirty worktree,
+ветка, Block/dependencies и исходные message/operation IDs сохраняются. Prepared,
+Sending и Unknown delivery не передаются/не освобождаются ради смены слота.
+Для resource return не создаётся prompt. Для dependency continuation сохраняется
+прежняя единственная доставка после persisted Prepared/Sending; смена слота не
+добавляет второе сообщение. WatchWish/reminder №31 и owner-resolution handoff №35
+не меняются. Текущий статус/слот виден в прежней read-only проекции; новый UI не нужен.
+
+Повтор только на собственных fixtures:
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command '& ./tests/wishes-slot-admission-smoke.ps1; if ($?) { & ./tests/wishes-blocked-smoke.ps1 }; if ($?) { & ./tests/wishes-lock-lifecycle-smoke.ps1 }; if ($?) { & ./tests/wishes-transition-guards-smoke.ps1 }'
+```
+
+Multi-process fixture проверяет одну continuation и последнее место для разных
+задач; dispatcher fixture — busy/pending, прежний занятый слот, единственную
+доставку и restart/Unknown; wrapper fixture — настоящий FIFO, полный admission,
+освобождение другого слота и единственное исполнение исходной команды. Это
+операционные fixture-проверки, не тестовые назначения/prompts реальным задачам.
+
+## Проверка TUI (история №13)
 
 ### Актуальная read-only проекция зависимостей — №22 (source)
 

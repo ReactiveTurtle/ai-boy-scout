@@ -1,5 +1,41 @@
 # Очередь задач в OpenCode
 
+## Source-барьер единого выпуска №22 + №29
+
+Адресным решением согласован порядок: проверенная активация №34 её владельцем →
+локальная интеграция source №22 с сохранением №34/guards → **один** общий пакет
+0.3.5 и одно штатное обновление владельцем №29. Отдельный candidate №22
+`0.3.5-e3d85e6c64cfe8f0` **не устанавливать**. Нижняя история candidate/прежних
+предложений не является разрешением на отдельную установку или restart.
+
+Source donor №22 — `fd96fbdab8b7711f00efbc81f477dc72f06c750f`, feature commit
+`4c164aa8b049a5512e35c5b0cf392f547e069561`. При включении main сохранены
+`559de56bd55e2b4176cd925bb7174c659ec5c1e4` (№34) и
+`cd2640e7663f89fbdfbedaa6692df7282a9e15b7` (status-independent guards).
+Два согласованных resolution сохраняют оба правила AGENTS и оба уникальных
+capability `dependencyObservation` / `executorAdmission`; остальные capabilities,
+Unknown/transition/admission guards не заменялись. Diff `wish-pool.ps1` против
+№34 отсутствует; diff `wishes.ps1` — только extraction dependency checker №22.
+
+Полный guarded прогон после resolution — original request
+`9723e0340de84f0e80d0f2636d19e4c1`, Completed/exit0: dependency-view
+`569c6a1e9d824bf7aa8a102be6b57ae8`, transition guards **196 denials**
+(`Temp/opencode/queue-transition-guards-fixture-ef0493414b064d65a7b2c1dbd48ab89d`),
+slots `e9327be2ea7c472ea97da3624efbf134`, blocked
+`6b3820fbeca64ab2b033b3a31e2f3a2f`, lifecycle `5cf6abf34c2f43e1a599ea948e99d844`,
+status `dfd7ed23000d42a9a07d29cb8990d664`, reconciliation
+`1b2847cb2cdd4c36ac008d25f3d98a00`, owner-resolution
+`bad797a02c6a470da7a485d8ad520fce`, original wishes smoke, **18 Node tests**, TSX
+parse/build и continuation (10 clauses/19 scenarios/17 unsafe mutations rejected).
+Fixtures только собственные; реальные Unknown-команды не повторялись.
+
+Это source-барьер, **не done №22 и не доказательство установленного UI**. Остаток:
+владелец №29 включает approved operation UI в тот же0.3.5, проверяет готовый общий
+артефакт, выполняет единственное разрешённое обновление и применимую runtime/UI
+проверку обоих изменений. До неё №22 не завершать, отдельный пакет не ставить,
+не создавать обратную зависимость №22→№29 и не менять барьер/статус №29 за владельца.
+Сохранённые runners/предыдущий незасчитанный sidebar proof описаны ниже.
+
 ## Актуальные ожидаемые зависимости — №22 (candidate0.3.5)
 
 Исходники0.3.5 добавляют потребление свежих read-only `pendingIds/integratedIds`
