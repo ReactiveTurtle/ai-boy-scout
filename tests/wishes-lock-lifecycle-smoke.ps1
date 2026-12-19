@@ -21,7 +21,7 @@ GitFixture config user.email fixture@example.invalid
 GitFixture add .
 GitFixture commit -qm base
 $cli=Join-Path $repo 'scripts/wishes.ps1'
-foreach ($number in 1..5) { & $cli add -Title "Lock fixture $number" | Out-Null }
+foreach ($number in 1..7) { & $cli add -Title "Lock fixture $number" | Out-Null }
 $one=& $cli claim -Id 1 -Session ses_one -Agent pool-1
 $two=& $cli claim -Id 2 -Session ses_two -Agent pool-2
 $children=[Collections.Generic.List[object]]::new()
@@ -71,13 +71,19 @@ try {
     FinishChild $second 1
     Check (!(Test-Path $ranTwo) -and (& $cli list -Id 2).Status -eq 'cancelled') 'Cancellation executed command or lost state.'
     $three=& $cli claim -Id 3 -Session ses_three -Agent pool-1
+    $six=& $cli claim -Id 6 -Session ses_six -Agent pool-2
+    $seven=& $cli claim -Id 7 -Session ses_seven -Agent pool-3
     Release $holder
     Await { (& $cli check-block -Id 1).state -eq 'Acquired' } 'Resource acquisition not observed.'
-    Check (!(Test-Path $ranOne) -and (& $cli list -Id 1).Status -eq 'blocked') 'Command bypassed occupied original executor slot.'
-    & $cli wait -Id 3 -Session ses_three | Out-Null
+    Check (!(Test-Path $ranOne) -and (& $cli list -Id 1).Status -eq 'blocked') 'Command bypassed full executor admission.'
+    # Original pool-1 stays occupied: only a different interchangeable slot frees.
+    & $cli wait -Id 7 -Session ses_seven | Out-Null
     FinishChild $first
     $after=& $cli list -Id 1
     Check ($after.Status -eq 'active' -and $after.Block.id -ceq $blockOne.Block.id -and $after.LockOperations.Count -eq 1 -and $after.LockOperations[0].phase -eq 'Completed' -and [IO.File]::ReadAllText($ranOne) -ceq '1') 'Original command did not continue exactly once.'
+    Check ($after.Agent -ceq 'pool-3' -and $after.Session -ceq $one.Session -and $after.Worktree -ceq $one.Worktree -and $after.History[-1].slotTransfer.from -ceq 'pool-1' -and $after.History[-1].slotTransfer.to -ceq 'pool-3') 'Resource admission lost atomic slot transfer/identity.'
+    & $cli wait -Id 3 -Session ses_three | Out-Null
+    & $cli wait -Id 6 -Session ses_six | Out-Null
     . (Join-Path $repo 'scripts/workspace-lock.ps1')
     . (Join-Path $repo 'scripts/wish-lock-lifecycle.ps1')
     Check ((Get-WorkspaceOperationObservation $after.Block.operationPath).state -eq 'Completed') 'Closed completed receipt became Unknown.'

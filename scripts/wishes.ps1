@@ -31,10 +31,13 @@ if ($Action -eq 'status') {
     if ($Json) { ConvertTo-Json -InputObject $view -Depth 8 -Compress } else { $view }
     return
 }
-function SaveWish($item, $state, [switch]$RecordEvent) {
+function SaveWish($item, $state, [switch]$RecordEvent, [string]$PreviousAgent) {
     if ($item.Status -cne $state -or $RecordEvent) {
         $eventReason=if ($Reason) { $Reason } elseif ($state -eq 'blocked') { $item.Block.reason } else { '' }
         $event=[pscustomobject]@{at=[DateTimeOffset]::UtcNow.ToString('o');from=$item.Status;to=$state;session=$item.Session;reason=$eventReason;blockId=$item.Block.id;blockKind=$item.Block.kind;dependsOn=@($item.Block.dependsOn)}
+        if ($PreviousAgent -and $PreviousAgent -cne $item.Agent) {
+            $event | Add-Member NoteProperty slotTransfer ([pscustomobject]@{from=$PreviousAgent;to=$item.Agent;reason='Свободный слот существующего dispatcher';operation=$Action})
+        }
         $previous=if ($item.History) { @($item.History) } else { @() }
         $item | Add-Member -Force NoteProperty History (@($previous)+$event)
         $item | Add-Member -Force NoteProperty StateReason $eventReason
@@ -132,6 +135,16 @@ try {
     $tree=Join-Path (Split-Path $root) "$(Split-Path $root -Leaf)-$key"
     $branch="wishes/$key"
     $active=@($items | Where-Object Status -eq active)
+    function GetWishAdmissionSlot {
+        # registry.lock is held: selection and the following SaveWish are one
+        # owner transaction. Agent is a slot, never the native session owner.
+        if ($active.Count -ge 3 -or $active.Session -ccontains $Session) { return }
+        if ($active.Agent -notcontains $task.Agent) { return $task.Agent }
+        if ($task.Agent -cmatch '^pool-[123]$') {
+            return @('pool-1','pool-2','pool-3' | Where-Object { $active.Agent -notcontains $_ } | Select-Object -First 1)[0]
+        }
+        # Historical non-pool assignments are not implicitly transferred.
+    }
     function AssertWishTransition {
         # Called under registry.lock, including the early question-return path.
         # A historical task status cannot waive possible execution or delivery.
@@ -248,7 +261,7 @@ try {
         $rest=@($task.LockOperations | Where-Object { $_ -and $_.requestId -cne $op.requestId })
         $task | Add-Member -Force NoteProperty LockOperations (@($rest)+$op)
         $observation=Get-WorkspaceOperationObservation $OperationPath
-        $target=$task.Status;$decision='Continue'
+        $target=$task.Status;$decision='Continue';$previousAgent=''
         if ($op.phase -in @('Queued','Acquired','Delegating','Executing') -and $task.Status -in @('deferred','cancelled','waiting')) {
             if ($op.phase -in @('Delegating','Executing')) { throw 'Нельзя начать команду после ожидания/отмены.' }
             $decision='Stop'
@@ -262,16 +275,19 @@ try {
         } elseif ($op.phase -eq 'Acquired') {
             if ($task.Status -notin @('active','blocked') -or ($task.Status -eq 'blocked' -and $task.Block.id -cne $op.requestId)) { throw 'Действующая блокировка или назначение изменились.' }
             if ($task.Status -eq 'blocked') {
-                if ($active.Count -ge 3 -or $active.Agent -contains $task.Agent -or $active.Session -ccontains $Session) {
-                    $decision='Wait';$observation.nextAction='Ресурс получен; ожидать свободный исходный слот исполнителя, не повторять команду.'
+                if ($task.ResumeDelivery.state -in @('Prepared','Sending','Unknown')) { throw 'Сначала сверьте исходную доставку; смена слота не разрешает повторное исполнение.' }
+                $slot=GetWishAdmissionSlot
+                if (!$slot) {
+                    $decision='Wait';$observation.nextAction='Ресурс получен; ожидать свободный слот исполнителя, не повторять команду.'
                 } else {
                     if ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает worktree перед допуском команды.' }
+                    $previousAgent=$task.Agent;$task.Agent=$slot
                     $target='active'
                 }
             }
         } elseif ($op.phase -in @('Delegating','Executing') -and $task.Status -ne 'active') { throw 'Перед исполнением команды не получен слот.' }
         if ($task.Block.id -ceq $op.requestId) { $task.Block.observation=$observation }
-        SaveWish $task $target | Out-Null
+        SaveWish $task $target -PreviousAgent $previousAgent | Out-Null
         $response=[pscustomobject]@{decision=$decision;requestId=$op.requestId;status=$target}
         if ($Json) { ConvertTo-Json -InputObject $response -Compress } else { $response }
         return
@@ -328,7 +344,7 @@ try {
         SaveWish $task $(if ($Action -eq 'defer') {'deferred'} else {'cancelled'}) -RecordEvent:($task.StateReason -cne $Reason)
         return
     }
-    if ($Action -in @('resume','prepare-resume') -and $task.Status -in @('waiting','blocked','deferred') -and $active.Agent -notcontains $task.Agent) {
+    if ($Action -in @('resume','prepare-resume') -and $task.Status -in @('waiting','blocked','deferred')) {
         if ($Action -eq 'prepare-resume' -and ($task.Status -ne 'blocked' -or $task.Block.kind -ne 'wish-dependency' -or $IdleMessage -cnotmatch '^msg_' -or ($task.ResumeDelivery -and $task.ResumeDelivery.blockId -ceq $ExpectedBlock))) { throw 'Автоматическое продолжение не разрешено или доставка уже существует.' }
         if ($task.Block -and $task.Status -ne 'waiting') {
             if (!$ExpectedBlock -or $task.Block.id -cne $ExpectedBlock) { throw 'Укажите актуальный -ExpectedBlock из list.' }
@@ -342,11 +358,14 @@ try {
             }
         }
         if ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает worktree или ветка.' }
+        $slot=GetWishAdmissionSlot
+        if (!$slot) { throw 'Нет свободного слота исполнителя; исходная сессия и операции сохранены.' }
+        $previousAgent=$task.Agent;$task.Agent=$slot
         if ($Action -eq 'prepare-resume') {
             $now=[DateTimeOffset]::UtcNow.ToString('o')
             $task | Add-Member -Force NoteProperty ResumeDelivery ([pscustomobject]@{blockId=$ExpectedBlock;id='msg_wish_'+[guid]::NewGuid().ToString('N');idleMessage=$IdleMessage;state='Prepared';createdAt=$now;updatedAt=$now})
         }
-        SaveWish $task active; return
+        SaveWish $task active -PreviousAgent $previousAgent; return
     }
     if ($task.Status -ne 'active') { throw 'Задача не в работе' }
     if ($Action -eq 'wait') { SaveWish $task waiting; return }
