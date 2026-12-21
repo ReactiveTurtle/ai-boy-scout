@@ -5,12 +5,14 @@ param(
     [int]$Id, [string]$Title, [string]$Description, [string]$Status,
     [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID,
     [string]$Reason, [int[]]$DependsOn=@(), [string]$ExpectedBlock,
+    [switch]$EnrollDeferredForAutoResume, [int]$ExpectedHistoryCount=-1,
     [string]$IdleMessage, [ValidateSet('Sending','Sent','Unknown','NotSent')][string]$DeliveryState,
     [string]$OperationPath,
     [string]$RequestId, [string]$ExpectedRevision, [switch]$AcceptUnknownScope,
     [switch]$Json, [ValidateRange(1,100)][int]$Limit=20, [ValidateRange(0,100000)][int]$Offset=0
 )
 $ErrorActionPreference='Stop'
+if (($EnrollDeferredForAutoResume -and $Action -ne 'block') -or ($PSBoundParameters.ContainsKey('ExpectedHistoryCount') -and !$EnrollDeferredForAutoResume)) { throw 'EnrollDeferredForAutoResume и ExpectedHistoryCount допустимы только вместе для block из deferred.' }
 . "$PSScriptRoot/workspace-lock.ps1"
 . "$PSScriptRoot/wish-lock-lifecycle.ps1"
 . "$PSScriptRoot/wish-pool-status.ps1"
@@ -31,10 +33,11 @@ if ($Action -eq 'status') {
     if ($Json) { ConvertTo-Json -InputObject $view -Depth 8 -Compress } else { $view }
     return
 }
-function SaveWish($item, $state, [switch]$RecordEvent, [string]$PreviousAgent) {
+function SaveWish($item, $state, [switch]$RecordEvent, [string]$PreviousAgent, $DeferredEnrollment) {
     if ($item.Status -cne $state -or $RecordEvent) {
         $eventReason=if ($Reason) { $Reason } elseif ($state -eq 'blocked') { $item.Block.reason } else { '' }
         $event=[pscustomobject]@{at=[DateTimeOffset]::UtcNow.ToString('o');from=$item.Status;to=$state;session=$item.Session;reason=$eventReason;blockId=$item.Block.id;blockKind=$item.Block.kind;dependsOn=@($item.Block.dependsOn)}
+        if ($DeferredEnrollment) { $event | Add-Member NoteProperty deferredEnrollment $DeferredEnrollment }
         if ($PreviousAgent -and $PreviousAgent -cne $item.Agent) {
             $event | Add-Member NoteProperty slotTransfer ([pscustomobject]@{from=$PreviousAgent;to=$item.Agent;reason='Свободный слот существующего dispatcher';operation=$Action})
         }
@@ -303,14 +306,76 @@ try {
         return
     }
     if ($Action -eq 'block') {
-        if ($task.Status -notin @('active','waiting','blocked')) { throw 'Заблокировать можно назначенную задачу.' }
+        $enrollment=$null
+        if ($EnrollDeferredForAutoResume) {
+            # Explicit opt-in is a caller acknowledgement, not evidence of human
+            # consent. CAS and all evidence reads stay inside registry.lock.
+            if ($task.Status -cne 'deferred' -or $task.Block.kind -cne 'wish-dependency' -or $task.Block.id -cnotmatch '^[a-f0-9]{32}$') { throw 'Автоожидание разрешено только из deferred с исходной wish-dependency блокировкой.' }
+            if (!$ExpectedBlock -or $task.Block.id -cne $ExpectedBlock -or $ExpectedHistoryCount -lt 0 -or $task.History -isnot [array] -or !$task.History.Count -or $task.History.Count -ne $ExpectedHistoryCount) { throw 'Ожидание или история изменились; перечитайте list и заново подтвердите адресное решение человека. Нужны актуальные ExpectedBlock и ExpectedHistoryCount.' }
+            if ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает исходный worktree или ветка deferred задачи.' }
+            if ($task.WaitReturnState) { throw 'Не подтверждено состояние управления задачей; сверьте исходную доставку/возврат вопроса без повторной отправки.' }
+            if ($null -ne $task.ResumeDelivery) {
+                # Historical message IDs remain opaque msg_ IDs, not necessarily
+                # the current msg_wish_<UUID> writer format or the new block ID.
+                $delivery=$task.ResumeDelivery
+                if ($delivery.state -isnot [string] -or $delivery.state -cnotin @('Sent','NotSent') -or $delivery.id -isnot [string] -or $delivery.id -cnotmatch '\Amsg_\S+\z' -or $delivery.blockId -isnot [string] -or $delivery.blockId -cnotmatch '\A[a-f0-9]{32}\z') { throw 'Не подтверждена identity исходной доставки; сверьте её original message ID и Block ID без перезаписи или повторной отправки.' }
+            }
+            $previousState='';$previousAt=[DateTimeOffset]::MinValue
+            foreach ($entry in $task.History) {
+                foreach ($field in @('at','from','to','session','reason','blockId','blockKind','dependsOn')) {
+                    if (!$entry -or !$entry.PSObject.Properties[$field]) { throw 'Неполная история; автоматическое ожидание не разрешено для legacy записи.' }
+                }
+                $at=[DateTimeOffset]::MinValue
+                if ($entry.from -cne $previousState -or $entry.to -cnotin @('new','active','waiting','blocked','deferred','cancelled','review','done') -or ($previousState -eq '' -and $entry.to -cne 'new') -or $entry.at -isnot [string] -or ![DateTimeOffset]::TryParse($entry.at,[ref]$at) -or $at -lt $previousAt -or $at -gt [DateTimeOffset]::UtcNow.AddSeconds(5) -or $entry.session -isnot [string] -or $entry.reason -isnot [string]) { throw 'История переходов непоследовательна; восстановите её проверяемость без перезаписи прежних событий.' }
+                $previousState=$entry.to;$previousAt=$at
+            }
+            $last=$task.History[-1]
+            if ($last.to -cne 'deferred' -or $last.session -cne $Session -or $last.reason -cne $task.StateReason -or $last.blockId -cne $task.Block.id -or $last.blockKind -cne 'wish-dependency' -or ($last.dependsOn -join ',') -cne ($task.Block.dependsOn -join ',')) { throw 'История не подтверждает текущую отсрочку и исходную блокировку.' }
+            # An old resource wrapper may still be leaving defer. Do not enroll
+            # it as a dependency waiter while its lease/control is uncertain.
+            foreach ($operation in @($task.LockOperations | Where-Object { $_ })) {
+                $kind=Split-Path $operation.lockPath -Leaf
+                $allowed=@(foreach ($base in @($root,$task.Worktree)) { [IO.Path]::GetFullPath((Join-Path $base "artifacts/$kind")) })
+                if ($operation.requestId -cnotmatch '^[a-f0-9]{32}$' -or $operation.sessionId -cne $Session -or $kind -cnotin @('build-test.lock','todograph-update.lock') -or [IO.Path]::GetFullPath($operation.lockPath) -notin $allowed -or $operation.phase -cnotin @('Created','Queued','Acquired','Delegating','Executing','Completed','Failed')) { throw 'Не подтверждена исходная ресурсная операция deferred задачи.' }
+                $path=Join-Path "$($operation.lockPath).operations" "$($operation.requestId).json"
+                if ((Get-WorkspaceLeaseState $path) -cne 'Free') { throw 'Исходный ресурсный lease ещё удерживается или недоступен; дождитесь wrapper и сверьте исходную операцию.' }
+                if ($operation.phase -in @('Created','Queued','Acquired') -and !(Test-WorkspaceReconciledTransition $task $operation $root)) { throw 'Исходная ресурсная операция не завершена; нужна сохранённая свежая сверка inspect-operation/reconcile-operation.' }
+                if ($operation.phase -in @('Completed','Failed')) {
+                    # Terminal result/identity proof, not historical process-scope
+                    # quiescence. Validate BOTH original metadata and the receipt;
+                    # missing values on both sides are not identity evidence.
+                    $receipt=Read-WorkspaceOperation $path
+                    $identityFields=@('contract','requestId','sessionId','processId','processStartedAt','hostName','lockPath','command','parentRequestId','createdAt')
+                    foreach ($record in @($operation,$receipt)) {
+                        foreach ($field in ($identityFields+@('updatedAt','phase','exitCode'))) {
+                            if (!$record.PSObject.Properties[$field]) { throw "Неполная terminal identity/result исходной операции ($field)." }
+                        }
+                        foreach ($field in @('contract','requestId','sessionId','processStartedAt','hostName','lockPath','command','createdAt','updatedAt','phase')) {
+                            if ($record.$field -isnot [string] -or ($field -ne 'command' -and [string]::IsNullOrWhiteSpace($record.$field))) { throw "Недопустимый тип/значение terminal identity ($field)." }
+                        }
+                        if ($record.contract -cne 'workspace-operation-v1' -or $record.hostName -cne [Environment]::MachineName -or ($null -ne $record.parentRequestId -and $record.parentRequestId -isnot [string]) -or ($record.processId -isnot [int] -and $record.processId -isnot [long]) -or $record.processId -le 0 -or $record.processId -gt [int]::MaxValue) { throw 'Не подтверждена исходная terminal identity операции.' }
+                        $started=[DateTimeOffset]::MinValue;$created=[DateTimeOffset]::MinValue;$updated=[DateTimeOffset]::MinValue
+                        if (![DateTimeOffset]::TryParse($record.processStartedAt,[ref]$started) -or ![DateTimeOffset]::TryParse($record.createdAt,[ref]$created) -or ![DateTimeOffset]::TryParse($record.updatedAt,[ref]$updated) -or $started -gt $created -or $created -gt $updated -or $updated -gt [DateTimeOffset]::UtcNow.AddSeconds(5)) { throw 'Не подтверждены времена исходной terminal операции.' }
+                        if ($record.phase -cnotin @('Completed','Failed') -or ($record.exitCode -isnot [int] -and $record.exitCode -isnot [long]) -or $record.exitCode -lt [int]::MinValue -or $record.exitCode -gt [int]::MaxValue -or ($record.phase -ceq 'Completed' -and $record.exitCode -ne 0) -or ($record.phase -ceq 'Failed' -and $record.exitCode -eq 0)) { throw 'Terminal receipt/metadata не подтверждают phase/exitCode.' }
+                    }
+                    foreach ($field in $identityFields) {
+                        if ($receipt.$field -cne $operation.$field) { throw "Изменилась identity исходной terminal операции ($field)." }
+                    }
+                    if ($receipt.phase -cne $operation.phase -or $receipt.exitCode -ne $operation.exitCode -or (Get-WorkspaceLeaseState $path) -cne 'Free') { throw 'Terminal lifecycle исходной ресурсной операции изменился или lease не свободен.' }
+                }
+            }
+            $oldCheck=TestWishDependencies $task @($task.Block.dependsOn)
+            if ($oldCheck.state -cne 'Ready') { throw 'Прежняя зависимость ещё не Ready либо недоступна; автоматическое ожидание не переназначено.' }
+            $enrollment=[pscustomobject]@{expectedHistoryCount=$ExpectedHistoryCount;previousStateReason=$task.StateReason;previousBlock=$task.Block;previousDependencyCheck=$oldCheck}
+        } elseif ($task.Status -notin @('active','waiting','blocked')) { throw 'Заблокировать можно назначенную задачу.' }
         if ([string]::IsNullOrWhiteSpace($Reason) -or $Reason.Length -gt 2000) { throw 'Укажите причину -Reason (до 2000 символов).' }
         $DependsOn=@($DependsOn | Sort-Object -Unique)
         $check=TestWishDependencies $task $DependsOn
         if ($check.state -eq 'Unknown') { throw $check.message }
+        if ($enrollment -and $check.state -cne 'Pending') { throw 'Новое автоожидание требует Pending зависимости; Ready/Unknown не дают права на этот переход.' }
         if ($task.Status -eq 'blocked' -and $task.Block.reason -ceq $Reason -and (@($task.Block.dependsOn) -join ',') -ceq ($DependsOn -join ',')) { return $task }
         $task | Add-Member -Force NoteProperty Block ([pscustomobject]@{id=[guid]::NewGuid().ToString('N');kind='wish-dependency';reason=$Reason;dependsOn=$DependsOn;createdAt=[DateTimeOffset]::UtcNow.ToString('o');observation=$check})
-        SaveWish $task blocked -RecordEvent
+        SaveWish $task blocked -RecordEvent -DeferredEnrollment $enrollment
         return
     }
     if ($Action -in @('defer','cancel')) {
