@@ -18,6 +18,10 @@ internal static class NativePendingFacts
         try { specification = await Get(client, "openapi.json", token); }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidOperationException or FormatException)
         { return All("Unavailable", "SchemaUnavailable"); }
+        return await ReadAsync(client, session, specification, token);
+    }
+    internal static async Task<ExternalSessionPendingSources> ReadAsync(HttpClient client, string session, JsonObject? specification, CancellationToken token)
+    {
         var questions = await Read("form", "session.form.list", "Form.Info", "Retrieve pending forms for a session.");
         var permissions = await Read("permission", "session.permission.list", "Permission.Request", "Retrieve pending permission requests owned by a session.");
         var queued = await Read("inbox", "session.inbox.list", "Session.Inbox.Info", "List user, synthetic, compaction and move items not yet delivered to the agent, oldest first. Delivered user and synthetic items move to session.message.list.");
@@ -225,7 +229,7 @@ internal static class NativePendingFacts
         });
     private static bool Count(JsonNode? value) => Number(value) && value!.GetValue<double>() is var number && number >= 0 && number <= 9007199254740991 && Math.Truncate(number) == number;
     private static bool CoverageHeader(string name) => CoverageHeaders.Contains(name.StartsWith("X-", StringComparison.OrdinalIgnoreCase) ? name[2..] : name);
-    private static bool FullResponseContract(JsonNode? response)
+    internal static bool FullResponseContract(JsonNode? response)
     {
         if (response is not JsonObject) return false;
         if (response["headers"] is null) return true;
@@ -234,12 +238,13 @@ internal static class NativePendingFacts
     }
     // Shared only by this new observation path (lists, schema, before/after identity).
     // Never use a successful partial frame as evidence that optional safety metadata is absent.
-    internal static async Task<JsonObject?> Get(HttpClient client, string path, CancellationToken token)
+    internal static async Task<JsonObject?> Get(HttpClient client, string path, CancellationToken token, bool requireJson = false)
     {
         using var response = await client.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, token);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented) return null;
         response.EnsureSuccessStatusCode();
         if (response.StatusCode != HttpStatusCode.OK || !FullCoverage(response)) throw new JsonException("NativeCoverageUnknown");
+        if (requireJson && response.Content.Headers.ContentType?.MediaType != "application/json") throw new JsonException("NativeContentTypeUnknown");
         if (response.Content.Headers.ContentLength > MaximumResponseBytes) throw new IOException("Native observation exceeds its read bound.");
         await using var stream = await response.Content.ReadAsStreamAsync(token);
         using var buffer = new MemoryStream(); var bytes = new byte[8192];
@@ -249,7 +254,9 @@ internal static class NativePendingFacts
             if (buffer.Length + read > MaximumResponseBytes) throw new IOException("Native observation exceeds its read bound.");
             buffer.Write(bytes, 0, read);
         }
-        return JsonNode.Parse(buffer.ToArray(), documentOptions: new() { MaxDepth = 64 }) as JsonObject ?? throw new JsonException("Native response is not an object.");
+        // Reject ambiguous properties during parsing, before lazy JsonObject initialization
+        // can throw ArgumentException containing a provider-controlled key.
+        return JsonNode.Parse(buffer.ToArray(), documentOptions: new() { MaxDepth = 64, AllowDuplicateProperties = false }) as JsonObject ?? throw new JsonException("Native response is not an object.");
     }
 
     private static readonly HashSet<string> CoverageHeaders = new(StringComparer.OrdinalIgnoreCase)

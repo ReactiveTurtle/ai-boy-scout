@@ -28,6 +28,11 @@ public sealed class ExternalSessionBackend : IExternalSessionBackend
         using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
         return await NativePendingFacts.ReadAsync(connection.Client, sessionId, token);
     }
+    public async Task<ExternalSessionWorkTurnSources> WorkTurnFactsAsync(string sessionId, CancellationToken token)
+    {
+        using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
+        return await NativeWorkTurnFacts.ReadAsync(connection.Client, sessionId, token);
+    }
     public async Task<JsonObject> MessagesAsync(string sessionId, string? cursor, CancellationToken token)
     {
         using var connection = await Connect(token);

@@ -19,6 +19,7 @@ using TodoGraph.Plugins.Host;
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERIFY_SESSION"))) throw new Exception("Use invoke-verify.ps1.");
 if (args is ["--native", var sourceSession]) { await NativeFlow.Run(sourceSession); return; }
 if (args is ["--pending", var pendingPackage]) { await PendingFactsChecks.Run(pendingPackage); return; }
+if (args is ["--workturn", var workturnPackage]) { await WorkTurnFactsChecks.Run(workturnPackage); return; }
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8)); var token = deadline.Token;
 var output = Path.GetFullPath(Path.Combine("artifacts/external-chat", Guid.NewGuid().ToString("N"))); Directory.CreateDirectory(output);
 var directory = Path.Combine(output, "repository"); Directory.CreateDirectory(directory);

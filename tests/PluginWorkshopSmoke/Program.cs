@@ -522,6 +522,9 @@ sealed class WorkshopExecutor : IDevelopmentExecutorAgent
             !autonomy.Contains("existing authorized link") || !autonomy.Contains("pending=null/complete=false") ||
             !autonomy.Contains("snapshot is NOT admission") || !autonomy.Contains("retry interrupted commands"))
             throw new Exception("Actual initial/continuation/recovery context lost pending-facts limits.");
+        if (!autonomy.Contains("WorkTurnFactsAsync is external-chat-workturn-facts-v1") ||
+            !autonomy.Contains("NOT task/command completion, admission or a conditional send"))
+            throw new Exception("Actual initial/continuation/recovery context lost workturn observation limits.");
         if (!autonomy.Contains("export its own") || !autonomy.Contains("no literal engine plugin ID") ||
             !autonomy.Contains("Host checks current ownership/disabled/dependencies") || !autonomy.Contains("shipped inside the owning package"))
             throw new Exception("Actual initial/continuation/recovery instructions hide owned engine capabilities or imply a fixed plugin ID dependency.");

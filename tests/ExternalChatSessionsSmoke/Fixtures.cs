@@ -41,6 +41,9 @@ sealed class ExternalFixture(string directory) : IExternalSessionBackend
     public Func<string, CancellationToken, Task<JsonObject?>>? PendingIdentityRead;
     public Task<JsonObject?> ReadPendingIdentityAsync(string id, CancellationToken token) => PendingIdentityRead is { } read ? read(id, token) : ReadAsync(id, token);
     public Func<CancellationToken, Task<ExternalSessionPendingSources>>? PendingRead;
+    public Func<CancellationToken, Task<ExternalSessionWorkTurnSources>>? WorkTurnRead;
+    public Task<ExternalSessionWorkTurnSources> WorkTurnFactsAsync(string id, CancellationToken token) => WorkTurnRead is { } read ? read(token) :
+        Task.FromResult(new ExternalSessionWorkTurnSources(new(ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported()), ExternalTerminalBoundary.NotSupported()));
     public Task<ExternalSessionPendingSources> PendingFactsAsync(string id, CancellationToken token) => PendingRead is { } read ? read(token) :
         Task.FromResult(new ExternalSessionPendingSources(ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported()));
     public void Seed(string id, string? path = null, bool managed = false)

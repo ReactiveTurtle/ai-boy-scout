@@ -586,7 +586,7 @@ internal static class PendingFactsChecks
 
     // Minimal explicit documented schemas, not a mock of the parser result. The actual
     // adapter fetches them over HTTP and rejects mutations/pagination in the tests above.
-    private static JsonObject Specification()
+    internal static JsonObject Specification()
     {
         var paths = new JsonObject(); var schemas = new JsonObject();
         JsonObject Shape(string required, string properties) => new() { ["type"] = "object", ["additionalProperties"] = false,

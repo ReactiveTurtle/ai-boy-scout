@@ -194,6 +194,8 @@ public sealed class WorkshopService(WorkshopStore store, PluginApprovedAssignmen
                 PendingFactsAsync is external-chat-pending-facts-v1: read ONLY an existing authorized link.
                 Incomplete sources mean pending=null/complete=false, never empty; a snapshot is NOT admission,
                 permission, a reply or authority to retry interrupted commands. No native/provider fallback.
+                WorkTurnFactsAsync is external-chat-workturn-facts-v1: typed latest boundary plus pending facts,
+                NOT task/command completion, admission or a conditional send. SendAsync/CheckAsync are unchanged.
                 never substitute a managed workflow chat or copy native history into product messages.
                 Imports also include AInbox choice/text requests, plugin AI agents,
                 package-script resolver and the host launch-engine proxy. No Sessions.Transport or arbitrary root service

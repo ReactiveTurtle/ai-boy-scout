@@ -5,6 +5,9 @@ namespace ModuleContracts.Sessions.Transport;
 /// <summary>SessionManagement provider adapter only. Never imported into plugin DI.</summary>
 public interface IExternalSessionBackend
 {
+    /// <summary>Bounded before/after newest-prefix plus pending observations. No legacy history/transport fallback.</summary>
+    Task<ExternalSessionWorkTurnSources> WorkTurnFactsAsync(string sessionId, CancellationToken token) =>
+        Task.FromResult(new ExternalSessionWorkTurnSources(new(ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported()), ExternalTerminalBoundary.NotSupported()));
     /// <summary>Full, bounded identity frame for pending observations only. Legacy ReadAsync is not coverage evidence.</summary>
     Task<JsonObject?> ReadPendingIdentityAsync(string sessionId, CancellationToken token) =>
         Task.FromException<JsonObject?>(new NotSupportedException("PendingIdentityNotSupported"));
@@ -18,3 +21,4 @@ public interface IExternalSessionBackend
 
 /// <summary>Owner-adapter observations only. Never imported into plugin DI.</summary>
 public sealed record ExternalSessionPendingSources(ExternalPendingSource Questions, ExternalPendingSource Permissions, ExternalPendingSource QueuedInput);
+public sealed record ExternalSessionWorkTurnSources(ExternalSessionPendingSources Pending, ExternalTerminalBoundary Terminal);

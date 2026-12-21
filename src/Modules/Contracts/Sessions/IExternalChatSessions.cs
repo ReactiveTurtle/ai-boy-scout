@@ -7,6 +7,9 @@ namespace ModuleContracts.Sessions;
 /// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
 public interface IExternalChatSessions
 {
+    /// <summary>Read-only latest end-boundary and pending observations, not task completion, admission or a send precondition.</summary>
+    Task<ExternalChatWorkTurnFacts> WorkTurnFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
+        Task.FromException<ExternalChatWorkTurnFacts>(new NotSupportedException("external-chat-workturn-facts-v1 is not supported by this host."));
     /// <summary>Read-only, existing-link snapshot. Incomplete/Unknown is never evidence for admission or retry.</summary>
     Task<ExternalChatPendingFacts> PendingFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
         Task.FromException<ExternalChatPendingFacts>(new NotSupportedException("external-chat-pending-facts-v1 is not supported by this host."));
@@ -44,4 +47,18 @@ public sealed record ExternalChatPendingFacts(Guid ProjectId, Guid LinkId, strin
     bool Complete, bool? Pending, string Code)
 {
     public string Contract => "external-chat-pending-facts-v1";
+}
+
+/// <summary>Native millisecond timestamps and detached IDs only. Idle ID is a boundary witness, not a user/task/command receipt.</summary>
+public sealed record ExternalTerminalBoundary(string State, string Code, string? LatestIdleId, double? IdleCreated, string? Outcome,
+    string? PrecedingAssistantId, double? AssistantCompleted, string? Finish, DateTimeOffset? ObservedAt)
+{
+    public static ExternalTerminalBoundary Unknown(string code) => new("Unknown", code, null, null, null, null, null, null, null);
+    public static ExternalTerminalBoundary NotSupported() => new("NotSupported", "TerminalContractNotSupported", null, null, null, null, null, null, null);
+}
+/// <summary>Complete means consistent recognized observations, NEVER Ready/canResume/jobDone. Re-read before any separately authorized action.</summary>
+public sealed record ExternalChatWorkTurnFacts(ExternalChatPendingFacts Pending, ExternalTerminalBoundary Terminal)
+{
+    public string Contract => "external-chat-workturn-facts-v1";
+    public bool Complete => Pending.Complete && Terminal.State == "Observed";
 }

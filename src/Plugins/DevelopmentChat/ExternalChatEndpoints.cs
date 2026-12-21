@@ -32,6 +32,8 @@ internal static class ExternalChatEndpoints
             Invoke(() => sessions.MessagesAsync(Consumer, projectId, linkId, cursor, token)));
         group.MapGet("/external/links/{linkId:guid}/pending-facts", (Guid projectId, Guid linkId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.PendingFactsAsync(Consumer, projectId, linkId, token)));
+        group.MapGet("/external/links/{linkId:guid}/workturn-facts", (Guid projectId, Guid linkId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.WorkTurnFactsAsync(Consumer, projectId, linkId, token)));
         group.MapPost("/external/links/{linkId:guid}/sends", (Guid projectId, Guid linkId, [FromBody] SendExternalChat request, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.SendAsync(Consumer, projectId, linkId, request.RequestId, request.Text, token)));
         group.MapPost("/external/links/{linkId:guid}/sends/{requestId:guid}/check", (Guid projectId, Guid linkId, Guid requestId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
@@ -49,7 +51,7 @@ internal static class ExternalChatEndpoints
         catch (ArgumentException error) { return Error(error.Message, 400); }
         catch (KeyNotFoundException error) { return Error(error.Message, 404); }
         catch (InvalidOperationException error) { return Error(error.Message, 409); }
-        catch (NotSupportedException) { return Error("Host не поддерживает external-chat-pending-facts-v1. Требуется совместимое обновление; native fallback запрещён.", 503); }
+        catch (NotSupportedException) { return Error("Host не поддерживает запрошенный контракт external-chat observations. Требуется совместимое обновление; native fallback запрещён.", 503); }
         catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException)
         { return Error("OpenCode или AInbox недоступны. Восстановите подключение и повторите проверку; ввод и исходный RequestId сохранены.", 503); }
     }
@@ -73,6 +75,8 @@ internal sealed record ExternalPermissionDecision(string Decision);
 [JsonSerializable(typeof(ExternalChatMessages))]
 [JsonSerializable(typeof(ExternalChatSend))]
 [JsonSerializable(typeof(ExternalChatPendingFacts))]
+[JsonSerializable(typeof(ExternalChatWorkTurnFacts))]
+[JsonSerializable(typeof(ExternalTerminalBoundary))]
 [JsonSerializable(typeof(ExternalPendingSource))]
 [JsonSerializable(typeof(IReadOnlyList<InboxNativePermission>))]
 [JsonSerializable(typeof(InboxNativePermission))]

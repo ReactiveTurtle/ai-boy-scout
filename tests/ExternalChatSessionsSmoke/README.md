@@ -2,6 +2,32 @@
 
 ## Pending facts (backend/operator-only, source1.3.5)
 
+### WorkTurn facts — read-only additive slice
+
+Защищённый private fixture нового `WorkTurnFactsAsync` / isolated GET:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<own-session-id>' -Command '& ./tests/ExternalChatSessionsSmoke/verify-pending.ps1 -WorkTurn -UiPackagePath D:/Projects/boy-scout/artifacts/opencode-chat-header-1.3.4-dc4184e-20261214-r1/development-chat -Output artifacts/<new-private-output>'
+```
+
+Selector `--workturn` вызывает WorkTurnFactsChecks. Для сохранённого публичного
+OpenAPI задайте `WORKTURN_FACTS_OPENAPI_FIXTURE`; его байты проверяются по pinned
+SHA256. Default generated fixture получает независимый `workturn-schema-golden.json`
+(49 definitions + route/envelope) из публичного snapshot, НЕ production constants.
+Production profile — отдельно скомпилированный fixed data snapshot в
+NativeWorkTurnFacts.Profile.cs, не runtime чтение fixture-файла.
+
+Сценарий проверяет actual owned HTTP → owner → bound private GET/STJ JSON,
+49 missing/redefined-reference cases, body/HTTP coverage, newest-prefix stability,
+pending3, shared mixed-API2/16 budget/cancellation/25s/drain, legacy host/provider
+default unsupported с нулём legacy calls и6 actual collected development-chat-feature
+generations. UI из прежнего1.3.4 — только private manifest placeholder; это не
+production-installable пакет. Старый consumer regression выполняется отдельно.
+Нет live provider/16/24/permission/AInbox/Send/Check вызовов нового reader.
+Complete не admission; typed boundary не связывает original input/task/command.
+Failed/interrupted не означают успех или разрешение retry. Full SDK512KiB и nativeJobs
+этими fixtures не доказываются; known Workshop blocker не нужно повторять.
+
 Correction2: `identity-schema-golden.json` — отдельный публичный snapshot20-definition
 Session.Info closure из официального V2 OpenAPI (полный документ SHA256 записан внутри).
 Generated fixture теперь содержит реальные определения и обязательные native поля,

@@ -176,7 +176,14 @@ Backend-only GET/DTO/private JSON metadata и тесты описаны в devel
 source1.3.5 не объявляет installed/runtime-проверку. Старые реализации SDK отказывают
 NotSupported, не возвращают пустой результат; старые consumers продолжают старые методы.
 DispatchProxy генерирует forwarding только по shared T и host class, не private
-implementation types. Root scope принадлежит private scope ровно один раз: alias
+implementation types. Additive `WorkTurnFactsAsync` / `external-chat-workturn-facts-v1`
+использует тот же bound consumer и generated JSON: detached newest idle/assistant
+boundary + pending3, не Ready/task completion/conditional send. Старые host/providers
+отказывают NotSupported, native/legacy fallback нет. Общий2/16/25s owner budget и
+tracked actual-I/O drain разделяются с PendingFacts. Это source/private fixture срез,
+не установленный API/nativeJobs или SDK byte-delivery proof. DispatchProxy forwarding
+также не удерживает private типы за scope.
+Root scope принадлежит private scope ровно один раз: alias
 не dispose-ит возвращённый root service. Callback read-only run остаётся awaited
 в управляемом запросе/worker; не сохраняйте callback после завершения run.
 Configuration — скопированные строки на поколение, не mutable root IConfiguration.

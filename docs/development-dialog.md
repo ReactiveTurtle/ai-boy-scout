@@ -327,6 +327,59 @@ Host и development-chat обновляются раздельно; наличи
 не доказывает установленный native-контракт. Команды/границы проверки —
 `tests/ExternalChatSessionsSmoke/README.md`. Установка/перезапуск не входят в этот срез.
 
+### Read-only work-turn boundary — source1.3.5, не installed-подтверждение
+
+`IExternalChatSessions.WorkTurnFactsAsync(consumer, projectId, linkId, token)` и
+`GET .../external/links/{linkId}/workturn-facts` возвращают
+`external-chat-workturn-facts-v1`. Только существующая авторизованная ссылка;
+consumer закреплён isolated bridge, native ID/directory/URL не принимает HTTP caller.
+Нового UI нет. `Pending` повторно использует DTO identity/native-state/трёх pending
+источников; `Terminal` содержит только state/code, idle ID/created/outcome,
+preceding-assistant ID/completed/finish и observedAt. Native timestamp — миллисекунды.
+Тексты, reasoning, tool arguments, metadata и ошибки native наружу не выходят.
+
+Фиксированный профиль публичного V2 OpenAPI включает полный Message.Info union11
+и его49 referenced definitions. Он сравнивается с фактически полученной схемой,
+а не определяет ожидаемую схему по ответу сервера. Reader читает только
+`message?limit=2&order=desc`, без type/cursor filter: newest idle и непосредственно
+предшествующий assistant. Старые history cursors в известном envelope допустимы;
+неизвестный newest bound/selection, partial HTTP/schema/header/frame — Unknown,
+без поиска подходящего старого idle и без обхода истории. Тела ограничены2МиБ,
+проверяются до неограниченного чтения; для нового message/schema пути нужен JSON.
+
+Для Observed success boundary нужны succeeded idle, assistant.completed, finish=stop,
+нет error/retry и незавершённых/error tools. Failed/interrupted outcome может быть
+показан типизированно с TerminalNotSuccessful, но Complete=false/pending=null.
+Перед/после проверяется весь ограниченный prefix (включая внутреннее содержимое,
+без его экспорта), native identity и busy/idle/updated markers. Изменение — Unknown.
+Нет искусственного равенства root idle timestamp и message.created или порядка по ID.
+Схема не связывает idle с assistant/user request ID: boundary не доказывает успех
+конкретной задачи, команды или исходного ввода. assistant.completed сам по себе
+не означает завершённый рабочий ход.
+
+Один owner lease охватывает identity-before → prefix-before → pending3 →
+prefix-after → identity-after и post-scope checks. WorkTurnFacts и PendingFacts
+совместно используют прежние2active/16queued FIFO и25сек (включая очередь),
+tracked real-I/O drain, без SessionCommandGate. В текущем адаптере максимум10 GET:
+две identity пары schema/root и один schema+две prefix+три pending-list внутри
+нового provider seam. Read не делает Send/Check/Attach и не меняет сессии.
+
+Complete — только согласованность необходимых наблюдений, НЕ Ready/canResume/jobDone.
+Unknown terminal/identity/source делает Complete=false и aggregate pending=null;
+соседние подтверждённые source observations сохраняются. Известный Running/Archived
+остаётся видимым фактом, никогда не разрешением продолжить. Для будущего gate строго
+Idle и все3 fresh pending-clear необходимы, но не достаточны. Snapshot не atomic lease;
+перед отдельно разрешённым действием нужны свежие owner checks и прежние guards.
+SendAsync/CheckAsync не изменены: conditional-send/read-only-receipt контракт НЕ
+добавлен и не согласован этим срезом. Нет queue-intent/dispatcher/pool lifecycle правок.
+
+Новый default interface method старых host/providers отказывает NotSupported;
+legacy messages/ReadAsync не fallback. Совместимость проверяется private fixtures
+и прежним immutable consumer1.3.4; source1.3.5 не установлен автоматически.
+Проверки — `tests/ExternalChatSessionsSmoke/README.md`; full SDK512KiB, installed
+native completeness, Windows nativeJobs, real16/24 admission и UI не подтверждаются
+этими backend/HTTP/collection fixtures.
+
 ### API диалога координатора
 
 | Метод | Адрес | Данные |
