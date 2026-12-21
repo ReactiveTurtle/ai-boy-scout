@@ -67,6 +67,56 @@ worktree, историю и не останавливает native-сессию.
 обойти сменой статуса. Отказ не меняет task metadata; следующий шаг — сверка
 исходного ID, не повтор команды. Допустимый dependency block не разрешает исполнение.
 
+### Явное включение deferred в автоожидание зависимости
+
+Обычный `block` по-прежнему отвергает `deferred`. Узкий opt-in существует только
+для нового адресного решения человека: вернуть конкретную отложенную задачу
+исходному владельцу в автоматическое ожидание **новой Pending зависимости**,
+когда прежняя wish-dependency уже **Ready**. Флаг — подтверждение оператора,
+не доказательство согласия и не разрешение на выполнение отложенной работы.
+Не применять его к произвольной ручной отсрочке или для обхода недоступного
+native/pending API. Переход не проверяет native idle/pending и не объявляет их пустыми:
+он не допускает исполнение, не резервирует слот и не отправляет prompt.
+
+После адресного согласия перечитайте фактический canonical `list`, убедитесь в
+поддержке параметров его установленным скриптом, затем выполните один переход:
+
+```powershell
+$task = @(& $cli list -Id 42 -Json | ConvertFrom-Json)[0]
+& $cli block -Id 42 -Session $task.Session -EnrollDeferredForAutoResume `
+  -ExpectedBlock $task.Block.id -ExpectedHistoryCount (@($task.History).Count) `
+  -DependsOn 41 -Reason '<актуальное адресное решение человека и причина>'
+```
+
+Под существующим registry lock проверяются strict deferred, прежний
+wish-dependency Block ID, обязательный ExpectedHistoryCount (пропуск отличается
+от нуля), непрерывность/формат History и соответствие последнего события текущим
+StateReason/session/Block. Исходные worktree/branch и фактическая Git-ветка сверяются
+независимо от OwnerResolution. Старые зависимости заново должны дать Ready,
+новые — Pending без cycle/self/missing/ошибок Git. Resource block, legacy/неполная
+история, stale CAS, live/Unknown операции, lease/read errors, неизвестное состояние
+управления, Prepared/Sending/Unknown delivery запрещают этот opt-in. Dirty source
+worktree не стирается; исходный владелец, receipts и прежняя доставка сохраняются.
+
+Один успешный вызов сразу сохраняет `blocked` с новым Block ID и ровно одним
+событием History. В `History[-1].deferredEnrollment` находятся expectedHistoryCount,
+previousStateReason, полный previousBlock и свежий previousDependencyCheck.
+Префикс истории, LockOperations/OperationResolutions/OperationReconciliations и
+ResumeDelivery не переписываются; старый message ID не привязывается к новому block.
+Runtime continuation остаётся прежней: интеграция dependency commit в main,
+original identity, native idle/pending, delivery и admission 3 active / 9 issued.
+
+После неизвестного ответа сначала `list`/`status` и история: старый CAS не позволяет
+второе событие, конкурентные вызовы с одним CAS имеют не более одного победителя.
+Новая отсрочка с изменённой причиной увеличивает History даже при прежнем Block ID
+и делает старый CAS недействительным, включая возврат к прежней причине. Но
+идентичный defer с той же причиной может не записать событие: ExpectedHistoryCount
+не является полным revision или доказательством неизменности намерения человека.
+При устаревшем решении нужно новое адресное согласие, не автоматический retry.
+Если canonical CLI ещё не поддерживает параметры, история legacy или проверка
+недоступна — сохранить deferred и объяснить блокировку; не обходить её через active,
+ручную правку registry, другой CLI/provider или повтор исходной Unknown-команды.
+
 Read-only `list`/`status` включают block metadata; `status` сохраняет имя
 `wish-queue-status-v1` и добавляет counts blocked/deferred/cancelled.
 Существующий TodoGraph reader использует JSON object и прежний discriminator;
