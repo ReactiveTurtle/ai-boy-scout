@@ -535,7 +535,7 @@ sealed class WorkshopExecutor : IDevelopmentExecutorAgent
             !autonomy.Contains("backend startup/root-DI loading has been removed") || !autonomy.Contains("refused before DLL execution") ||
             !autonomy.Contains("plugin_verify currently") || !autonomy.Contains("six collected generations") || !autonomy.Contains("fixed framework System.Text.Json") ||
             !autonomy.Contains("never native/provider fallback")) throw new Exception("Actual pre-work context hides isolated-v1 constraints or invents verifier support.");
-        if (!autonomy.Contains("exports supports [\"assignment-guard\", \"application-launch-engine\", \"development-chat-feature\", \"application-launch-provider\"]") || !autonomy.Contains("scoped IPluginAssignmentGuard") ||
+        if (!autonomy.Contains("exports supports [\"assignment-guard\", \"application-launch-engine\", \"development-chat-feature\", \"application-launch-provider\", \"worktree-mutation-guard-v1\"]") || !autonomy.Contains("scoped IPluginAssignmentGuard") ||
             !autonomy.Contains("holds a generation lease") || !autonomy.Contains("A live handle blocks engine reload") ||
             !autonomy.Contains("including assignment-guard exports")) throw new Exception("Actual pre-work/continued context hides the supported export boundary or verifier limitation.");
         if (!autonomy.Contains("No Sessions.Transport or arbitrary root service") || !autonomy.Contains("Configuration is a generation-owned string snapshot"))
