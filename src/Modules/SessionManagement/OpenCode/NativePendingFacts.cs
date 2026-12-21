@@ -48,7 +48,7 @@ internal static class NativePendingFacts
     {
         var value = new ExternalPendingSource(state, null, null, code); return new(value, value, value);
     }
-    private static bool Supported(JsonObject? document, string suffix, string operation, string item, string description)
+    internal static bool Supported(JsonObject? document, string suffix, string operation, string item, string description)
     {
         try
         {
@@ -103,7 +103,7 @@ internal static class NativePendingFacts
         // The entire recognized object shape must be explicit, not filtered by a new union/selection wrapper.
         Keys(shape, "type", "properties", "required", "additionalProperties");
 
-    private static bool ValidItem(JsonNode? item, string suffix, string session)
+    internal static bool ValidItem(JsonNode? item, string suffix, string session)
     {
         if (item is not JsonObject row || string.IsNullOrWhiteSpace(Text(row["id"])) || Text(row["sessionID"]) != session) return false;
         if (suffix == "form") return Allowed(row, "id,sessionID,title,fields,metadata") && Text(row["title"]) is not null && row["fields"] is JsonArray;
@@ -243,6 +243,10 @@ internal static class NativePendingFacts
         using var response = await client.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, token);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented) return null;
         response.EnsureSuccessStatusCode();
+        return await ReadResponse(response, token, requireJson);
+    }
+    internal static async Task<JsonObject> ReadResponse(HttpResponseMessage response, CancellationToken token, bool requireJson = true)
+    {
         if (response.StatusCode != HttpStatusCode.OK || !FullCoverage(response)) throw new JsonException("NativeCoverageUnknown");
         if (requireJson && response.Content.Headers.ContentType?.MediaType != "application/json") throw new JsonException("NativeContentTypeUnknown");
         if (response.Content.Headers.ContentLength > MaximumResponseBytes) throw new IOException("Native observation exceeds its read bound.");

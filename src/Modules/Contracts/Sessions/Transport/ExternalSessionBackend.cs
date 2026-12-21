@@ -5,6 +5,9 @@ namespace ModuleContracts.Sessions.Transport;
 /// <summary>SessionManagement provider adapter only. Never imported into plugin DI.</summary>
 public interface IExternalSessionBackend
 {
+    /// <summary>Owner-only prepared target; never imports a transport/client into plugin DI. No service/session creation.</summary>
+    Task<IExternalContinuationPlan> PrepareContinuationAsync(string sessionId, CancellationToken token) =>
+        Task.FromException<IExternalContinuationPlan>(new NotSupportedException("ConditionalContinuationNotSupported"));
     /// <summary>Bounded before/after newest-prefix plus pending observations. No legacy history/transport fallback.</summary>
     Task<ExternalSessionWorkTurnSources> WorkTurnFactsAsync(string sessionId, CancellationToken token) =>
         Task.FromResult(new ExternalSessionWorkTurnSources(new(ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported()), ExternalTerminalBoundary.NotSupported()));
@@ -22,3 +25,13 @@ public interface IExternalSessionBackend
 /// <summary>Owner-adapter observations only. Never imported into plugin DI.</summary>
 public sealed record ExternalSessionPendingSources(ExternalPendingSource Questions, ExternalPendingSource Permissions, ExternalPendingSource QueuedInput);
 public sealed record ExternalSessionWorkTurnSources(ExternalSessionPendingSources Pending, ExternalTerminalBoundary Terminal);
+
+/// <summary>Bound to ONE native session/connection/schema until disposed. No late discovery between final facts and first POST.</summary>
+public interface IExternalContinuationPlan : IAsyncDisposable
+{
+    Task<JsonObject?> IdentityAsync(CancellationToken token);
+    Task<ExternalSessionWorkTurnSources> WorkTurnAsync(CancellationToken token);
+    Task<ExternalContinuationWitness?> SubmitAsync(string nativeMessageId, string text, CancellationToken token);
+    Task<ExternalContinuationWitness?> ObserveAsync(string nativeMessageId, string text, CancellationToken token);
+}
+public sealed record ExternalContinuationWitness(string NativeMessageId, string Source);

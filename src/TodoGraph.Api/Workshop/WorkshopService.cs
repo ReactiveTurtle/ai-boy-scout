@@ -196,6 +196,12 @@ public sealed class WorkshopService(WorkshopStore store, PluginApprovedAssignmen
                 permission, a reply or authority to retry interrupted commands. No native/provider fallback.
                 WorkTurnFactsAsync is external-chat-workturn-facts-v1: typed latest boundary plus pending facts,
                 NOT task/command completion, admission or a conditional send. SendAsync/CheckAsync are unchanged.
+                SubmitContinuationAsync is external-chat-conditional-continuation-v1: separately authorized FIRST
+                submission only, expected idle/assistant IDs + RequestId/text; host rechecks strict Idle and all pending clear.
+                ObserveContinuationAsync is pure original-receipt GET: no SaveChanges, retry, legacy Check or AInbox.
+                Recorded/Submitting/Unknown may still execute; never replace the original GUID to bypass uncertainty.
+                Sent witnesses exact input acceptance, NOT processing/job completion; fingerprint is binding, not authority.
+                This is not native CAS: outside-client input can race after the final observation; no native fallback.
                 never substitute a managed workflow chat or copy native history into product messages.
                 Imports also include AInbox choice/text requests, plugin AI agents,
                 package-script resolver and the host launch-engine proxy. No Sessions.Transport or arbitrary root service

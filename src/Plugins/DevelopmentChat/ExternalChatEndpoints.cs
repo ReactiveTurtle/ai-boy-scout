@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +12,7 @@ namespace TodoGraph.DevelopmentChatPlugin;
 internal static class ExternalChatEndpoints
 {
     private const string Consumer = "development-chat";
+    private static readonly ExternalChatJson ContinuationInputJson = new(new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = false });
     internal static void Map(RouteGroupBuilder group)
     {
         group.MapGet("/external/connection", (Guid projectId, string directory, [FromServices] ChatConnectionStore store) =>
@@ -34,6 +36,9 @@ internal static class ExternalChatEndpoints
             Invoke(() => sessions.PendingFactsAsync(Consumer, projectId, linkId, token)));
         group.MapGet("/external/links/{linkId:guid}/workturn-facts", (Guid projectId, Guid linkId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.WorkTurnFactsAsync(Consumer, projectId, linkId, token)));
+        group.MapPost("/external/links/{linkId:guid}/continuations", SubmitContinuation);
+        group.MapGet("/external/links/{linkId:guid}/continuations/{requestId:guid}", (Guid projectId, Guid linkId, Guid requestId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.ObserveContinuationAsync(Consumer, projectId, linkId, requestId, token)));
         group.MapPost("/external/links/{linkId:guid}/sends", (Guid projectId, Guid linkId, [FromBody] SendExternalChat request, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.SendAsync(Consumer, projectId, linkId, request.RequestId, request.Text, token)));
         group.MapPost("/external/links/{linkId:guid}/sends/{requestId:guid}/check", (Guid projectId, Guid linkId, Guid requestId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
@@ -44,6 +49,28 @@ internal static class ExternalChatEndpoints
             Invoke(() => sessions.PermissionsAsync(Consumer, projectId, linkId, token)));
         group.MapPost("/external/links/{linkId:guid}/permissions/{id:long}", (Guid projectId, Guid linkId, long id, [FromBody] ExternalPermissionDecision request, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.ReplyPermissionAsync(Consumer, projectId, linkId, id, request.Decision, token)));
+    }
+    private static async Task<IResult> SubmitContinuation(Guid projectId, Guid linkId, HttpContext http, [FromServices] IExternalChatSessions sessions, CancellationToken token)
+    {
+        // Per-route finite read BEFORE binding/deserializing. No global legacy body policy or unbounded ReadFromJsonAsync.
+        const int maximumBytes = 64 * 1024;
+        if (http.Request.ContentLength > maximumBytes) return Error("Тело продолжения превышает 64КиБ.", 413);
+        if (!http.Request.HasJsonContentType()) return Error("Нужно JSON тело продолжения.", 415);
+        using var buffer = new MemoryStream(); var bytes = new byte[4096]; int read;
+        while ((read = await http.Request.Body.ReadAsync(bytes, token)) != 0)
+        {
+            if (buffer.Length + read > maximumBytes) return Error("Тело продолжения превышает 64КиБ.", 413);
+            buffer.Write(bytes, 0, read);
+        }
+        ExternalContinuationRequest? request;
+        try
+        {
+            using var document = JsonDocument.Parse(buffer.ToArray(), new() { MaxDepth = 16, AllowDuplicateProperties = false });
+            request = document.Deserialize(ContinuationInputJson.ExternalContinuationRequest);
+        }
+        catch (JsonException) { return Error("Неверное JSON тело продолжения.", 400); }
+        if (request is null) return Error("Нужно тело продолжения.", 400);
+        return await Invoke(() => sessions.SubmitContinuationAsync(Consumer, projectId, linkId, request, token));
     }
     private static async Task<IResult> Invoke<T>(Func<Task<T>> action)
     {
@@ -76,6 +103,8 @@ internal sealed record ExternalPermissionDecision(string Decision);
 [JsonSerializable(typeof(ExternalChatSend))]
 [JsonSerializable(typeof(ExternalChatPendingFacts))]
 [JsonSerializable(typeof(ExternalChatWorkTurnFacts))]
+[JsonSerializable(typeof(ExternalContinuationRequest))]
+[JsonSerializable(typeof(ExternalContinuationReceipt))]
 [JsonSerializable(typeof(ExternalTerminalBoundary))]
 [JsonSerializable(typeof(ExternalPendingSource))]
 [JsonSerializable(typeof(IReadOnlyList<InboxNativePermission>))]

@@ -18,6 +18,10 @@ internal static partial class NativeWorkTurnFacts
             var source = ExternalPendingSource.Unavailable("SchemaUnavailable");
             return new(new(source, source, source), ExternalTerminalBoundary.Unknown("SchemaUnavailable"));
         }
+        return await ReadAsync(client, session, schema, token);
+    }
+    internal static async Task<ExternalSessionWorkTurnSources> ReadAsync(HttpClient client, string session, JsonObject? schema, CancellationToken token)
+    {
         var supported = Supported(schema);
         var before = supported ? await Prefix() : (null, ExternalTerminalBoundary.NotSupported());
         var sources = await NativePendingFacts.ReadAsync(client, session, schema, token);
@@ -44,7 +48,7 @@ internal static partial class NativeWorkTurnFacts
             { return (null, ExternalTerminalBoundary.Unknown("TerminalCoverageUnknown")); }
         }
     }
-    private static bool Supported(JsonObject? document)
+    internal static bool Supported(JsonObject? document)
     {
         try
         {

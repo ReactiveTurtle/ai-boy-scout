@@ -238,3 +238,21 @@ API-only command и текущие ограничения — ITR-012 attach-exi
 `cfde5973-1454-46da-8a8b-87945717f96b`, без host restart. Controlled runtime evidence:
 `artifacts/external-chat/0f7b79c051364c1b873250885f818264/`. Installed readonly preview:
 `artifacts/external-chat/installed-native-1796983527143/`; без attach/prompts/API writes.
+# Conditional continuation G1 (private operator/backend fixture)
+
+`verify-pending.ps1 -Continuation` builds a NEW private development-chat output and runs
+`--continuation`. Requires `CONTINUATION_OPENAPI_FIXTURE` pointing to the pinned saved public
+OpenAPI bytes, NOT a live URL. Use the existing immutable1.3.4 UI only as private manifest placeholder.
+All build/test/migrate/run steps MUST run inside `scripts/invoke-verify.ps1` with own stable SessionId.
+Never reuse an output, install these private packages, or use `--native` for this verification.
+
+The focused fixture exercises actual owned HTTP → owner → bound isolated POST/GET/generated JSON,
+previous populated-schema migration plus fresh Migrate, strict expected boundary and original native ID,
+no late discovery/reconnection, exact ACK/Unknown/pure receipt/idempotency and legacy/adoption fences,
+separate original phase and monotonic ACK witness, finite command admission and private generation collections.
+Faults/cancellation apply ONLY to owned fixture hosts/SQLite; SafeBackend/OwnedTransport refuse native
+session/service creation or shared registration/provider fallback. This is not installed/native CAS,
+real16/24 admission, Windows nativeJobs, full SDK512KiB delivery or a queue implementation.
+Actual counts/reached/unreached/fault coverage MUST come from each run's result/assertions/evidence;
+presence of this harness is not PASS. Follow focused with WorkTurn228/229/Pending217x2,
+immutable1.3.4, Wishes build and targeted guidance under the protected fail-fast chain as applicable.

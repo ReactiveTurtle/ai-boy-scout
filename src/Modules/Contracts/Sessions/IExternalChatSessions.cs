@@ -7,6 +7,12 @@ namespace ModuleContracts.Sessions;
 /// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
 public interface IExternalChatSessions
 {
+    /// <summary>One conditional FIRST submission, never a retry. Expected IDs are conditions, not caller attestation.</summary>
+    Task<ExternalContinuationReceipt> SubmitContinuationAsync(string consumer, Guid projectId, Guid linkId, ExternalContinuationRequest request, CancellationToken token) =>
+        Task.FromException<ExternalContinuationReceipt>(new NotSupportedException("external-chat-conditional-continuation-v1 is not supported by this host."));
+    /// <summary>Pure original receipt observation. No journal writes, prompts, legacy Check or AInbox.</summary>
+    Task<ExternalContinuationReceipt> ObserveContinuationAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, CancellationToken token) =>
+        Task.FromException<ExternalContinuationReceipt>(new NotSupportedException("external-chat-conditional-continuation-v1 is not supported by this host."));
     /// <summary>Read-only latest end-boundary and pending observations, not task completion, admission or a send precondition.</summary>
     Task<ExternalChatWorkTurnFacts> WorkTurnFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
         Task.FromException<ExternalChatWorkTurnFacts>(new NotSupportedException("external-chat-workturn-facts-v1 is not supported by this host."));
@@ -47,6 +53,16 @@ public sealed record ExternalChatPendingFacts(Guid ProjectId, Guid LinkId, strin
     bool Complete, bool? Pending, string Code)
 {
     public string Contract => "external-chat-pending-facts-v1";
+}
+
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed record ExternalContinuationRequest(Guid RequestId, string Text, string ExpectedIdleId, string ExpectedAssistantId);
+/// <summary>Sent means exact original input acceptance witnessed, NOT processed/job complete/Ready. Unknown always MayExecute.</summary>
+public sealed record ExternalContinuationReceipt(Guid ProjectId, Guid LinkId, string? SessionId, Guid RequestId, string? NativeMessageId,
+    string? ExpectedIdleId, string? ExpectedAssistantId, string? PayloadFingerprint, string State, string Code, bool MayExecute,
+    DateTimeOffset ObservedAt, string ProofSource)
+{
+    public string Contract => "external-chat-conditional-continuation-v1";
 }
 
 /// <summary>Native millisecond timestamps and detached IDs only. Idle ID is a boundary witness, not a user/task/command receipt.</summary>

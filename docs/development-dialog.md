@@ -370,8 +370,8 @@ Unknown terminal/identity/source делает Complete=false и aggregate pendin
 остаётся видимым фактом, никогда не разрешением продолжить. Для будущего gate строго
 Idle и все3 fresh pending-clear необходимы, но не достаточны. Snapshot не atomic lease;
 перед отдельно разрешённым действием нужны свежие owner checks и прежние guards.
-SendAsync/CheckAsync не изменены: conditional-send/read-only-receipt контракт НЕ
-добавлен и не согласован этим срезом. Нет queue-intent/dispatcher/pool lifecycle правок.
+WorkTurnFacts сам не отправляет ввод. Его отдельный следующий G1-контракт описан ниже;
+нет queue-intent/dispatcher/pool lifecycle правок.
 
 Новый default interface method старых host/providers отказывает NotSupported;
 legacy messages/ReadAsync не fallback. Совместимость проверяется private fixtures
@@ -379,6 +379,76 @@ legacy messages/ReadAsync не fallback. Совместимость провер
 Проверки — `tests/ExternalChatSessionsSmoke/README.md`; full SDK512KiB, installed
 native completeness, Windows nativeJobs, real16/24 admission и UI не подтверждаются
 этими backend/HTTP/collection fixtures.
+
+### Conditional FIRST continuation / pure original receipt — G1 source1.3.5
+
+SessionManagement владеет `external-chat-conditional-continuation-v1`. Operator/backend-only,
+не новый экран: существующий bound development-chat API/SDK — точка обнаружения и вызова.
+Actual plugin consumer закрепляется bridge; caller не задаёт native session/directory/URL/Ready/proof.
+`SubmitContinuationAsync(consumer, projectId, linkId, ExternalContinuationRequest, token)`:
+POST `.../external/links/{linkId}/continuations` с requestId, text1–8000, expectedIdleId,
+expectedAssistantId (различные opaque msg_ IDs, максимум200, без control characters).
+JSON только для этого route читается ДО binding максимум64КиБ/depth16, duplicates/unknown
+fields запрещены; malformed/client scope errors остаются4xx. Старые endpoints body policy не меняют.
+Source1.3.5 не установлен, новый API на работающем экземпляре не обещается.
+
+Отдельная таблица `external_continuations` не попадает в legacy Advance/Decide/AInbox.
+Immutable tuple включает consumer/project/link/session/подтверждённый каталог, request/text,
+expected IDs, version и заранее вычисленный `msg_tg_cont_<requestGuidN>`; SHA256 fingerprint —
+binding, НЕ permission/authority. Журнал не является вторым реестром сессий.
+Миграция добавляет только таблицу/indexes/immutable-update trigger после coordinator binding;
+старые rows не переписываются. PK/request collision и filtered unique native-session/boundary
+резервируют первую попытку (кроме доказанного NotSent). Оригинальный GUID никогда не перезапускает
+pipeline: тот же payload возвращает original receipt, другой payload/address — conflict.
+
+Фазы: Recorded (может ещё исполниться), Submitting (durable перед первым POST), Sent
+(exact validated ACK; может исполняться), NotSent (никакого возможного POST, handler drained),
+Unknown (POST/ACK/persistence неопределённы, MayExecute=true). NoRow/404/timeout/malformed
+не означают NotSent. После Recorded HTTP disconnect не отменяет durable fence; не создаётся
+background retry worker. Один tracked handler с original25s queue+I/O deadline, bounded
+finalization и реальным disposal/drain. После Submitting никакого auto retry, даже при native
+idempotency. Старый NotSent immutable; новый GUID допустим только как новое адресное поручение
+после known NotSent и свежих machine checks, не автоматический обход Unknown.
+
+Новый admission1active/16queued FIFO консервативно ограничивает дорогую command pipeline,
+не объявляет native capacity. Порядок command admission → общий SessionCommandGate → общий
+read2/16 budget; public WorkTurn не вызывается рекурсивно с удержанным read lease.
+Prepared plan создаёт ОДНО принадлежащее владельцу подключение и проверяет известные schema
+profiles ДО final facts. На нём же preliminary identity/admission, затем final root-before →
+prefix-before → pending3 → prefix-after → root-after и current scope/direct checks. Нужны
+strict Idle, полный clear pending3/Observed с timestamps, succeeded/stop boundary и exact
+expected IDs/session/directory. Final observation window ограничено5s монотонных часов и UTC
+sanity; непосредственно перед POST повторно проверяются cancellation/window. Между последними
+native facts и POST нет discovery/schema/native GET, только owner checks/durable Submitting.
+Единственный POST queue/resume=true, без steer/force, permission/policy/service/session mutation.
+Native protocol НЕ имеет compare-and-send CAS: локальный gate не блокирует внешний клиент,
+новый input после последнего GET остаётся честно описанным residual race; snapshot не native lease.
+
+`ObserveContinuationAsync(..., requestId, token)`:
+GET `.../continuations/{requestId}` — только current allowed link/context и AsNoTracking journal.
+Receipt содержит tuple IDs/fingerprint/state/staticCode/MayExecute/observedAt/proofSource,
+не текст, native error, tool arguments или metadata. Valid durable bound ACK допускает historical
+Sent fastpath без native I/O; observedAt — исходное время proof/journal transition, не фиктивная
+свежесть native ACK при повторном GET. NotSent original receipt сохраняет то же время и поля.
+Для Submitting/Unknown — bounded strict original-message GET,
+при отсутствии original — известный inbox GET (не history scan), strict identities до/после;
+exact user id/text/session-path, no attachments. Positive proof даёт только projection Sent.
+Recorded не повышается по возрасту/наблюдению. GET никогда не вызывает SaveChanges/native POST,
+legacy Check/Advance/Decide/AInbox или изменения роли. ACK после prompt409 допускается только
+через exact original proof на том же prepared client, без повторного POST.
+
+Legacy direct commands и coordinator adoption под общим command gate учитывают неопределённые
+conditional rows по native session, включая alias links. Нет conditional rows — прежняя семантика
+сохраняется. Общая сверка Take9/лимит8 последовательных unresolved receipts fail-closed при overflow,
+без пропуска хвоста/неограниченного fan-out. Pure effective Sent может открыть GENERAL delivery fence,
+но не разрешает второй POST на ту же boundary. Только последующий MUTATING caller может сохранить
+отдельный monotonic ACK witness, НЕ переписав original Unknown phase/code; подтверждённые rows
+не расходуют вечно unresolved budget. Никакой новый Resolve/retry/AInbox contract не вводится.
+
+Проверки только на owned private HTTP/SQLite и isolated generations; команды и фактические границы
+в `tests/ExternalChatSessionsSmoke/README.md` и external implementation evidence. Не installed proof,
+не готовность реальных16/24/NativeJobs/queue. На handoff исходники останавливаются для whole-delta
+independent rerun/review; G1 source не разрешает установку, реальный Send или автоматический retry.
 
 ### API диалога координатора
 

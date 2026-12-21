@@ -525,6 +525,11 @@ sealed class WorkshopExecutor : IDevelopmentExecutorAgent
         if (!autonomy.Contains("WorkTurnFactsAsync is external-chat-workturn-facts-v1") ||
             !autonomy.Contains("NOT task/command completion, admission or a conditional send"))
             throw new Exception("Actual initial/continuation/recovery context lost workturn observation limits.");
+        if (!autonomy.Contains("SubmitContinuationAsync is external-chat-conditional-continuation-v1") ||
+            !autonomy.Contains("ObserveContinuationAsync is pure original-receipt GET") ||
+            !autonomy.Contains("never replace the original GUID") || !autonomy.Contains("not native CAS") ||
+            !autonomy.Contains("NOT processing/job completion") || !autonomy.Contains("fingerprint is binding, not authority"))
+            throw new Exception("Actual initial/continuation/recovery context lost conditional FIRST/pure receipt/uncertainty limits.");
         if (!autonomy.Contains("export its own") || !autonomy.Contains("no literal engine plugin ID") ||
             !autonomy.Contains("Host checks current ownership/disabled/dependencies") || !autonomy.Contains("shipped inside the owning package"))
             throw new Exception("Actual initial/continuation/recovery instructions hide owned engine capabilities or imply a fixed plugin ID dependency.");

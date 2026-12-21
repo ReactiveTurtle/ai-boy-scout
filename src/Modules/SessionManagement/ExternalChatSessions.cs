@@ -14,7 +14,7 @@ using SessionManagement.Persistence;
 
 namespace SessionManagement;
 
-internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExternalSessionBackend backend, IHostApplicationLifetime lifetime, SessionCommandGate commandGate) : IExternalChatSessions, IAsyncDisposable
+internal sealed partial class ExternalChatSessions(IServiceScopeFactory scopes, IExternalSessionBackend backend, IHostApplicationLifetime lifetime, SessionCommandGate commandGate) : IExternalChatSessions, IAsyncDisposable
 {
     private readonly ConcurrencyLimiter reads = new(new() { PermitLimit = 2, QueueLimit = 16, QueueProcessingOrder = QueueProcessingOrder.OldestFirst });
     private readonly CancellationTokenSource stopping = new();
@@ -167,7 +167,7 @@ internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExterna
         // Snapshot under the same lock as admission. Await real I/O completion before disposing the limiter.
         var tasks = pendingReads.ToArray();
         try { await Task.WhenAll(tasks); }
-        finally { reads.Dispose(); stopping.Dispose(); }
+        finally { reads.Dispose(); continuationCommands.Dispose(); stopping.Dispose(); }
     }
     // Only durable command transitions are serialized. History/preview/permissions remain independent.
     private SemaphoreSlim commands => commandGate.Gate;
@@ -228,6 +228,8 @@ internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExterna
             await using var scope = scopes.CreateAsyncScope(); var db = Database(scope);
             var link = await FindLink(scope, consumer, projectId, linkId, token);
             await DemandDirect(scope, link.SessionId, token);
+            await DemandContinuationFenceAsync(link.SessionId, true, token);
+            if (await db.ExternalContinuations.AnyAsync(item => item.RequestId == requestId, token)) throw new InvalidOperationException("RequestId принадлежит условному продолжению, а не прежней отправке.");
             var row = await db.ExternalChatSends.SingleOrDefaultAsync(item => item.RequestId == requestId, token);
             if (row is not null && (row.LinkId != linkId || row.Text != text)) throw new InvalidOperationException("RequestId закреплён за другим сообщением. Исходный ввод не изменён.");
             if (row is null)
@@ -262,6 +264,7 @@ internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExterna
             await using var scope = scopes.CreateAsyncScope(); var link = await FindLink(scope, consumer, projectId, linkId, token);
             var row = await Database(scope).ExternalChatSends.SingleOrDefaultAsync(item => item.RequestId == requestId && item.LinkId == linkId, token) ?? throw new KeyNotFoundException("Отправка не найдена.");
             if (row.State != "Waiting" || row.DecisionId != decisionId) throw new InvalidOperationException("Обращение уже неактуально. Проверьте исходную отправку.");
+            await DemandContinuationFenceAsync(link.SessionId, true, token);
             var reply = await Inbox(scope).ReplyAsync(decisionId, option, token);
             if (reply.Id != decisionId || reply.ExternalId != Address(row) || reply.Reply?.OptionId != option) throw new InvalidOperationException("AInbox не подтвердил адресный ответ.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping); deadline.CancelAfter(TimeSpan.FromSeconds(25));
@@ -290,6 +293,8 @@ internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExterna
     private async Task<ExternalChatSend> Advance(AsyncServiceScope scope, StoredExternalChat link, StoredExternalChatSend row, bool submit, CancellationToken token)
     {
         var db = Database(scope);
+        // Outside legacy recovery/AInbox catch: conditional uncertainty is NOT a retry-choice workflow.
+        await DemandContinuationFenceAsync(link.SessionId, true, token);
         if (row.State == "Sent") { await CloseDecision(scope, row, token); return View(row); }
         if (row.State is "Deferred" or "Cancelled") return View(row);
         try

@@ -183,6 +183,13 @@ boundary + pending3, не Ready/task completion/conditional send. Старые h
 tracked actual-I/O drain разделяются с PendingFacts. Это source/private fixture срез,
 не установленный API/nativeJobs или SDK byte-delivery proof. DispatchProxy forwarding
 также не удерживает private типы за scope.
+Additive `SubmitContinuationAsync`/`ObserveContinuationAsync` — bound
+`external-chat-conditional-continuation-v1`: отдельно разрешённая первая conditional отправка и
+чистый original receipt GET. Provider prepared plan остаётся внутри SessionManagement, не импорт
+плагина. Generated JSON ограничивает новый POST64КиБ; original uncertainty не retry permission.
+Sent — acceptance, не processing/Ready/native CAS. Details/журнал/общий command fence и limits —
+development-dialog.md. Default старого host/provider явно NotSupported, не legacy fallback;
+manifest1.3.5/runtimeMode/exports/dependencies и installed status от этого не меняются.
 Root scope принадлежит private scope ровно один раз: alias
 не dispose-ит возвращённый root service. Callback read-only run остаётся awaited
 в управляемом запросе/worker; не сохраняйте callback после завершения run.
