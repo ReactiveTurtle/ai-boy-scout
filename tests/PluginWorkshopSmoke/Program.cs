@@ -518,6 +518,10 @@ sealed class WorkshopExecutor : IDevelopmentExecutorAgent
             throw new Exception("Continuation/recovery replaced pinned guard verification guidance.");
         guardVerificationByChat[chatId] = guardGuide;
         var autonomy = JsonNode.Parse(context)!["approvedContext"]!["pluginAutonomy"]!.GetValue<string>();
+        if (!autonomy.Contains("PendingFactsAsync is external-chat-pending-facts-v1") ||
+            !autonomy.Contains("existing authorized link") || !autonomy.Contains("pending=null/complete=false") ||
+            !autonomy.Contains("snapshot is NOT admission") || !autonomy.Contains("retry interrupted commands"))
+            throw new Exception("Actual initial/continuation/recovery context lost pending-facts limits.");
         if (!autonomy.Contains("export its own") || !autonomy.Contains("no literal engine plugin ID") ||
             !autonomy.Contains("Host checks current ownership/disabled/dependencies") || !autonomy.Contains("shipped inside the owning package"))
             throw new Exception("Actual initial/continuation/recovery instructions hide owned engine capabilities or imply a fixed plugin ID dependency.");

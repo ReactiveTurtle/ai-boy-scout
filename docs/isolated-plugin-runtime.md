@@ -168,6 +168,13 @@ plugin ID; consumer из аргумента не может выбрать чу�
 transport, не переносит внешнюю сессию в managed реестр и не меняет её provenance,
 permissions/model. Проект/worktree/доступность перепроверяются на каждом вызове,
 idle — перед prompt; details и статус публикации — [контракт чата](development-dialog.md).
+Новый additive метод `PendingFactsAsync` (`external-chat-pending-facts-v1`) использует
+тот же caller-bound bridge; нового импорта/Sessions.Transport плагину нет. Только
+существующий linkId/projectId; unknown/incomplete => pending=null/complete=false,
+не admission/permission/retry. Scope/native identity перепроверяются после чтения.
+Backend-only GET/DTO/private JSON metadata и тесты описаны в development-dialog.md;
+source1.3.5 не объявляет installed/runtime-проверку. Старые реализации SDK отказывают
+NotSupported, не возвращают пустой результат; старые consumers продолжают старые методы.
 DispatchProxy генерирует forwarding только по shared T и host class, не private
 implementation types. Root scope принадлежит private scope ровно один раз: alias
 не dispose-ит возвращённый root service. Callback read-only run остаётся awaited

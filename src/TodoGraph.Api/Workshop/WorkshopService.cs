@@ -191,6 +191,9 @@ public sealed class WorkshopService(WorkshopStore store, PluginApprovedAssignmen
                 read-only and user-chat SessionManagement contracts, including IExternalChatSessions for explicitly
                 attached existing user sessions. Its host bridge pins the actual plugin consumer; read the supplied
                 interface before use. Preserve external provenance/permissions/model and stable send RequestId;
+                PendingFactsAsync is external-chat-pending-facts-v1: read ONLY an existing authorized link.
+                Incomplete sources mean pending=null/complete=false, never empty; a snapshot is NOT admission,
+                permission, a reply or authority to retry interrupted commands. No native/provider fallback.
                 never substitute a managed workflow chat or copy native history into product messages.
                 Imports also include AInbox choice/text requests, plugin AI agents,
                 package-script resolver and the host launch-engine proxy. No Sessions.Transport or arbitrary root service

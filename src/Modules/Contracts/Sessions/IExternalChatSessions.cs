@@ -7,6 +7,9 @@ namespace ModuleContracts.Sessions;
 /// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
 public interface IExternalChatSessions
 {
+    /// <summary>Read-only, existing-link snapshot. Incomplete/Unknown is never evidence for admission or retry.</summary>
+    Task<ExternalChatPendingFacts> PendingFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
+        Task.FromException<ExternalChatPendingFacts>(new NotSupportedException("external-chat-pending-facts-v1 is not supported by this host."));
     Task<ExternalChatPreview> PreviewAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token);
     Task<ExternalChatLink> AttachAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token);
     Task<ExternalChatLink> ReadAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token);
@@ -27,3 +30,18 @@ public sealed record ExternalChatPreview(string SessionId, string Title, string 
 public sealed record ExternalChatLink(Guid LinkId, Guid ProjectId, ExternalChatPreview Session, DateTimeOffset ObservedAt);
 public sealed record ExternalChatMessages(Guid LinkId, JsonArray Messages, string? NextCursor, DateTimeOffset ObservedAt);
 public sealed record ExternalChatSend(Guid RequestId, Guid LinkId, string Text, string State, string? Error, long? DecisionId, bool DecisionUndelivered);
+
+/// <summary>Detached presence only; diagnostic codes never contain native request content.</summary>
+public sealed record ExternalPendingSource(string State, bool? Pending, DateTimeOffset? ObservedAt, string Code)
+{
+    public static ExternalPendingSource Unavailable(string code) => new("Unavailable", null, null, code);
+    public static ExternalPendingSource NotSupported() => new("NotSupported", null, null, "ContractNotSupported");
+}
+/// <summary>SourcesIncomplete means Complete=false/Pending=null. Re-read before any separately authorized action.</summary>
+public sealed record ExternalChatPendingFacts(Guid ProjectId, Guid LinkId, string? SessionId, string? ConfirmedDirectory,
+    string NativeState, DateTimeOffset StartedAt, DateTimeOffset FinishedAt,
+    ExternalPendingSource Questions, ExternalPendingSource Permissions, ExternalPendingSource QueuedInput,
+    bool Complete, bool? Pending, string Code)
+{
+    public string Contract => "external-chat-pending-facts-v1";
+}

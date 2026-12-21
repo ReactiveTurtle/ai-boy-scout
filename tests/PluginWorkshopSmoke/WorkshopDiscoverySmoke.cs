@@ -109,6 +109,8 @@ internal static class WorkshopDiscoverySmoke
         await using var recovered = Tools();
         do { var page = JsonSerializer.SerializeToNode(await recovered.RulesAsync(project.Id.ToString(), token, offset))!; rules += page["text"]!.GetValue<string>(); if (page["nextOffset"] is null) break; offset = page["nextOffset"]!.GetValue<int>(); } while (true);
         Check(rules.Contains(WorkshopPluginDiscovery.Guide) && rules.Contains("interface IPluginPublicApi") && rules.Contains("ContributionSlotController") && rules.Contains("RemarkSourceConnection"), "Recovery owner_rules supplies actual public SDK, dynamic UI registration contracts and pinned canonical guidance before edits.");
+        Check(rules.Contains("PendingFactsAsync") && rules.Contains("external-chat-pending-facts-v1") && rules.Contains("SourcesIncomplete"),
+            "Actual paginated recovery owner_rules delivers pending-facts SDK and fail-closed contract before use.");
         Check(rules.Contains("interface IGitWorktreeMembershipReader") && rules.Contains("No completed result is cached") &&
             rules.Contains("not an atomic path lease") && rules.Contains("does not cancel others"),
             "Actual pre-work/recovery owner_rules supplies shared membership SDK, freshness, permission and cancellation limits before use.");

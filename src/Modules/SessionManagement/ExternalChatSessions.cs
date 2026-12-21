@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Globalization;
+using System.Threading.RateLimiting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,8 +14,101 @@ using SessionManagement.Persistence;
 
 namespace SessionManagement;
 
-internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExternalSessionBackend backend, IHostApplicationLifetime lifetime, SessionCommandGate commandGate) : IExternalChatSessions
+internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExternalSessionBackend backend, IHostApplicationLifetime lifetime, SessionCommandGate commandGate) : IExternalChatSessions, IAsyncDisposable
 {
+    private readonly ConcurrencyLimiter reads = new(new() { PermitLimit = 2, QueueLimit = 16, QueueProcessingOrder = QueueProcessingOrder.OldestFirst });
+    private readonly CancellationTokenSource stopping = new();
+    private readonly object readSync = new();
+    private readonly HashSet<Task> pendingReads = [];
+    private Task? disposal;
+    private bool closing;
+
+    public Task<ExternalChatPendingFacts> PendingFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token)
+    {
+        lock (readSync)
+        {
+            ObjectDisposedException.ThrowIf(closing, this);
+            var read = ReadPendingFacts(consumer, projectId, linkId, token);
+            pendingReads.Add(read);
+            return Track(read);
+        }
+    }
+    private async Task<ExternalChatPendingFacts> Track(Task<ExternalChatPendingFacts> read)
+    {
+        try { return await read; }
+        finally { lock (readSync) pendingReads.Remove(read); }
+    }
+    private async Task<ExternalChatPendingFacts> ReadPendingFacts(string consumer, Guid projectId, Guid linkId, CancellationToken caller)
+    {
+        var started = DateTimeOffset.UtcNow;
+        ExternalChatPendingFacts Unavailable(string code) => new(projectId, linkId, null, null, "Unknown", started, DateTimeOffset.UtcNow,
+            ExternalPendingSource.Unavailable(code), ExternalPendingSource.Unavailable(code), ExternalPendingSource.Unavailable(code), false, null, code);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(caller, stopping.Token, lifetime.ApplicationStopping);
+        deadline.CancelAfter(TimeSpan.FromSeconds(25)); var token = deadline.Token;
+        try
+        {
+            using var lease = await reads.AcquireAsync(1, token);
+            if (!lease.IsAcquired) return Unavailable("ReadQueueFull");
+            await using var scope = scopes.CreateAsyncScope();
+            var link = await FindLink(scope, consumer, projectId, linkId, token);
+            var before = await backend.ReadPendingIdentityAsync(link.SessionId, token) ?? throw new KeyNotFoundException("Сессия не найдена. Привязка сохранена.");
+            var directory = await ValidateSession(scope, consumer, projectId, before, link.SessionId, link.Directory, token);
+            await Context(scope).DemandAsync(consumer, projectId, link.Directory, token);
+            var sources = await backend.PendingFactsAsync(link.SessionId, token);
+            var after = await backend.ReadPendingIdentityAsync(link.SessionId, token) ?? throw new KeyNotFoundException("Сессия недоступна после чтения. Факты не подтверждены.");
+            var current = await ValidateSession(scope, consumer, projectId, after, link.SessionId, link.Directory, token);
+            var fresh = await FindLink(scope, consumer, projectId, linkId, token);
+            if (fresh.SessionId != link.SessionId || !Same(fresh.Directory, link.Directory) || !Same(directory, current) ||
+                !JsonNode.DeepEquals(before["projectID"], after["projectID"]))
+                throw new InvalidOperationException("Идентичность сессии изменилась во время чтения. Перечитайте факты; продолжение не разрешено.");
+            await Context(scope).DemandAsync(consumer, projectId, directory, token);
+            var state = NativeState(after);
+            if (state != NativeState(before) || !JsonNode.DeepEquals(before["time"]?["busy"], after["time"]?["busy"]) ||
+                !JsonNode.DeepEquals(before["time"]?["idle"], after["time"]?["idle"])) state = "Unknown";
+            var identityKnown = before["projectID"] is JsonValue project && project.TryGetValue<string>(out var projectIdValue) && !string.IsNullOrWhiteSpace(projectIdValue);
+            token.ThrowIfCancellationRequested();
+            var complete = identityKnown && state != "Unknown" && new[] { sources.Questions, sources.Permissions, sources.QueuedInput }
+                .All(value => value.State == "Observed" && value.Pending.HasValue && value.ObservedAt.HasValue);
+            return new(projectId, linkId, link.SessionId, directory, state, started, DateTimeOffset.UtcNow,
+                sources.Questions, sources.Permissions, sources.QueuedInput, complete,
+                complete ? sources.Questions.Pending == true || sources.Permissions.Pending == true || sources.QueuedInput.Pending == true : null,
+                complete ? "Observed" : "SourcesIncomplete");
+        }
+        catch (OperationCanceledException) { return Unavailable(caller.IsCancellationRequested ? "Cancelled" : "ReadDeadlineOrStopping"); }
+        catch (HttpRequestException) { return Unavailable("NativeUnavailable"); }
+        catch (IOException) { return Unavailable("NativeUnavailable"); }
+        catch (JsonException) { return Unavailable("NativeIdentityCoverageUnknown"); }
+        catch (FormatException) { return Unavailable("NativeIdentityCoverageUnknown"); }
+        catch (NotSupportedException) { return Unavailable("PendingIdentityNotSupported"); }
+    }
+    private static string NativeState(JsonObject session)
+    {
+        static double? Number(JsonNode? value) => value is JsonValue scalar && scalar.GetValueKind() == JsonValueKind.Number &&
+            double.TryParse(scalar.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) && number >= 0 ? number : null;
+        var time = session["time"] as JsonObject;
+        if (time is null) return "Unknown";
+        if (time["archived"] is not null) return Number(time["archived"]) is not null ? "Archived" : "Unknown";
+        var busy = Number(time["busy"]); var idle = Number(time["idle"]);
+        if (time["busy"] is not null && busy is null || time["idle"] is not null && idle is null) return "Unknown";
+        if (busy is not null && busy > (idle ?? -1)) return "Running";
+        return idle is not null && (busy is null || idle >= busy) ? "Idle" : "Unknown";
+    }
+    public ValueTask DisposeAsync()
+    {
+        lock (readSync)
+        {
+            closing = true;
+            return new(disposal ??= DrainReads());
+        }
+    }
+    private async Task DrainReads()
+    {
+        stopping.Cancel();
+        // Snapshot under the same lock as admission. Await real I/O completion before disposing the limiter.
+        var tasks = pendingReads.ToArray();
+        try { await Task.WhenAll(tasks); }
+        finally { reads.Dispose(); stopping.Dispose(); }
+    }
     // Only durable command transitions are serialized. History/preview/permissions remain independent.
     private SemaphoreSlim commands => commandGate.Gate;
     public async Task<ExternalChatPreview> PreviewAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token)

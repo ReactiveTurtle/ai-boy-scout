@@ -1,5 +1,66 @@
 # Подключение существующей сессии OpenCode
 
+## Pending facts (backend/operator-only, source1.3.5)
+
+Correction2: `identity-schema-golden.json` — отдельный публичный snapshot20-definition
+Session.Info closure из официального V2 OpenAPI (полный документ SHA256 записан внутри).
+Generated fixture теперь содержит реальные определения и обязательные native поля,
+не только dangling `$ref`. Production constants НЕ служат oracle теста. Для независимой
+сверки задайте `PENDING_FACTS_IDENTITY_SCHEMA_GOLDEN` на сохранённый официальный
+`official-v2-openapi.json`; проверяются его SHA256 и все20 snapshot definitions.
+Исходный отрицательный frozen schema/repro не перезаписывается.
+
+`PENDING_FACTS_IDENTITY_SCHEMA_ONLY=1` запускает начальный schema/body/DIM matrix,
+сохраняя `identity-schema-result.json`. Все исходные10 schema cases сохранены и
+выполняются также в полных suites; дополнительные ref-target/time/location cases,
+before/after contradictory-body cases и default legacy identity DIM проверяются явно.
+DIM обязан дать NotSupported без legacy ReadAsync/transport; actual service response
+остаётся incomplete/null без detached identity. Optional parentID/metadata absence
+под полным известным schema — положительный кейс, не обязательное заполнение.
+Для полного suite снимите IDENTITY_SCHEMA_ONLY и COVERAGE_ONLY; оба matrix остаются
+частью полного сценария с прежними HTTP coverage, limiter, deadline/drain и6collections.
+
+Correction1: существующая19-case HTTP coverage matrix сохранена (206 и200 с
+Content-Range/Link/cursor/continuation/total для каждого списка,206OpenAPI).
+Дополнительно проверяются неожиданные2xx, malformed coverage headers, обычный
+extension header/non-pagination Link, `responses.200.headers` в установленной
+fixture-схеме (без фактического header), разрешённый альтернативный206, а также
+реальные owner-adapter before/after identity HTTP-reads с partial status/headers.
+Не используется live provider, его registration/token/DB или legacy native fallback.
+`PENDING_FACTS_COVERAGE_ONLY=1` запускает только этот начальный matrix и сохраняет
+`coverage-result.json`; не выдавайте его за полный suite/lifecycle результат.
+Полный suite без этого флага по-прежнему включает dedicated6collections и drain.
+
+Из task worktree, через один invoke-verify со своим стабильным SessionId:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой-id>' -Command '& ./tests/ExternalChatSessionsSmoke/verify-pending.ps1 -UiPackagePath D:/Projects/boy-scout/artifacts/opencode-chat-header-1.3.4-dc4184e-20261214-r1/development-chat -Output artifacts/pending-api-r2'
+```
+
+Используйте отсутствующий собственный output. Это dedicated actual isolated
+development-chat-feature API fixture: production bridge/JSON/SessionManagement/SQLite
+и настоящий loopback HTTP адаптера с controlled OpenAPI/list responses; UI assets
+берутся неизменёнными из указанного external original1.3.4, поскольку manifest требует
+их наличия; UI не собирается/не проверяется. Это PRIVATE API fixture, не готовый
+production-пакет1.3.5. Не generic bounded workshop verifier и не доказательство
+6collections/reload или installed native. Ни пакет, ни host не устанавливаются.
+Новые ссылки создаются только в собственной временной fixture SQLite; рабочие
+пользовательские links, AInbox и native provider вообще не используются.
+
+`PendingFactsChecks.cs`: полный пустой/три pending, формы без state,4inbox kinds/
+оба delivery modes, нераскрытие содержимого, один отказ с сохранением соседей,
+schema selection/pagination/unknown kind/foreign item, unknown/known native state,
+disabled/cross consumer/project/link/child/managed/moved identity, shared2/16 budget,
+отмена/deadline25сек/освобождение slots, shutdown drain фактического I/O и независимость read от command gate. Result JSON содержит
+фактические assertions и `installedNativeVerified=false`. Непокрытые6collections,
+old immutable consumer совместимость и operational
+installed schema перечисляются отдельно в handoff до объявления готовности.
+
+Для old immutable1.3.4 consumer на новом host допустим прежний backend-сценарий
+с `-ExistingPackage` (без `-Browser`); pending GET старый пакет не обязан иметь.
+Новый suite — `--pending`, прежний regression — обычный запуск. Не вызывайте
+`--native`: это отдельный opt-in с model call, не часть read-only проверки.
+
 Из корня `D:\Projects\boy-scout`:
 
 ```powershell
