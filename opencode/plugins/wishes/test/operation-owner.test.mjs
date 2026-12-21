@@ -92,6 +92,38 @@ test('stale revision, resolved history, live/reused/access proof deny before wri
   await assert.rejects(f.owner.resolveInterrupted(f.decision), /нерешённый LegacyScopeIncomplete/);
   assert.equal(f.writes, 0);
 });
+test('invalid ID/revision types, coercible values and nonlowercase hex deny BEFORE ANY subprocess', async t => {
+  const f = await fixture(t);
+  const bad = size => [undefined, null, 17, {}, [ 'a'.repeat(size) ], new String('a'.repeat(size)),
+    { toString: () => 'a'.repeat(size) }, 'a'.repeat(size - 1), 'a'.repeat(size + 1), 'A'.repeat(size), 'g'.repeat(size)];
+  for (const requestId of bad(32)) {
+    await assert.rejects(f.owner.inspectOperation({ ...f.input, requestId }), /32 lowercase hex/);
+    await assert.rejects(f.owner.resolveInterrupted({ ...f.decision, requestId }), /32 lowercase hex/);
+  }
+  for (const expectedRevision of bad(64))
+    await assert.rejects(f.owner.resolveInterrupted({ ...f.decision, expectedRevision }), /64 lowercase hex/);
+  assert.equal(f.calls.length, 0); assert.equal(f.writes, 0);
+  assert.equal((await f.owner.inspectOperation(f.input)).requestId, requestId);
+});
+test('malformed output revision and lastResolution original ID fail inspection and deny writes', async t => {
+  const f = await fixture(t);
+  const proofBefore = structuredClone(f.proof), taskBefore = structuredClone(f.task);
+  for (const revision of [null, 17, {}, 'B'.repeat(64), 'g'.repeat(64), 'b'.repeat(63), 'b'.repeat(65)]) {
+    f.proof.revision = revision;
+    await assert.rejects(f.owner.inspectOperation(f.input), /Неверный ответ inspect-operation/);
+    await assert.rejects(f.owner.resolveInterrupted(f.decision), /Неверный ответ inspect-operation/);
+  }
+  f.proof.revision = revision;
+  for (const requestId of [null, 17, {}, ['a'.repeat(32)], 'A'.repeat(32), 'g'.repeat(32), 'a'.repeat(31), 'c'.repeat(32)]) {
+    f.proof.lastResolution = { requestId };
+    await assert.rejects(f.owner.inspectOperation(f.input), /Неверный исходный ID/);
+    await assert.rejects(f.owner.resolveInterrupted(f.decision), /Неверный исходный ID/);
+  }
+  assert.equal(f.writes, 0); assert.deepEqual(f.task, taskBefore);
+  f.proof.lastResolution = null;
+  assert.deepEqual(f.proof, proofBefore);
+  assert.equal((await f.owner.inspectOperation(f.input)).lastResolution, null);
+});
 test('single bounded operation lane across owner/location instances, no unbounded waiting or replay after lost answer', async t => {
   const f = await fixture(t), first = acquireOwner(f.root, f.run), second = acquireOwner(join(f.root, '.'), f.run);
   t.after(() => { first.release(); second.release(); });
@@ -122,6 +154,23 @@ test('RPC schemas bind exact targets and location handler denies foreign caller 
   const load = source => import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
   const rpcSource = await readFile(new URL('../src/rpc.mjs', import.meta.url), 'utf8');
   const { operationMethods } = await load(rpcSource.replace("import { Rpc } from '@opencode/plugin/rpc';", 'const Rpc = { define: value => value };'));
+  const walk = value => {
+    if (!value || typeof value !== 'object') return;
+    assert(!Object.hasOwn(value, 'pattern'), 'Host pattern-policy must not be required anywhere in input/output schemas');
+    for (const child of Object.values(value)) walk(child);
+  };
+  walk(operationMethods);
+  const exact = (schema, size) => assert.deepEqual(schema, { type: 'string', minLength: size, maxLength: size });
+  exact(operationMethods.inspectOperation.input.properties.requestId, 32);
+  exact(operationMethods.resolveInterrupted.input.properties.requestId, 32);
+  exact(operationMethods.resolveInterrupted.input.properties.expectedRevision, 64);
+  exact(operationMethods.inspectOperation.output.properties.requestId, 32);
+  exact(operationMethods.inspectOperation.output.properties.revision, 64);
+  for (const field of [operationMethods.inspectOperation.output.properties.lastResolution, operationMethods.resolveInterrupted.output.properties.resolution]) {
+    assert.deepEqual(field.anyOf[0], { type: 'null' });
+    assert.equal(field.anyOf[1].additionalProperties, false);
+    exact(field.anyOf[1].properties.requestId, 32);
+  }
   const schema = operationMethods.resolveInterrupted.input;
   assert.equal(schema.additionalProperties, false); assert.equal(schema.properties.reason.maxLength, 2000);
   assert.equal(schema.properties.confirmed.const, true); assert.equal(schema.properties.acceptUnknownScope.const, true);

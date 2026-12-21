@@ -5,7 +5,7 @@ const input = extra => ({ type: 'object', properties: {
   required: ['directory', ...Object.keys(extra)], additionalProperties: false });
 const errors = { unavailable: { type: 'object', properties: { reason: { type: 'string' } }, required: ['reason'], additionalProperties: false } };
 const target = { directory: { type: 'string', minLength: 1, maxLength: 4096 },
-  taskId: { type: 'integer', minimum: 1, maximum: 999999 }, requestId: { type: 'string', pattern: '^[a-f0-9]{32}$' } };
+  taskId: { type: 'integer', minimum: 1, maximum: 999999 }, requestId: { type: 'string', minLength: 32, maxLength: 32 } };
 const operationInput = extra => ({ type: 'object', properties: { ...target, ...extra }, required: [...Object.keys(target), ...Object.keys(extra)], additionalProperties: false });
 const resolution = { anyOf: [{ type: 'null' }, { type: 'object', additionalProperties: false,
   required: ['requestId', 'resolvedAt', 'warning', 'decision', 'outcome', 'historicalScopeProven'], properties: {
@@ -17,7 +17,7 @@ export const operationMethods = {
     description: 'Read-only fresh inspection of one original workspace operation. Historical resolution is not fresh admission; never retries a command.',
     input: operationInput({}), output: { type: 'object', additionalProperties: false,
       required: ['taskId', 'requestId', 'command', 'revision', 'checkedAt', 'executionState', 'outcome', 'reasonCode', 'transitionEligible', 'transitionAllowed', 'transitionBasis', 'lastResolution', 'canResolve'],
-      properties: { taskId: target.taskId, requestId: target.requestId, command: { type: 'string' }, revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+      properties: { taskId: target.taskId, requestId: target.requestId, command: { type: 'string' }, revision: { type: 'string', minLength: 64, maxLength: 64 },
         checkedAt: { type: 'string' }, executionState: { enum: ['Running', 'Quiescent', 'Unknown'] }, outcome: { type: 'string' },
         reasonCode: { type: 'string' }, message: { type: 'string' }, nextAction: { type: 'string' },
         transitionEligible: { type: 'boolean' }, transitionAllowed: { type: 'boolean' }, transitionBasis: { type: 'string' },
@@ -26,7 +26,7 @@ export const operationMethods = {
   },
   resolveInterrupted: {
     description: 'Explicit human decision for this exact task/original ID only after fresh LegacyScopeIncomplete inspection. Requires reason and informed Unknown-scope confirmation. No command, stop, prompt or task transition. After response loss inspect original ID; never resubmit.',
-    input: operationInput({ expectedRevision: { type: 'string', pattern: '^[a-f0-9]{64}$' }, reason: { type: 'string', minLength: 1, maxLength: 2000 },
+    input: operationInput({ expectedRevision: { type: 'string', minLength: 64, maxLength: 64 }, reason: { type: 'string', minLength: 1, maxLength: 2000 },
       acceptUnknownScope: { const: true }, confirmed: { const: true } }),
     output: { type: 'object', additionalProperties: false, required: ['state', 'resolution'],
       properties: { state: { enum: ['confirmed', 'unconfirmed'] }, resolution } }, errors,

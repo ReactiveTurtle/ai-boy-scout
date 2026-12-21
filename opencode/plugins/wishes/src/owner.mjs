@@ -18,20 +18,27 @@ const makeReads = () => ({ access: new Reads({ ttl: 10000 }), queue: new Reads({
 // One active inspection/decision per actual repository, zero queued jobs. Shared
 // across location instances and reload generations, never a cache of writes.
 const operationLanes = globalThis[Symbol.for('boy-scout-wishes.operation-lanes.v1')] ??= new Set();
-const resolutionView = value => value ? {
-  requestId: value.requestId, resolvedAt: value.resolvedAt, warning: value.warning,
-  decision: value.decision, outcome: value.outcome, historicalScopeProven: value.historicalScopeProven,
-} : null;
+const requestIdValid = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+const revisionValid = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const resolutionView = (value, originalId) => {
+  if (value === null || value === undefined) return null;
+  if (!requestIdValid(value.requestId) || value.requestId !== originalId)
+    throw new Error('Неверный исходный ID в ответе решения. Восстановите чтение владельца; команду не повторять.');
+  return {
+    requestId: value.requestId, resolvedAt: value.resolvedAt, warning: value.warning,
+    decision: value.decision, outcome: value.outcome, historicalScopeProven: value.historicalScopeProven,
+  };
+};
 export function validateOperationInput(input, write = false) {
   const fields = ['directory', 'taskId', 'requestId', ...(write ? ['expectedRevision', 'reason', 'acceptUnknownScope', 'confirmed'] : [])];
   if (!input || Object.keys(input).some(key => !fields.includes(key)) ||
       !Number.isSafeInteger(input.taskId) || input.taskId < 1 || input.taskId > 999999 ||
       typeof input.directory !== 'string' || !isAbsolute(input.directory) ||
-      !/^[a-f0-9]{32}$/.test(input.requestId ?? '')) throw new Error('Нужны рабочая копия, номер задачи и исходный ID операции.');
-  if (write && (!/^[a-f0-9]{64}$/.test(input.expectedRevision ?? '') ||
+      !requestIdValid(input.requestId)) throw new Error('Нужны рабочая копия, номер задачи и исходный ID операции (32 lowercase hex).');
+  if (write && (!revisionValid(input.expectedRevision) ||
       typeof input.reason !== 'string' || !input.reason.trim() || input.reason.length > 2000 ||
       input.acceptUnknownScope !== true || input.confirmed !== true))
-    throw new Error('Нужны свежая проверка, причина до 2000 символов и явное подтверждение неизвестного scope.');
+    throw new Error('Нужны свежая проверка (revision: 64 lowercase hex), причина до 2000 символов и явное подтверждение неизвестного scope.');
 }
 export function makeOwner(root, run = command, shared = makeReads()) {
   if (!isAbsolute(root)) throw new Error('Настройте абсолютный repositoryRoot плагина.');
@@ -103,14 +110,14 @@ export function makeOwner(root, run = command, shared = makeReads()) {
   };
   const inspect = async (task, args, capabilities) => {
     const proof = await cli('inspect-operation', args);
-    if (proof.requestId !== args.at(-1) || !/^[a-f0-9]{64}$/.test(proof.revision ?? '') || !proof.checkedAt ||
+    if (proof.requestId !== args.at(-1) || !revisionValid(proof.revision) || !proof.checkedAt ||
         typeof proof.transitionAllowed !== 'boolean') throw new Error('Неверный ответ inspect-operation. Восстановите чтение владельца; не повторяйте команду.');
     return { taskId: task.Id, requestId: proof.requestId,
       command: task.LockOperations.find(item => item.requestId === proof.requestId).command,
       revision: proof.revision, checkedAt: proof.checkedAt, executionState: proof.executionState, outcome: proof.outcome,
       reasonCode: proof.reasonCode, message: proof.message, nextAction: proof.nextAction,
       transitionEligible: proof.transitionEligible, transitionAllowed: proof.transitionAllowed, transitionBasis: proof.transitionBasis,
-      lastResolution: resolutionView(proof.lastResolution),
+      lastResolution: resolutionView(proof.lastResolution, proof.requestId),
       canResolve: capabilities.operationResolution === 'workspace-interruption-resolution-v1' &&
         proof.reasonCode === 'LegacyScopeIncomplete' && !proof.lastResolution };
   };
@@ -128,7 +135,7 @@ export function makeOwner(root, run = command, shared = makeReads()) {
         if (value.requestId !== input.requestId || value.decision !== 'InterruptedUnknown' ||
             value.outcome !== 'Unknown' || value.historicalScopeProven !== false || !value.resolvedAt)
           throw new Error('Неполный ответ решения.');
-        return { state: 'confirmed', resolution: resolutionView(value) };
+        return { state: 'confirmed', resolution: resolutionView(value, input.requestId) };
       } catch {
         return { state: 'unconfirmed', resolution: null };
       }
