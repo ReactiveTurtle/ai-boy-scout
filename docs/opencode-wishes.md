@@ -36,6 +36,69 @@ Fixtures только собственные; реальные Unknown-кома�
 не создавать обратную зависимость №22→№29 и не менять барьер/статус №29 за владельца.
 Сохранённые runners/предыдущий незасчитанный sidebar proof описаны ниже.
 
+## Единый candidate 0.3.5: операции №29 и зависимости №22
+
+Это source candidate существующего глобального OpenCode-плагина `boy-scout-wishes`
+из `opencode/plugins/wishes`, не новый плагин и не TodoGraph host. Проверенный source
+HEAD `427cddbd` включает source №22 `e6166fb` и guard `cd2640`, сохраняя активацию
+№34. Последнее подтверждённое GLOBAL-состояние — 0.3.4 `ef1fe7cf8f474fe4`;
+combined 0.3.5 не установлен и не признан готовым. №22 остаётся deferred до
+проверки установленного общего результата, не done.
+
+В исходниках подробности выбранной задачи показывают original UUID и команду,
+Unknown и историческое решение с предупреждением: история не является свежим
+допуском. `i` запрашивает свежий inspect исходной операции; при нескольких операциях
+сначала выбирается UUID. При доступном `LegacyScopeIncomplete` клавиша `e` задаёт
+непустую причину до 2000 символов, `c` открывает подтверждение именно этой задачи,
+UUID, команды и причины с принятием неизвестного scope; отмена не отправляет запись.
+Исход остаётся Unknown, не PASS и не Quiescent. Решение не останавливает процессы,
+не повторяет команду, не меняет статус задачи и не отправляет prompt. При
+неподтверждённом ответе записи доступна только проверка того же исходного ID;
+повтор записи запрещён, даже если решение пока не найдено.
+
+Typed RPC `inspectOperation` и `resolveInterrupted` адресуют canonical owner, а не
+принимают caller session: проверяются location/root, задача, сохранённая session,
+worktree/branch и original request. Возможности owner проверяются заново; перед
+записью выполняется свежий inspect и сравнивается `expectedRevision`, окончательные
+guards проверяются canonical owner атомарно. Один общий слот inspect/decision на
+репозиторий не имеет очереди ожидания; при занятости следует дождаться результата
+и повторить чтение. Полный контракт и ограничения —
+[wishes-operation-reconciliation](wishes-operation-reconciliation.md). Исторические
+`dependsOn` сохраняются отдельно от свежих `pendingIds`/`integratedIds`; last-good
+остаётся историческим, а Ready не означает начало исполнения.
+
+Сохранённые свидетельства, а не новый запуск: 30 Node tests, TSX parse и build —
+`a66d3c3bde3e437bb7e57ae857906e0b` Completed/0; actual SDK 2.2.7 import и собственный
+owner→CLI fixture — `f0f6145bc39b4c6084776f9cc9b483bf` Completed/0, одно решение
+Unknown и неизменный original receipt. Runtime-safety helper — 10/10,
+`e75fd5e003c14384b146be0d6186dab8` Completed/0; production/test review PASS,
+четыре P2 замечания закрыты. Это не полный `tsc`, не actual host RPC/schema,
+не native UI PASS и не проверка установленного 0.3.5. Native r1 показал диалоги
+причины и подтверждения с отменой, но ввод `y` не завершил подтверждение и resolve
+не было. R2/R3 завершились отказом foreground guard до ввода и PNG после одной
+renderer assertion; собственные клиенты закрыты. Реальных resolve и повторов
+Unknown-команд не было. Прежний пустой sidebar — историческое наблюдение
+`BSR-a829fa3899958ff0821b40d4f30225a3`, не установленная причина этого отказа.
+
+Для оставшейся native-проверки сохранён runner через `scripts/invoke-verify.ps1`
+со своим SessionId: `node tests/OpenCodeWishes/operations-tui.mjs <NEWoutput> artifacts/wish29-native-91b7e6ac-r1`.
+Он использует только существующую пустую fixture session
+`ses_d70d554aaffemgV5aCNf8DOtvl`, без создания новой. Перед продолжением нужны
+свежие подтверждения отсутствия точных предыдущих r2/r3 клиентов, native ID и
+location, пустых сообщений/pending, idle, WTS/foreground и owner guards. Проверки
+кода не заменяют визуальный UI PASS. `operations-host-rpc` — preinstall fixture probe,
+остановленный duplicate ID, не готовый postinstall runner; полная изоляция private
+host не установлена.
+
+Решение человека «Перенести после обновления» (`artifacts/wish29-posthost-approval.md`):
+после PASS оставшихся preinstall native UI проверок и свежей проверки baseline,
+ownership и guards допускается одно ранее согласованное GLOBAL обновление 0.3.4 →
+combined 0.3.5; actual host RPC/schema проверяется **сразу после него**. При ошибке
+posthost остановиться, сохранить свидетельства и обе immutable версии, сообщить о
+непроверенной установке; автоматические повтор, rollback и restart запрещены.
+Отдельный candidate №22 `0.3.5-e3d85e6c64cfe8f0` не устанавливать. Этот текст не
+является новым разрешением на выпуск или принятием результата человеком.
+
 ## Актуальные ожидаемые зависимости — №22 (candidate0.3.5)
 
 Исходники0.3.5 добавляют потребление свежих read-only `pendingIds/integratedIds`
