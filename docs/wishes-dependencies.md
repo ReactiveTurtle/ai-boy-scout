@@ -1,6 +1,97 @@
 # Ожидание зависимостей очереди — №13
 
-## Q1 source: только регистрация адресного obsolete-correction intent
+## Q2 source: owner lifecycle, без включения dispatcher
+
+Статус этого среза: исходники и частные проверки; не установленная возможность,
+не разрешение на реальную регистрацию и не Q3. Владелец — существующие project queue
+scripts: обязательный CLI guard нельзя оставить необязательному read-only плагину.
+SessionManagement/G1 и его fingerprint/DTO/протокол не меняются. Нового UI нет.
+
+После адресной Q1 регистрации поддерживаются `prepare-correction` и
+`correction-delivery`. Обе операции требуют исходные `Id`, `Session`, обязательный
+`ExpectedCorrection` (GUID текущего immutable intent), свежие `ExpectedHistoryCount`
+и `ExpectedRevision` из `list`/`status` → `correction.revision`.
+
+```powershell
+# Только для отдельно разрешённого объекта после операционной проверки установки.
+$row = & $cli list -Id $id
+& $cli prepare-correction -Id $row.Id -Session $row.Session `
+  -ExpectedCorrection $row.CorrectionIntent.correctionId `
+  -ExpectedHistoryCount $row.History.Count -ExpectedRevision $row.Correction.revision -Json
+# Снова читать row/CAS перед correction-delivery. Это не готовый запуск сейчас.
+```
+
+Capability `obsoleteCorrectionLifecycleSource=wish-obsolete-correction-lifecycle-v1`
+означает **только source CLI**, не installed readiness/native lease/готовность всей
+автономии. `obsoleteCorrectionRegistration` сохраняется. Caller не передаёт Ready,
+facts JSON, delivery state, URL, native ID или подтверждение отправки. Audit approval
+не является аутентификацией или машинным доказательством.
+
+### Машинный допуск и transport
+
+Под registry lock сохраняются исходные identity/history/revision/guards. HTTP идёт
+**вне** lock; после него owner заново читает всю очередь и сравнивает CAS, actual Git
+branch, владельца/сессию, исходную доставку/operations/lease и свежую policy resolution,
+уникальность session, active≤3 / issued≤9 и свободный interchangeable slot. Старый edge
+исключается адресно только в current Block этой попытки; общий dependency checker не
+ослабляется. Original Block остаётся в immutable intent и audit event.
+
+Используются только public caller-bound development-chat link/workturn/continuation
+routes, fixed `http://127.0.0.1:5207`, без redirects/proxy/cookies или fallback к native.
+Последовательная фаза ограничена двумя запросами и 65 секундами (GET≤30s, POST≤35s).
+STJ разбирает ограниченный ответ (128KiB/depth16, конечные коллекции/строки), проверяет
+ordinal duplicate names во всех объектах и точные JSON-типы. Remote ошибки — статические
+диагностические коды. Missing/invalid/non-Idle/неполные pending sources не дают допуска.
+
+Рабочий профиль link — текущий единственный normalized Attach writer: исходный writer
+сохраняет `Normalize(directory)`, Read→Preview возвращает `Normalize(link.Directory)`.
+Проверены четыре actual Normalize fixed points. Для fingerprint сохраняется **точная
+возвращённая** `Session.Directory`, не NativeDirectory, caller path или дополнительно
+нормализованная строка. Это не доказательство raw Directory произвольной legacy-записи:
+target вне подтверждённого writer profile требует отдельной проверки/контракта, а не
+догадки, миграции или изменения G1 hash. Real target в этом срезе не исследован.
+
+### Публикация и одна отправка
+
+Перед rename сохраняются стабильные request GUID, `msg_tg_cont_<Guid:N>`, точный текст,
+directory/boundary/fingerprint и один blocked→active audit event. Filename остаётся
+единственным владельцем статуса. `PublicationInterrupted` не допускает отправку:
+повторный prepare с original GUID/CAS заново проверяет факты/guards и завершает **тот же**
+rename/event/request, при необходимости выбирая свежий свободный слот. Изменённый
+prepared boundary закрывает попытку локально без submit, не перепривязывает payload.
+
+После actual active/Prepared delivery заново проверяет strict Idle/full pending/boundary
+и старые guards/CAS, затем сохраняет Sending **до** POST. Только этот победитель может
+один раз POST сохранённое тело. Любой последующий вызов при Sending/Unknown, включая
+crash до фактического POST, делает только GET исходного receipt. Отсутствие/404/timeout/
+Recorded/Submitting/неверная tuple остаются Unknown с reservation, не NotSent/retry.
+
+Sent требует полного tuple/fingerprint binding, `ExactOriginalAccepted`, JSON boolean
+MayExecute=true, известный proof source и корректное историческое ACK time. Оно монотонно
+и означает **acceptance, не выполнение**. До реального owner transition/new owned
+lifecycle отображается SentAwaitingOwnerProgress. Native Running/Idle/текст не создают
+HandedOff. После Sent legal wait/block/finish/defer/cancel/lock-state сохраняют обычные
+guards, а успешный owner progress отмечается audit handoff.
+
+Known NotSent требует durable original Journal receipt, известного pre-submit code и
+точного MayExecute=false. Owner завершает active→blocked с current Block=null, сохраняя
+исходный intent/delivery/receipt. Обратный interrupted rename завершается один раз с тем
+же event; пока filename active, слот занят. Local-no-submit closure сохраняет evidence.
+Ни один из этих исходов не создаёт новую попытку автоматически.
+
+Новая попытка после ClosedNotSent/ClosedLocalNotStarted — только новое адресное решение,
+новый CorrectionId, `request-obsolete-correction -ExpectedCorrection <старый GUID>`,
+свежий HistoryCount, archived ExpectedBlock и та же original identity/sole edge.
+Старый attempt архивируется flat в CorrectionAttempts (до32), без копии всего task или
+вложенных archives. Unknown не допускает replacement. Q1 cancel/defer Closed не
+мигрируется. История/оригинальные ResumeDelivery/operations/resolutions не переписываются.
+
+Q3 selection/WatchWish/admission loop намеренно не изменены. Нельзя объявлять source
+готовым для реальных intents до независимой проверки и отдельной поставки/операционной
+проверки. При unavailable/Invalid сохранять original IDs и evidence; не обходить owner,
+не использовать legacy delivery, новый UUID, provider APIs или перезапуск как retry.
+
+## Q1 baseline: только регистрация адресного obsolete-correction intent
 
 Владелец — project queue `scripts/wishes.ps1`, не read-only плагин `wishes`,
 не host/SessionManagement. Это **неинтегрированный backend source-контракт**:
