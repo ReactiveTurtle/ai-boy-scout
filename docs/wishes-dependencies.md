@@ -1,5 +1,68 @@
 # Ожидание зависимостей очереди — №13
 
+## Q1 source: только регистрация адресного obsolete-correction intent
+
+Владелец — project queue `scripts/wishes.ps1`, не read-only плагин `wishes`,
+не host/SessionManagement. Это **неинтегрированный backend source-контракт**:
+не объявляет установленную capability, machine admission, доставку или whole queue readiness.
+Реальные задачи не регистрировать до отдельной поставки/операционной проверки.
+Человек отдельно подтверждает адресное решение; `Session` и `ApprovalReference` — audit
+в существующей same-user CLI trust boundary, не аутентификация/доказательство Ready.
+
+```powershell
+& $cli request-obsolete-correction -Id $task.Id -Session $task.Session `
+  -ExpectedBlock $task.Block.id -ExpectedHistoryCount $task.History.Count `
+  -ExpectedObsoleteDependency $obsoleteId -CorrectionId $correctionId `
+  -ProjectId $projectId -ExternalLinkId $externalLinkId `
+  -ApprovalReference '<адресное решение человека, до 512>' -Reason '<причина, до 2000>' -Json
+```
+
+Все параметры обязательны явно; GUID непустые. Под registry.lock нужны blocked,
+wish-dependency/32hexBlock, ровно один integer edge к ожидаемой obsolete dependency,
+не self/cycle/missing, свежий History CAS/последовательная история, исходные owner/session/
+canonical worktree/фактическая branch, отсутствие WaitReturnState. Dependency может
+быть Pending: Ready не требуется и не подменяется. Исходные operation/quiescence/
+OwnerResolution и delivery guards остаются, неизвестную команду нельзя повторить
+под новым UUID. Ошибка ведёт к original inspect/reconcile/поддержанному owner решению,
+не к LLM-обходу. Native Idle/pending здесь намеренно НЕ проверяются: регистрация
+не допускает выполнение и может происходить при Running без продолжения сессии.
+Project/Link — только сохранённая адресация запроса, ещё НЕ проверенное подключение.
+
+В той же записи сохраняются immutable `CorrectionIntent` (`wish-obsolete-correction-intent-v1`)
+с полным отдельным `archiveOriginalBlock`, original identity, адресами и audit; отдельно
+`CorrectionAdmission` contract `wish-obsolete-correction-registration-v1`, state Requested,
+admitted=false/checkedAt=null/reason RegistrationOnly. Нет CorrectionDelivery/requestGUID/
+native ID/prompt и не используется ResumeDelivery. Одна новая blocked→blocked History запись
+`correctionRegistration` сохраняет CorrectionId/source identity/CAS. Block/status/Agent/
+исторический префикс/описание/receipts не переписываются. Depth32 bounded serialization
+отказывает вместо silent truncation. Exact GUID+original payload replay возвращает original
+intent до проверки изменившегося из-за регистрации History count; другой payload/GUID
+не перезаписывает существующий intent. Q1 хранит один intent, включая закрытый: новая
+регистрация поверх его истории не поддерживается, обычные действия после закрытия доступны.
+
+Ранний owner guard идёт сразу после task lookup и в общем transition guard: Requested
+запрещает resume/prepare-resume/delivery/lock-state/observe-block и прочие обходящие
+ранние mutators. list/status/check-block и original inspect/reconcile/resolve остаются
+доступны в прежних правах/guards; это НЕ correction admission. Настоящий вопрос через
+wait сохраняет blocked return state; resume после ответа возвращает blocked, не active.
+Автоматический wait лишь из-за pending intent не создаётся. Явный defer/cancel с причиной
+сначала проходит обычные guards и одним событием закрывает Requested (Closed, admitted=false),
+не удаляя intent. Closed не блокирует обычные переходы навечно. Malformed persisted intent
+даёт Invalid/fail-closed, не truthyReady.
+
+list явно включает CorrectionIntent/Admission/nullDelivery и Correction diagnostics.
+status сохраняет wish-queue-status-v1 и source capability
+`obsoleteCorrectionRegistration=wish-obsolete-correction-registration-v1` — **registration ONLY**.
+Показывает Requested/not-admitted и конкретный nextAction; original block observation может
+дать Ready только старой зависимости, не intent. Чтение не сохраняет observation/checkedAt.
+UI/dispatcher не меняются. Тест: `tests/wishes-obsolete-correction-smoke.ps1` только под
+invoke-verify/своим SessionId, на собственном temp Git/queue, без native engine.
+
+Q2 ещё нужен protected public link read для EXACT storedDirectory (не произвольный user input),
+подготовка/доставка через G1 и CAS publication/recovery; Q3 — fair dispatcher/machine-only
+admission. Ни одного из этих действий Q1 не реализует и не разрешает. Sent по-прежнему
+означает acceptance, не Done. Установка/интеграция/real registrations — отдельные этапы.
+
 Статус18Dec2026: **source и OpenCode0.3.0 проверены**; итоговый dispatcher handoff
 и локальная интеграция выполняются штатным `finish` (receipt вне worktree).
 Владелец данных и переходов — `scripts/wishes.ps1`. Исполнители №9/10 не
