@@ -23,7 +23,7 @@ using TodoGraph.Plugins.Host;
 
 internal static class ConditionalContinuationChecks
 {
-    internal static async Task Run(string packages)
+    internal static async Task Run(string packages, bool observed227 = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8)); var token = deadline.Token;
         var output = Path.GetFullPath("artifacts/external-chat/continuation-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(output);
@@ -36,11 +36,13 @@ internal static class ConditionalContinuationChecks
         identity["time"]!["updated"] = 3d; identity["time"]!["idle"] = 3d; identity["permissions"] = new JsonArray();
         var official = Environment.GetEnvironmentVariable("CONTINUATION_OPENAPI_FIXTURE") ?? throw new Exception("Use the pinned owned OpenAPI fixture, never a live schema URL.");
         if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(official, token))) != "458DA206A07101287C03E91483975BE77EC89A9E9F94634D89A7921EED5D1C04") throw new Exception("Normative source fixture hash changed");
-        var schema = JsonNode.Parse(await File.ReadAllTextAsync(official, token))!.AsObject(); var frozen = schema.DeepClone();
+        var schema = JsonNode.Parse(await File.ReadAllTextAsync(official, token))!.AsObject();
+        if (observed227) await Compatibility227Checks.ApplyObserved(schema, token);
+        var frozen = schema.DeepClone();
         var prefix = GoodPrefix(); var accepted = new Dictionary<string, string>(); var sequence = new List<string>();
         var posts = 0; var forbiddenMutations = 0; var assertions = 0; var serial = 0; var identityReads = 0;
         var ackMode = "good"; var receiptVisible = true; var pendingForm = false; string? rawPrefix = null, rawAck = null; Action? afterSchema = null; Action? afterIdentity = null;
-        var transport = new OwnedTransport();
+        var transport = new OwnedTransport { Version = observed227 ? "2.2.7" : "2.fixture" };
         var nb = WebApplication.CreateBuilder(); nb.WebHost.UseUrls("http://127.0.0.1:0"); nb.Logging.ClearProviders();
         await using var native = nb.Build();
         native.Use(async (http, next) => { sequence.Add(http.Request.Method + " " + http.Request.Path + http.Request.QueryString); await next(http); });
@@ -458,7 +460,7 @@ internal static class ConditionalContinuationChecks
         drainRelease.SetResult(); var drained = await draining; await drain; Check(drained.MayExecute, "Shutdown after POST never reports NotSent");
         Check(forbiddenMutations == 0 && inbox.Choices.Count == 0 && transport.UnsafeCalls == 0, "No policy/service/session/AInbox mutation or unsafe native fallback");
         await app.StopAsync(token); await native.StopAsync(token);
-        await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { passed = true, assertions, nativeFirstPosts = posts, forbiddenMutations, upgradedPreviousSchema = true, actualIsolatedHttp = true, installed = false }), token);
+        await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { passed = true, assertions, nativeFirstPosts = posts, forbiddenMutations, upgradedPreviousSchema = true, actualIsolatedHttp = true, sourceProfile = observed227 ? "observed2.2.7" : "public", installed = false }), token);
         await File.WriteAllTextAsync(Path.Combine(output, "lifecycle-result.json"), JsonSerializer.Serialize(new { passed = true, retiredGenerations = 6, actualCatalog = true, cancelledCallHeldLease = true, actualOwnerDrain = true, installed = false, nativeJobsVerified = false }), token);
         Console.WriteLine($"PASS conditional continuation: {assertions} assertions; {output}");
     }
@@ -467,10 +469,11 @@ internal static class ConditionalContinuationChecks
     private static async Task Until(Func<bool> ready, CancellationToken token) { while (!ready()) await Task.Delay(10, token); }
     private sealed class OwnedTransport : ISessionTransport
     {
+        internal string Version = "2.fixture";
         internal Uri Address = new("http://127.0.0.1:1"); internal int Connects, UnsafeCalls;
         public string RegistrationPath { get { UnsafeCalls++; throw new Exception("No registered service access"); } }
         public Uri RegisteredAddress() => throw new Exception("No shared registration access");
-        public Task<INativeSessionConnection> ConnectAsync(CancellationToken token) { Connects++; return Task.FromResult<INativeSessionConnection>(new Connection(Address)); }
+        public Task<INativeSessionConnection> ConnectAsync(CancellationToken token) { Connects++; return Task.FromResult<INativeSessionConnection>(new Connection(Address, Version)); }
         public Task<IRegisteredChatConnection> ConnectChatAsync(Guid id, CancellationToken token) { UnsafeCalls++; throw new Exception("No registered chat/service start"); }
         public HttpMessageHandler CreateProtocolHandler() { UnsafeCalls++; throw new Exception("No protocol/service lifecycle"); }
     }
@@ -513,8 +516,8 @@ internal static class ConditionalContinuationChecks
         public void OnError(Exception error) { }
         public void Dispose() { all.Dispose(); foreach (var item in subscriptions) item.Dispose(); }
     }
-    private sealed class Connection(Uri address) : INativeSessionConnection
-    { public HttpClient Client { get; } = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false }) { BaseAddress = address }; public string Version => "2.fixture"; public int ProcessId => Environment.ProcessId; public void Dispose() => Client.Dispose(); }
+    private sealed class Connection(Uri address, string version) : INativeSessionConnection
+    { public HttpClient Client { get; } = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false }) { BaseAddress = address }; public string Version => version; public int ProcessId => Environment.ProcessId; public void Dispose() => Client.Dispose(); }
     private sealed class SafeBackend : ISessionBackend
     {
         public Task<JsonObject> CreateAsync(JsonObject payload, CancellationToken token) => throw new Exception("No native session create/service start");

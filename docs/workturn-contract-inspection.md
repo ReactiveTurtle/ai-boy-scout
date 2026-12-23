@@ -156,3 +156,7 @@ limiter/drain и6collections с nonempty деталями. Дополнител�
 и проверяет настоящий старый generated consumer на новом host. Fixture UI не проверяется
 и не устанавливается. Actual2.2.7 details получены отдельно разрешённой поставкой;
 они совпали у обеих ссылок, все6элементов Complete/0omissions. Это не admission.
+
+Следующий отдельно разрешённый [compatibility source patch](opencode-227-compatibility.md)
+не меняет expected inspector: он остаётся сравнением с public snapshot, а не инструментом
+выбора/автоматического принятия supported profile. Source-only patch ещё не установлен.

@@ -7,7 +7,7 @@ using ModuleContracts.Sessions.Transport;
 namespace SessionManagement.OpenCode;
 
 // Owner-only bounded protocol adapter. Preparation never starts a service or creates a native session.
-internal sealed class NativeContinuationPlan(INativeSessionConnection connection, string session, JsonObject schema) : IExternalContinuationPlan
+internal sealed class NativeContinuationPlan(INativeSessionConnection connection, string session, JsonObject schema, NativeContractVariant variant) : IExternalContinuationPlan
 {
     private string Path => "api/session/" + Uri.EscapeDataString(session);
     internal const string PromptSchema = """
@@ -22,7 +22,8 @@ internal sealed class NativeContinuationPlan(INativeSessionConnection connection
     internal static async Task<NativeContinuationPlan> Prepare(INativeSessionConnection connection, string session, CancellationToken token)
     {
         var schema = await NativePendingFacts.Get(connection.Client, "openapi.json", token, true);
-        if (schema is null || !NativePendingFacts.FullIdentityContract(schema) || !NativeWorkTurnFacts.Supported(schema))
+        var selected = NativeContractProfiles.Select(schema, connection.Version);
+        if (schema is null || !NativePendingFacts.FullIdentityContract(schema) || !NativeWorkTurnFacts.Supported(schema, selected))
             throw new NotSupportedException("ContinuationProfileNotSupported");
         try
         {
@@ -34,17 +35,17 @@ internal sealed class NativeContinuationPlan(INativeSessionConnection connection
             var messageParameters = parameters!.DeepClone().AsArray(); messageParameters.Add(JsonNode.Parse("""{"name":"messageID","in":"path","schema":{"$ref":"#/components/schemas/Session.Message.ID"},"required":true}"""));
             if (promptPath?["parameters"] is not null || messagePath?["parameters"] is not null ||
                 Text(prompt?["operationId"]) != "session.prompt" || !JsonNode.DeepEquals(prompt?["parameters"], parameters) ||
-                prompt?["requestBody"]?["required"]?.GetValue<bool>() != true || !JsonNode.DeepEquals(prompt["requestBody"]?["content"]?["application/json"]?["schema"], JsonNode.Parse(PromptSchema)) ||
+                prompt?["requestBody"]?["required"]?.GetValue<bool>() != true || !JsonNode.DeepEquals(prompt["requestBody"]?["content"]?["application/json"]?["schema"], NativeContractProfiles.Prompt(selected)) ||
                 !Response(prompt?["responses"]?["200"], "Session.Inbox.User") ||
                 Text(message?["operationId"]) != "session.message.get" || !JsonNode.DeepEquals(message?["parameters"], messageParameters) || message?["requestBody"] is not null ||
                 !Response(message?["responses"]?["200"], "Session.Message.Info") ||
                 !JsonNode.DeepEquals(schema["components"]?["schemas"]?["Session.Inbox.UserPayload"], JsonNode.Parse(UserPayload)) ||
                 !JsonNode.DeepEquals(schema["components"]?["schemas"]?["Session.Inbox.User"], JsonNode.Parse(InboxUser)) ||
-                !NativePendingFacts.Supported(schema, "inbox", "session.inbox.list", "Session.Inbox.Info", "List user, synthetic, compaction and move items not yet delivered to the agent, oldest first. Delivered user and synthetic items move to session.message.list."))
+                !NativePendingFacts.Supported(schema, "inbox", "session.inbox.list", "Session.Inbox.Info", NativeContractProfiles.Inbox(selected)))
                 throw new NotSupportedException("ContinuationProtocolNotSupported");
             // Validate the existing fixed inbox selection/profile without a request, using the same schema.
             // Actual list presence/body is checked in final WorkTurn and in receipt lookup.
-            return new(connection, session, schema);
+            return new(connection, session, schema, selected);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
         { throw new NotSupportedException("ContinuationProtocolNotSupported"); }
@@ -58,7 +59,7 @@ internal sealed class NativeContinuationPlan(INativeSessionConnection connection
         if (frame.Count != 1 || frame["data"] is not JsonObject identity || !NativePendingFacts.ValidIdentity(identity)) throw new JsonException("ContinuationIdentityUnknown");
         return identity;
     }
-    public Task<ExternalSessionWorkTurnSources> WorkTurnAsync(CancellationToken token) => NativeWorkTurnFacts.ReadAsync(connection.Client, session, schema, token);
+    public Task<ExternalSessionWorkTurnSources> WorkTurnAsync(CancellationToken token) => NativeWorkTurnFacts.ReadAsync(connection.Client, session, schema, token, variant);
     public async Task<ExternalContinuationWitness?> SubmitAsync(string nativeMessageId, string text, CancellationToken token)
     {
         // NO schema read/reconnect between final facts and this single POST. No retry even for idempotent native IDs.

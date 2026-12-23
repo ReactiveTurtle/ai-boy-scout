@@ -397,6 +397,8 @@ Read-only inspection native contract вынесен в отдельный source
 готовностью нового native supported profile.
 Детализация шести выбранных mismatches добавлена в1.3.7 и проверена public GET;
 [доказательства и фактические отличия2.2.7](workturn-contract-node-details-release-2026-12-23.md).
+Отдельный [fixed2.2.7 compatibility patch](opencode-227-compatibility.md) пока source-only;
+он не меняет FIRST-only/receipt/Unknown правила и не разрешает отправку/очередь.
 Перед использованием, включая продолжение/восстановление, читать
 [контракт inspection](workturn-contract-inspection.md). Missing host/provider —
 explicit NotSupported, без raw OpenAPI/native fallback.

@@ -206,6 +206,10 @@ public sealed class WorkshopService(WorkshopStore store, PluginApprovedAssignmen
                 detail coverage is separate from original comparison coverage and NEVER changes admission.
                 Examples/defaults/vendor fields and external refs are not exported or followed. Metadata and
                 AnnotationsOnly/Structure labels are diagnostic DATA, not a supported profile or a send grant.
+                SessionManagement source supports the fixed public profile and an exact observed2.2.7 variant;
+                only verified transport version plus coherent fixed schema selects the latter. Clients never
+                choose/attest a profile. Unknown/mixed profiles remain unsupported, not an empty pending list.
+                Recognition is NOT native CAS, consent, queue admission, task completion or permission to retry.
                 A missing host/provider contract means explicit NotSupported, no raw OpenAPI/provider fallback.
                 SubmitContinuationAsync is external-chat-conditional-continuation-v1: separately authorized FIRST
                 submission only, expected idle/assistant IDs + RequestId/text; host rechecks strict Idle and all pending clear.

@@ -37,12 +37,12 @@ public sealed class ExternalSessionBackend : IExternalSessionBackend
     public async Task<ExternalSessionPendingSources> PendingFactsAsync(string sessionId, CancellationToken token)
     {
         using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
-        return await NativePendingFacts.ReadAsync(connection.Client, sessionId, token);
+        return await NativePendingFacts.ReadAsync(connection.Client, sessionId, token, connection.Version);
     }
     public async Task<ExternalSessionWorkTurnSources> WorkTurnFactsAsync(string sessionId, CancellationToken token)
     {
         using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
-        return await NativeWorkTurnFacts.ReadAsync(connection.Client, sessionId, token);
+        return await NativeWorkTurnFacts.ReadAsync(connection.Client, sessionId, token, connection.Version);
     }
     public async Task<JsonObject> MessagesAsync(string sessionId, string? cursor, CancellationToken token)
     {

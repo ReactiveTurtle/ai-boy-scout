@@ -536,6 +536,10 @@ sealed class WorkshopExecutor : IDevelopmentExecutorAgent
             !autonomy.Contains("Examples/defaults/vendor fields and external refs are not exported or followed") ||
             !autonomy.Contains("not a supported profile or a send grant"))
             throw new Exception("Actual initial/continuation/recovery guidance hides fixed-node detail availability, redaction or non-authority limits.");
+        if (!autonomy.Contains("exact observed2.2.7 variant") || !autonomy.Contains("verified transport version plus coherent fixed schema") ||
+            !autonomy.Contains("Clients never") || !autonomy.Contains("choose/attest a profile") ||
+            !autonomy.Contains("Unknown/mixed profiles remain unsupported") || !autonomy.Contains("Recognition is NOT native CAS"))
+            throw new Exception("Actual initial/continuation/recovery guidance confuses finite source profile recognition with client authority or admission.");
         if (!autonomy.Contains("SubmitContinuationAsync is external-chat-conditional-continuation-v1") ||
             !autonomy.Contains("ObserveContinuationAsync is pure original-receipt GET") ||
             !autonomy.Contains("never replace the original GUID") || !autonomy.Contains("not native CAS") ||

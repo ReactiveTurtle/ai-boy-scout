@@ -21,6 +21,14 @@ owner rejection и6collections с nonempty деталями. `--contract-inspect
 принимает **копию** original immutable1.3.6 package и проверяет старый generated JSON
 на новом host. Старый JSON без NodeDetails не означает отсутствие различий.
 
+Source-only227 compatibility: `--compatibility-227` — owned adapter/HTTP GET-only
+profile/body/identity/receipt matrix; `--continuation-227 <private-packages>` — прежний
+G1 fixture на independent observed227 schema (только simulated owned POST, не native
+пользовательская сессия). Нужны pinned `CONTINUATION_OPENAPI_FIXTURE` и
+`OPENCODE_227_METADATA_FIXTURE`; hashes/границы — `docs/opencode-227-compatibility.md`.
+Для old public G1 по-прежнему использовать `--continuation`. Разные новые outputs;
+копию immutable production consumer разрешено мутировать lifecycle, оригинал — нет.
+
 Selector `--workturn` вызывает WorkTurnFactsChecks. Для сохранённого публичного
 OpenAPI задайте `WORKTURN_FACTS_OPENAPI_FIXTURE`; его байты проверяются по pinned
 SHA256. Default generated fixture получает независимый `workturn-schema-golden.json`

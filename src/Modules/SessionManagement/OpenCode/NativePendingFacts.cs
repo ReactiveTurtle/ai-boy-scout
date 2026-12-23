@@ -12,19 +12,21 @@ namespace SessionManagement.OpenCode;
 internal static class NativePendingFacts
 {
     private const int MaximumResponseBytes = 2 * 1024 * 1024;
-    internal static async Task<ExternalSessionPendingSources> ReadAsync(HttpClient client, string session, CancellationToken token)
+    internal static async Task<ExternalSessionPendingSources> ReadAsync(HttpClient client, string session, CancellationToken token, string? sourceVersion = null)
     {
         JsonObject? specification;
         try { specification = await Get(client, "openapi.json", token); }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidOperationException or FormatException)
         { return All("Unavailable", "SchemaUnavailable"); }
-        return await ReadAsync(client, session, specification, token);
+        return await ReadAsync(client, session, specification, token, NativeContractProfiles.Select(specification, sourceVersion));
     }
-    internal static async Task<ExternalSessionPendingSources> ReadAsync(HttpClient client, string session, JsonObject? specification, CancellationToken token)
+    internal static async Task<ExternalSessionPendingSources> ReadAsync(HttpClient client, string session, JsonObject? specification, CancellationToken token,
+        NativeContractVariant variant = NativeContractVariant.Public)
     {
         var questions = await Read("form", "session.form.list", "Form.Info", "Retrieve pending forms for a session.");
         var permissions = await Read("permission", "session.permission.list", "Permission.Request", "Retrieve pending permission requests owned by a session.");
-        var queued = await Read("inbox", "session.inbox.list", "Session.Inbox.Info", "List user, synthetic, compaction and move items not yet delivered to the agent, oldest first. Delivered user and synthetic items move to session.message.list.");
+        var queued = variant == NativeContractVariant.Unknown ? new ExternalPendingSource("NotSupported", null, null, "InboxContract.ProfileNotSupported") :
+            await Read("inbox", "session.inbox.list", "Session.Inbox.Info", NativeContractProfiles.Inbox(variant));
         return new(questions, permissions, queued);
 
         async Task<ExternalPendingSource> Read(string suffix, string operation, string schema, string description)
