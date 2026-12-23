@@ -1,11 +1,14 @@
-# WorkTurn contract inspection — source-only development-chat 1.3.6
+# WorkTurn contract inspection — development-chat 1.3.6
 
 ## Статус и согласованная область
 
-**Не установлено.** Пользователь выбрал «Owner-read: source»: новый ограниченный
-read-only контракт и private-проверки. Никаких реальных native/runtime вызовов,
-нового host/plugin update, OpenCode/dispatcher restart, intents или prompts этот
-этап не разрешает. Поддержка нового native профиля тоже не реализуется здесь.
+Первоначальный этап «Owner-read: source» разрешал только новый ограниченный
+read-only контракт и private-проверки, без установки/runtime. Затем человек отдельно
+выбрал «Ревью и установка»: после whole23 PASS установлен host source `548a9f3` и
+development-chat 1.3.6, выполнены разрешённые public GET №24/16. Никаких OpenCode/
+dispatcher restart, intents/prompts или изменения supported profile не выполнялось.
+Операционные доказательства и ограничения —
+[release 23Dec2026](workturn-contract-inspection-release-2026-12-23.md).
 
 Владелец — SessionManagement. Отдельный плагин не должен сам читать native API;
 существующий development-chat только предоставляет caller-bound bridge/route.
@@ -66,7 +69,8 @@ read-only путь восстановления. Не подключать raw p
 Даже `Coverage=Complete` и пустой Mismatches не являются session facts, admission,
 native CAS, разрешением заменить профиль или отправить ввод. После отдельно выбранного
 compatibility patch все WorkTurn/G1/queue guards проверяются заново. Полный фактический
-отчёт №24/16 может появиться только после отдельно разрешённой совместимой установки.
+отчёт №24/16 получен после отдельно разрешённой совместимой установки: 135 проверок,
+8 несовпавших узлов у обеих задач; это не подтверждает совместимость или admission.
 
 ## Private-проверки
 

@@ -392,7 +392,9 @@ native completeness, Windows nativeJobs, real16/24 admission и UI не подт
 
 Read-only inspection native contract вынесен в отдельный source1.3.6 метод
 `InspectWorkTurnContractAsync` / GET `.../workturn-contract`. Comparison coverage
-не является native session facts/Ready; source contract ещё не установлен.
+не является native session facts/Ready; установка1.3.6 и actual GET-проверки описаны
+в [release record](workturn-contract-inspection-release-2026-12-23.md), не являются
+готовностью нового native supported profile.
 Перед использованием, включая продолжение/восстановление, читать
 [контракт inspection](workturn-contract-inspection.md). Missing host/provider —
 explicit NotSupported, без raw OpenAPI/native fallback.
