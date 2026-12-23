@@ -1,5 +1,61 @@
 # Ожидание зависимостей очереди — №13
 
+## Адресная отметка неполной legacy-истории — ITR-Q4
+
+Владелец — существующая project queue CLI, не read-only UI/плагин и не новый
+реестр. `status.capabilities.historyCheckpoint=wish-history-checkpoint-v1` сообщает
+поддержку операции, **не согласие и не готовность исполнения**. `list`/`status`
+показывают `historyContinuity`: Complete, MissingPrefix, AcknowledgedIncomplete или
+Invalid, свежую revision и исходную отметку. Неполная история никогда не называется
+полной. Само чтение ничего не меняет; отказ не разрешает обычный resume как обход.
+
+Только после нового адресного решения человека допустим `checkpoint-history`:
+
+```powershell
+$row = & $cli list -Id $id
+# Сначала проверить capability, исходные identity и реальное согласие.
+# originalRequest сохраняется один раз ДО команды; не новый GUID при потере ответа.
+& $cli checkpoint-history -Id $row.Id -Session $row.Session `
+  -RequestId $originalRequest -ExpectedBlock $row.Block.id `
+  -ExpectedHistoryCount $row.History.Count -ExpectedRevision $row.HistoryContinuity.revision `
+  -AcceptIncompleteHistory -ApprovalReference '<адресное решение>' `
+  -Reason '<почему явно принимается отсутствие начала истории>' -Json
+```
+
+RequestId —32lowerhex, revision —64lowerhex; ApprovalReference≤512, Reason≤2000,
+непустые. Они audit в прежней same-user CLI boundary, не аутентификация/Ready.
+Операция под registry.lock требует исходные session/worktree/actual branch,
+blocked/wish-dependency с одним integer edge, отсутствие question return/correction,
+свежие Block/historyCount/полную raw record revision. Original operation/lease/
+OwnerResolution и ResumeDelivery guards сохраняются. Missing/invalid evidence — отказ.
+Native HTTP/read/POST здесь нет: отметка не допускает сессию/слот и не удаляет ребро.
+
+Разрешён только отсутствующий **префикс** при непустой, типизированной и непрерывной
+сохранившейся цепочке с корректными временем и текущим tail. Нет автоматического
+исправления внутренних разрывов, дат, чужого владельца, неполных событий или истории
+Complete. Prefix ограничен4096событиями/1MiB serialized JSON. История не дополняется
+выдуманными new/claim: сохраняются исходные события и их semantic fingerprint,
+отдельный immutable `HistoryCheckpoint` с `prefixComplete=false` и ровно одна новая
+blocked→blocked audit запись. Block, original receipts/resolutions/delivery неизменны.
+Checkpoint не доказывает отсутствовавшую историю и не разрешает повтор Unknown.
+
+Q1 и Q2 проверяют checkpoint identity, fingerprint всего исходного префикса, точную
+audit запись и непрерывность всей последующей цепочки. Изменённый префикс/checkpoint
+или новый разрыв — Invalid/отказ. Обычная полная история проходит прежним путём.
+После потери ответа сначала `list` по исходному Id/RequestId; exact replay возвращает
+исходную отметку без записи только пока остальные guards это допускают. Другой
+payload/RequestId не заменяет checkpoint. Проверка не считается новой попыткой.
+
+Следующая Q1-регистрация — отдельное уже подтверждённое адресное решение с новым
+свежим HistoryCount; отметка сама не создаёт intent/доставку. Существующий Q3 читает
+текущую CLI для каждого прохода/child, поэтому изменения owner scripts не требуют
+перезапуска dispatcher/OpenCode/host или установки другого плагина.
+
+Сохраняемые частные проверки: `tests/wishes-history-checkpoint-smoke.ps1`,
+`tests/wishes-correction-lifecycle-smoke.ps1 -Output <fresh> -LegacyHistoryCheckpoint`
+и прежние Q1/Q2/Q3/legacy regressions, только под invoke-verify/своим SessionId.
+Реальное применение требует адресного решения и операционной проверки, не только source.
+
 ## Q3 source: bounded fair dispatcher для зарегистрированных correction intents
 
 Исходный владелец — единственный project dispatcher `wish-pool.ps1`, singleton

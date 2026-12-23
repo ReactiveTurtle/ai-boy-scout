@@ -1,5 +1,5 @@
 #requires -Version 7.5
-param([Parameter(Mandatory=$true)][string]$Output)
+param([Parameter(Mandatory=$true)][string]$Output,[switch]$LegacyHistoryCheckpoint)
 $ErrorActionPreference='Stop'
 if (!$env:BOY_SCOUT_VERIFY_SESSION) { throw 'Use invoke-verify.ps1.' }
 if (Test-Path $Output) { throw 'Fresh output required' }
@@ -77,6 +77,17 @@ function Invoke-WishCorrectionHttp($Phase,$Address,$Operation,$Delivery) {
     foreach($n in 1..6){& $script:cli add -Title "Own Q2 $n" -Description 'Private ordinary lifecycle fixture'|Out-Null}
     & $script:cli claim -Id 1 -Session ses_q2owner -Agent pool-1|Out-Null
     $blocked=& $script:cli block -Id 1 -Session ses_q2owner -DependsOn 6 -Reason 'Own original edge'
+    if ($LegacyHistoryCheckpoint) {
+        # OWNED fixture only: model a legacy prefix gap, never edit production data.
+        $data=[IO.File]::ReadAllText($blocked.File)|ConvertFrom-Json -DateKind String
+        $data.History=@($data.History|Select-Object -Skip 1)
+        [IO.File]::WriteAllText($blocked.File,($data|ConvertTo-Json -Depth 32))
+        $legacy=& $script:cli list -Id 1
+        Check ($legacy.HistoryContinuity.state -ceq 'MissingPrefix') 'legacy prefix gap is explicit before checkpoint'
+        & $script:cli checkpoint-history -Id 1 -Session ses_q2owner -RequestId ([guid]::NewGuid().ToString('N')) -ExpectedBlock $legacy.Block.id -ExpectedHistoryCount $legacy.History.Count -ExpectedRevision $legacy.HistoryContinuity.revision -AcceptIncompleteHistory -ApprovalReference 'own addressed fixture decision' -Reason 'Acknowledge missing prefix; no initial events invented'|Out-Null
+        $blocked=& $script:cli list -Id 1
+        Check ($blocked.HistoryContinuity.state -ceq 'AcknowledgedIncomplete' -and !$blocked.HistoryContinuity.prefixComplete) 'checkpoint never declares complete history'
+    }
     $script:originalBlockedPath=$blocked.File
     $script:registration=@{Action='request-obsolete-correction';Id=1;Session='ses_q2owner';ExpectedBlock=$blocked.Block.id;ExpectedHistoryCount=$blocked.History.Count;ExpectedObsoleteDependency=6;CorrectionId=[guid]::NewGuid();ProjectId=[guid]::NewGuid();ExternalLinkId=[guid]::NewGuid();ApprovalReference='own addressed fixture decision';Reason='Own explicit original correction decision'}
     & $script:cli @script:registration|Out-Null
