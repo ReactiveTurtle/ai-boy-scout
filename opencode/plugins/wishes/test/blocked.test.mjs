@@ -23,6 +23,7 @@ test('blocked/deferred are discoverable in current; cancelled has explicit filte
   const controller = createQueueController({ call: async method => { methods.push(method); return { tasks }; },
     changed: value => { state = value; }, openSession: () => assert.fail('must not navigate automatically'), interval: () => 1, cancelInterval: () => {} });
   controller.select({ sessionID: 'own', location: { directory: 'D:/owned' } }); await flush();
+  controller.filter('current');
   assert.deepEqual(controller.rows().map(task => task.status), ['waiting', 'blocked', 'deferred']);
   controller.filter('blocked'); assert.deepEqual(controller.rows().map(task => task.status), ['blocked']);
   controller.filter('cancelled'); assert.deepEqual(controller.rows().map(task => task.status), ['cancelled']);

@@ -51,16 +51,15 @@ test('one queue exposes rows beyond compact limits, every status and historical 
     return { ...view(input.offset ? history : tasks), total: 24, nextOffset: input.offset ? null : 20 };
   }, changed: value => { state = value; }, openSession: () => assert.fail('Selection must not navigate') });
   controller.select(scope('a')); await flush();
-  assert.equal(controller.rows().length, 12);
+  assert.equal(controller.rows().length, 24);
   controller.choose(controller.rows().findIndex(task => task.id === 13)); assert.equal(controller.selected().id, 13);
   controller.filter('waiting'); assert.equal(controller.rows().length, 6);
-  controller.filter('all'); assert.equal(controller.rows().length, 20);
-  controller.page(1); await flush(); assert.equal(state.offset, 20);
+  controller.filter('all'); assert.equal(controller.rows().length, 24);
   for (const status of ['review', 'deferred', 'cancelled', 'blocked']) {
     controller.filter(status); assert.equal(controller.rows().length, 1);
     assert.equal(controller.selected().status, status);
   }
-  controller.filter('all'); controller.page(-1); await flush(); assert.equal(state.offset, 0);
+  controller.filter('all'); assert.equal(state.data.loaded, 24);
   assert.equal(taskStatus.active, 'Назначено'); assert.equal(taskStatus.waiting, 'Ожидает ответа');
   controller.dispose();
 });
@@ -70,7 +69,8 @@ test('presentation groups require fresh native proof and do not infer running fr
   assert.equal(taskGroup({ status: 'active' }, proof, now), 0);
   assert.equal(taskGroup({ status: 'waiting' }, proof, now), 1);
   assert.equal(taskGroup({ status: 'blocked' }, proof, now), 2);
-  for (const status of ['new', 'deferred', 'cancelled', 'done', 'review']) assert.equal(taskGroup({ status }, proof, now), 3);
+  for (const status of ['new', 'deferred', 'cancelled', 'review']) assert.equal(taskGroup({ status }, proof, now), 3);
+  assert.equal(taskGroup({ status: 'done' }, proof, now), 4);
   for (const detail of [undefined, { ...proof, error: 'offline' }, { value: { ...proof.value, state: 'idle' } },
     { value: { ...proof.value, observedAt: 'invalid' } }, { value: { ...proof.value, observedAt: new Date(now - 30001).toISOString() } }])
     assert.equal(taskGroup({ status: 'active' }, detail, now), 3);
@@ -105,14 +105,14 @@ test('mixed groups and native transitions retain selected identity; failed/stale
   }, changed: () => {}, openSession: () => assert.fail('grouping must not navigate'), now: () => time });
   t.after(() => controller.dispose());
   controller.select(scope('a')); await flush();
-  assert.deepEqual(controller.rows().map(task => task.id), [5, 3, 7, 4, 8, 6]);
+  assert.deepEqual(controller.rows().map(task => task.id), [5, 3, 7, 4, 8, 6, 2]);
   controller.choose(1); assert.equal(controller.selected().id, 3);
   const detach = controller.attach('summary'); await flush();
-  assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8]);
+  assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8, 2]);
   assert.equal(controller.selected().id, 3);
   // Source registration order can change without reshuffling equivalent rows.
   tasks = [...tasks].reverse(); await controller.refresh();
-  assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8]);
+  assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8, 2]);
   controller.choose(0); assert.equal(controller.selected().id, 6);
   advance(); running = false; await controller.refresh(); await flush();
   assert.equal(controller.group(controller.selected()), 3); assert.equal(controller.selected().id, 6);

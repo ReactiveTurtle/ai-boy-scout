@@ -57,6 +57,7 @@ try {
         }
         $records.Add([pscustomobject]@{tab=$tab.Current.Name;scope=if($ownName -or $project){'BoyScout'}else{'UnconfirmedOrOtherProject'};
             queueTextPresent=$text.Contains('Очередь задач');groupTextPresent=$text.Contains('Выполняются') -or $text.Contains('Ожидают ответа');
+            defaultAllPresent=$text.Contains('Фильтр: Все');progressiveHistoryPresent=$text.Contains('Прочитано ');
             screenshot=$screenshot;visualReviewRequired=($null -ne $screenshot)})
     }
 } finally {

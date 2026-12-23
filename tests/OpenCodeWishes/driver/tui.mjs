@@ -21,6 +21,7 @@ export default Plugin.define({ id: 'wishes-tui-proof', async setup(ctx) {
     const controlled = async (method, input) => {
       const control = await readFile(join(root, 'control.json'), 'utf8').then(JSON.parse).catch(error => { if (error.code === 'ENOENT') return {}; throw error; });
       if (control[method === 'status' ? 'failStatus' : 'failDetail']) throw new Error(`Own controlled ${method} read failure; retry`);
+      if (method === 'status' && control.failStatusOffset === input.offset) throw new Error('Own controlled history page failure; retry');
       await new Promise(resolve => setTimeout(resolve, Math.max(0, Math.min(5000, control[`${method}Delay`] ?? 0))));
       const snapshot = JSON.parse(await readFile(join(root, 'projection.json'), 'utf8'));
       // Only the explicit owned projection fixture uses a moving source clock.
