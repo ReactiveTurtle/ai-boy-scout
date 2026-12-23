@@ -17,6 +17,7 @@ internal sealed class SessionDbContext(DbContextOptions<SessionDbContext> option
     public DbSet<StoredExternalChat> ExternalChats => Set<StoredExternalChat>();
     public DbSet<StoredExternalChatSend> ExternalChatSends => Set<StoredExternalChatSend>();
     public DbSet<StoredCoordinatorChat> CoordinatorChats => Set<StoredCoordinatorChat>();
+    public DbSet<StoredExternalContinuation> ExternalContinuations => Set<StoredExternalContinuation>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var chat = modelBuilder.Entity<StoredChat>();
@@ -51,5 +52,16 @@ internal sealed class SessionDbContext(DbContextOptions<SessionDbContext> option
         coordinator.HasKey(item => item.OwnerId);
         coordinator.HasIndex(item => item.SessionId).IsUnique();
         coordinator.HasIndex(item => item.RequestId).IsUnique();
+        var continuation = modelBuilder.Entity<StoredExternalContinuation>();
+        continuation.ToTable("external_continuations", table => table.HasCheckConstraint("CK_external_continuations_bounds",
+            "length(Consumer) BETWEEN 1 AND 64 AND length(SessionId) BETWEEN 1 AND 200 AND length(Directory) BETWEEN 1 AND 4096 AND length(ExpectedIdleId) BETWEEN 1 AND 200 AND length(ExpectedAssistantId) BETWEEN 1 AND 200 AND length(Text) BETWEEN 1 AND 8000 AND length(NativeMessageId) BETWEEN 1 AND 80 AND length(Version) BETWEEN 1 AND 80 AND length(Fingerprint) = 64 AND Phase IN ('Recorded','Submitting','Sent','NotSent','Unknown') AND length(Code) BETWEEN 1 AND 80"));
+        continuation.HasKey(item => item.RequestId);
+        foreach (var (name, length) in new[] { ("Consumer", 64), ("SessionId", 200), ("Directory", 4096), ("ExpectedIdleId", 200), ("ExpectedAssistantId", 200), ("Text", 8000), ("NativeMessageId", 80), ("Version", 80), ("Fingerprint", 64), ("Phase", 16), ("Code", 80) })
+            continuation.Property<string>(name).HasMaxLength(length).IsRequired();
+        continuation.Property(item => item.AckFingerprint).HasMaxLength(64);
+        continuation.Property(item => item.AckSource).HasMaxLength(16);
+        continuation.HasIndex(item => item.NativeMessageId).IsUnique();
+        continuation.HasIndex(item => new { item.SessionId, item.ExpectedIdleId, item.ExpectedAssistantId }).IsUnique().HasFilter("\"Phase\" <> 'NotSent'");
+        continuation.HasIndex(item => new { item.SessionId, item.AckFingerprint });
     }
 }

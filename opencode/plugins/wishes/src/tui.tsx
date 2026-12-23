@@ -2,7 +2,7 @@ import { Plugin } from '@opencode/plugin/tui';
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import deployment from '../deployment.json';
 import { Wishes } from './rpc.mjs';
-import { createQueueController, taskStatus, blockSummary, taskGroups, nativeConfirmed } from './tui-controller.mjs';
+import { createQueueController, taskStatus, blockSummary, dependencyObservation, taskGroups, nativeConfirmed } from './tui-controller.mjs';
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
@@ -23,6 +23,7 @@ export function setupQueueUi(ctx) {
   setState(controller.snapshot());
   const rows = () => { state(); return controller.rows(); };
   const group = task => { state(); return controller.group(task); };
+  const queueConfirmed = () => nativeConfirmed({ value: state().data, error: state().error }, state().now);
   const scope = () => {
     const route = ctx.ui.router.current();
     if (route.type !== 'session') return null;
@@ -117,12 +118,12 @@ export function setupQueueUi(ctx) {
             </Show>
             <Show when={task.status === 'blocked'}>
               <Show when={task.block?.reason}><text fg={errorColor}>{task.block.reason}</text></Show>
-              <text fg={errorColor}>{blockSummary(task)}</text>
+               <text fg={errorColor}>{`${state().error ? 'Последнее подтверждение: ' : ''}${blockSummary(task)}`}</text>
             </Show>
             <Show when={task.status === 'active'}>
               <Show when={state().details[task.id]?.error}><text fg={warning}>Сессия: Unknown · повторите в подробностях</text></Show>
-              <text fg={muted}>{state().details[task.id]?.value ? `${state().error || !nativeConfirmed(state().details[task.id], state().now) ? 'Последнее подтверждение' : 'Сессия'}: ${state().details[task.id].value.state === 'running' ? 'выполняется' : 'не выполняется'} · ${new Date(state().details[task.id].value.observedAt).toLocaleTimeString()}` : 'Активность сессии не проверена'}</text>
-              <Show when={state().details[task.id]?.value && !state().details[task.id]?.error && !nativeConfirmed(state().details[task.id], state().now)}><text fg={warning}>Активность устарела · r Повторить чтение</text></Show>
+              <text fg={muted}>{state().details[task.id]?.value ? `${!queueConfirmed() || !nativeConfirmed(state().details[task.id], state().now) ? 'Последнее подтверждение' : 'Сессия'}: ${state().details[task.id].value.state === 'running' ? 'выполняется' : 'не выполняется'} · ${new Date(state().details[task.id].value.observedAt).toLocaleTimeString()}` : 'Сессия: Unknown · активность не проверена'}</text>
+              <Show when={state().details[task.id]?.value && !state().details[task.id]?.error && !nativeConfirmed(state().details[task.id], state().now)}><text fg={warning}>Сессия: Unknown · активность устарела · r Повторить чтение</text></Show>
             </Show>
           </box></>}</For>
         </scrollbox>
@@ -136,6 +137,7 @@ export function setupQueueUi(ctx) {
       <text fg={muted}>↑↓ Выбор · Enter Подробности</text>
       <text fg={info} onMouseDown={() => void controller.refresh()}>r Повторить чтение</text>
       <Show when={state().error && state().data}><text fg={errorColor}>Ошибка чтения · {state().error}</text></Show>
+      <Show when={state().data && !state().error && !queueConfirmed()}><text fg={warning}>Очередь устарела · r Повторить чтение</text></Show>
     </box></Show>;
   }
   function QueuePanel(props: { panel: any }) {
@@ -178,11 +180,19 @@ export function setupQueueUi(ctx) {
           <Show when={task().status === 'active'}><text fg={muted}>Назначение не доказывает выполнение сессии.</text></Show>
           <Show when={task().status === 'waiting'}><text fg={warning}>! Ожидает ответа или решения человека.</text></Show>
           <Show when={['deferred', 'cancelled'].includes(task().status) || (task().status === 'waiting' && task().stateReason)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>
-          <Show when={task().status === 'blocked' || (task().status === 'deferred' && task().block)}>
+           <Show when={task().block}>
             <text fg={statusColor(task().status)}>{task().block?.reason || 'Причина блокировки не опубликована.'}</text>
-            <text fg={statusColor(task().status)}>{blockSummary(task())}</text>
+             <text fg={statusColor(task().status)}>{blockSummary(task())}</text>
+             <Show when={task().block?.kind === 'wish-dependency'}>
+               <text fg={muted}>{`Исходные зависимости: ${task().block.dependsOn?.map(id => `№${id}`).join(', ') || 'не опубликованы'}`}</text>
+               <Show when={state().dependencyChecks[task().id]}>{check => <>
+                 <Show when={state().error || state().data?.capabilities?.dependencyObservation !== 'wish-dependencies-v1' || !dependencyObservation(task())}><text fg={warning}>Последняя успешная проверка, не текущий допуск:</text></Show>
+                 <text fg={muted}>{`Интеграция подтверждена: ${check().observation.integratedIds.map(id => `№${id}`).join(', ') || 'нет'}`}</text>
+                 <text fg={muted}>{`Успешная проверка зависимостей: ${new Date(check().observation.checkedAt).toLocaleTimeString()}`}</text>
+               </>}</Show>
+             </Show>
             <Show when={task().block?.observation}>{observation => <>
-              <Show when={['Unknown', 'Ready'].includes(observation().state)}><text fg={observation().state === 'Unknown' ? errorColor : text}>{observation().message}</text></Show>
+               <Show when={['Unknown', 'Ready', 'Pending'].includes(observation().state)}><text fg={observation().state === 'Unknown' ? errorColor : text}>{observation().message}</text></Show>
               <text fg={info}>{observation().nextAction}</text>
               <Show when={observation().owner}>{owner => <text fg={owner().state === 'Unconfirmed' ? warning : muted}>
                 {owner().state === 'Confirmed' ? `Владелец: ${owner().sessionId} · PID ${owner().processId}` :

@@ -7,6 +7,21 @@ namespace ModuleContracts.Sessions;
 /// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
 public interface IExternalChatSessions
 {
+    /// <summary>Read-only fixed-profile comparison, NOT session facts/Ready/admission. No raw OpenAPI or native fallback.</summary>
+    Task<ExternalChatContractInspection> InspectWorkTurnContractAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
+        Task.FromException<ExternalChatContractInspection>(new NotSupportedException("external-chat-contract-inspection-v1 is not supported by this host."));
+    /// <summary>One conditional FIRST submission, never a retry. Expected IDs are conditions, not caller attestation.</summary>
+    Task<ExternalContinuationReceipt> SubmitContinuationAsync(string consumer, Guid projectId, Guid linkId, ExternalContinuationRequest request, CancellationToken token) =>
+        Task.FromException<ExternalContinuationReceipt>(new NotSupportedException("external-chat-conditional-continuation-v1 is not supported by this host."));
+    /// <summary>Pure original receipt observation. No journal writes, prompts, legacy Check or AInbox.</summary>
+    Task<ExternalContinuationReceipt> ObserveContinuationAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, CancellationToken token) =>
+        Task.FromException<ExternalContinuationReceipt>(new NotSupportedException("external-chat-conditional-continuation-v1 is not supported by this host."));
+    /// <summary>Read-only latest end-boundary and pending observations, not task completion, admission or a send precondition.</summary>
+    Task<ExternalChatWorkTurnFacts> WorkTurnFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
+        Task.FromException<ExternalChatWorkTurnFacts>(new NotSupportedException("external-chat-workturn-facts-v1 is not supported by this host."));
+    /// <summary>Read-only, existing-link snapshot. Incomplete/Unknown is never evidence for admission or retry.</summary>
+    Task<ExternalChatPendingFacts> PendingFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
+        Task.FromException<ExternalChatPendingFacts>(new NotSupportedException("external-chat-pending-facts-v1 is not supported by this host."));
     Task<ExternalChatPreview> PreviewAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token);
     Task<ExternalChatLink> AttachAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token);
     Task<ExternalChatLink> ReadAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token);
@@ -27,3 +42,73 @@ public sealed record ExternalChatPreview(string SessionId, string Title, string 
 public sealed record ExternalChatLink(Guid LinkId, Guid ProjectId, ExternalChatPreview Session, DateTimeOffset ObservedAt);
 public sealed record ExternalChatMessages(Guid LinkId, JsonArray Messages, string? NextCursor, DateTimeOffset ObservedAt);
 public sealed record ExternalChatSend(Guid RequestId, Guid LinkId, string Text, string State, string? Error, long? DecisionId, bool DecisionUndelivered);
+
+/// <summary>Detached presence only; diagnostic codes never contain native request content.</summary>
+public sealed record ExternalPendingSource(string State, bool? Pending, DateTimeOffset? ObservedAt, string Code)
+{
+    public static ExternalPendingSource Unavailable(string code) => new("Unavailable", null, null, code);
+    public static ExternalPendingSource NotSupported() => new("NotSupported", null, null, "ContractNotSupported");
+}
+/// <summary>SourcesIncomplete means Complete=false/Pending=null. Re-read before any separately authorized action.</summary>
+public sealed record ExternalChatPendingFacts(Guid ProjectId, Guid LinkId, string? SessionId, string? ConfirmedDirectory,
+    string NativeState, DateTimeOffset StartedAt, DateTimeOffset FinishedAt,
+    ExternalPendingSource Questions, ExternalPendingSource Permissions, ExternalPendingSource QueuedInput,
+    bool Complete, bool? Pending, string Code)
+{
+    public string Contract => "external-chat-pending-facts-v1";
+}
+
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed record ExternalContinuationRequest(Guid RequestId, string Text, string ExpectedIdleId, string ExpectedAssistantId);
+/// <summary>Sent means exact original input acceptance witnessed, NOT processed/job complete/Ready. Unknown always MayExecute.</summary>
+public sealed record ExternalContinuationReceipt(Guid ProjectId, Guid LinkId, string? SessionId, Guid RequestId, string? NativeMessageId,
+    string? ExpectedIdleId, string? ExpectedAssistantId, string? PayloadFingerprint, string State, string Code, bool MayExecute,
+    DateTimeOffset ObservedAt, string ProofSource)
+{
+    public string Contract => "external-chat-conditional-continuation-v1";
+}
+
+/// <summary>Native millisecond timestamps and detached IDs only. Idle ID is a boundary witness, not a user/task/command receipt.</summary>
+public sealed record ExternalTerminalBoundary(string State, string Code, string? LatestIdleId, double? IdleCreated, string? Outcome,
+    string? PrecedingAssistantId, double? AssistantCompleted, string? Finish, DateTimeOffset? ObservedAt)
+{
+    public static ExternalTerminalBoundary Unknown(string code) => new("Unknown", code, null, null, null, null, null, null, null);
+    public static ExternalTerminalBoundary NotSupported() => new("NotSupported", "TerminalContractNotSupported", null, null, null, null, null, null, null);
+}
+/// <summary>Complete means consistent recognized observations, NEVER Ready/canResume/jobDone. Re-read before any separately authorized action.</summary>
+public sealed record ExternalChatWorkTurnFacts(ExternalChatPendingFacts Pending, ExternalTerminalBoundary Terminal)
+{
+    public string Contract => "external-chat-workturn-facts-v1";
+    public bool Complete => Pending.Complete && Terminal.State == "Observed";
+}
+
+/// <summary>Global source-contract metadata read through an authorized existing link. Not native session identity or admission.</summary>
+public sealed record ExternalChatContractInspection(Guid ProjectId, Guid LinkId, DateTimeOffset StartedAt, DateTimeOffset FinishedAt,
+    ExternalContractProfileInspection Profile)
+{
+    public string Contract => "external-chat-contract-inspection-v1";
+}
+/// <summary>Complete means all fixed comparison groups were evaluated, even if they ALL mismatch. Never Ready/compatible.</summary>
+public sealed record ExternalContractProfileInspection(string Coverage, string Code, string? SourceVersion, string ExpectedProfile,
+    int ComparedChecks, IReadOnlyList<ExternalContractMismatch> Mismatches, ExternalContractDescriptions? Descriptions)
+{
+    /// <summary>Optional bounded projection of six fixed mismatched nodes. Null means old provider, NOT no differences.
+    /// Values are untrusted metadata, never a supported profile, session facts or admission.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ExternalContractNodeDetails? NodeDetails { get; init; }
+    public const string ProfileId = "opencode-v2-public-20261221";
+    public static ExternalContractProfileInspection Incomplete(string code) => new("Incomplete", code, null, ProfileId, 0, [], null);
+}
+public sealed record ExternalContractMismatch(string Scope, string Path, string Code);
+/// <summary>Only these two bounded OpenAPI annotation strings. Untrusted DATA, not agent instructions or native session content.</summary>
+public sealed record ExternalContractDescriptions(string? Inbox, string? Messages);
+
+/// <summary>Coverage applies ONLY to selected mismatched nodes, not all OpenAPI or native compatibility.</summary>
+public sealed record ExternalContractNodeDetails(IReadOnlyList<ExternalContractNodeInspection> Nodes)
+{
+    public string Contract => "external-chat-contract-node-details-v1";
+    public string Coverage => Nodes.All(node => node.Coverage == "Complete") ? "Complete" : "Incomplete";
+}
+/// <summary>Detached bounded schema/parameter projections, not raw OpenAPI. Omission forbids a complete/kind assertion.</summary>
+public sealed record ExternalContractNodeInspection(string Path, string Coverage, string Code, string DifferenceKind,
+    System.Text.Json.JsonElement? Expected, System.Text.Json.JsonElement? Actual, int OmittedFields);

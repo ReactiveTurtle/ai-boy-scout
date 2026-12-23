@@ -28,7 +28,8 @@ public static class SessionManagementModule
         services.TryAddSingleton<IChatModelCatalog, ChatModelCatalog>();
         services.AddSingleton<UserChatSessions>();
         services.AddSingleton<IUserChatSessions>(provider => provider.GetRequiredService<UserChatSessions>());
-        services.AddSingleton<IExternalChatSessions, ExternalChatSessions>();
+        services.AddSingleton<ExternalChatSessions>();
+        services.AddSingleton<IExternalChatSessions>(provider => provider.GetRequiredService<ExternalChatSessions>());
         services.AddSingleton<SessionCommandGate>();
         services.AddSingleton<ICoordinatorChatSessions, CoordinatorChatSessions>();
         services.TryAddSingleton<IExternalSessionBackend, ExternalSessionBackend>();

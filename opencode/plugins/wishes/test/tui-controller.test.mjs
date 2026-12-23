@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createQueueController, taskStatus, taskGroup } from '../src/tui-controller.mjs';
+import { createQueueController, taskStatus, taskGroup, orderBlocked } from '../src/tui-controller.mjs';
 const scope = id => ({ sessionID: id, location: { directory: `D:/${id}` } });
 const view = tasks => ({ observedAt: '2026-12-17T00:00:00Z', tasks, total: tasks.length, nextOffset: null });
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -78,6 +78,19 @@ test('presentation groups require fresh native proof and do not infer running fr
   assert.equal(taskGroup({ status: 'active' }, { value: { ...proof.value, forms: [{}] } }, now), 1);
   assert.equal(taskGroup({ status: 'active' }, { value: { ...proof.value, permissions: [{}] } }, now), 1);
 });
+test('blocked ordering uses only confirmed owner edges; stable ready ties, Unknown and absent-page blockers stay honest', () => {
+  const task = (id, pending = [], integrated = []) => ({ id, status: 'blocked', block: {
+    kind: 'wish-dependency', dependsOn: [...pending, ...integrated],
+    observation: { state: pending.length ? 'Pending' : 'Ready', pendingIds: pending, integratedIds: integrated, checkedAt: '2026-12-24T00:00:00Z' },
+  } });
+  const source = [task(9, [8]), task(8, [7]), task(7, [1]), task(6, [1]), task(5, [], [9])];
+  assert.deepEqual(orderBlocked(source).map(task => task.id), [7, 8, 9, 6, 5]);
+  assert.deepEqual(source.map(task => task.id), [9, 8, 7, 6, 5]);
+  assert.deepEqual(orderBlocked([task(9, [1]), task(8, [1])]).map(task => task.id), [9, 8], 'independent tasks retain their order');
+  const unknown = task(9, [8]); unknown.block.observation.state = 'Unknown';
+  assert.deepEqual(orderBlocked([unknown, task(8, [1])]).map(task => task.id), [9, 8]);
+  assert.deepEqual(orderBlocked([task(9, [8]), task(8, [9])]).map(task => task.id), [9, 8], 'cycle is not silently repaired');
+});
 test('mixed groups and native transitions retain selected identity; failed/stale reads never confirm execution', async t => {
   let time = Date.parse('2026-12-19T00:00:00Z'), failStatus = false, failDetail = false, running = true;
   t.mock.timers.enable({ apis: ['Date'], now: time });
@@ -86,7 +99,7 @@ test('mixed groups and native transitions retain selected identity; failed/stale
     { id: 5, status: 'waiting' }, { id: 4, status: 'blocked' }, { id: 3, status: 'waiting' }, { id: 2, status: 'done' }];
   const original = JSON.stringify(tasks);
   const controller = createQueueController({ call: async method => {
-    if (method === 'status') { if (failStatus) throw new Error('queue offline'); return view(tasks); }
+    if (method === 'status') { if (failStatus) throw new Error('queue offline'); return { ...view(tasks), observedAt: new Date(time).toISOString() }; }
     if (failDetail) throw new Error('native offline');
     return { sessionID: 'native6', state: running ? 'running' : 'idle', observedAt: new Date(time).toISOString(), forms: [], permissions: [] };
   }, changed: () => {}, openSession: () => assert.fail('grouping must not navigate'), now: () => time });

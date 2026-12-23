@@ -168,8 +168,29 @@ plugin ID; consumer из аргумента не может выбрать чу�
 transport, не переносит внешнюю сессию в managed реестр и не меняет её provenance,
 permissions/model. Проект/worktree/доступность перепроверяются на каждом вызове,
 idle — перед prompt; details и статус публикации — [контракт чата](development-dialog.md).
+Новый additive метод `PendingFactsAsync` (`external-chat-pending-facts-v1`) использует
+тот же caller-bound bridge; нового импорта/Sessions.Transport плагину нет. Только
+существующий linkId/projectId; unknown/incomplete => pending=null/complete=false,
+не admission/permission/retry. Scope/native identity перепроверяются после чтения.
+Backend-only GET/DTO/private JSON metadata и тесты описаны в development-dialog.md;
+source1.3.5 не объявляет installed/runtime-проверку. Старые реализации SDK отказывают
+NotSupported, не возвращают пустой результат; старые consumers продолжают старые методы.
 DispatchProxy генерирует forwarding только по shared T и host class, не private
-implementation types. Root scope принадлежит private scope ровно один раз: alias
+implementation types. Additive `WorkTurnFactsAsync` / `external-chat-workturn-facts-v1`
+использует тот же bound consumer и generated JSON: detached newest idle/assistant
+boundary + pending3, не Ready/task completion/conditional send. Старые host/providers
+отказывают NotSupported, native/legacy fallback нет. Общий2/16/25s owner budget и
+tracked actual-I/O drain разделяются с PendingFacts. Это source/private fixture срез,
+не установленный API/nativeJobs или SDK byte-delivery proof. DispatchProxy forwarding
+также не удерживает private типы за scope.
+Additive `SubmitContinuationAsync`/`ObserveContinuationAsync` — bound
+`external-chat-conditional-continuation-v1`: отдельно разрешённая первая conditional отправка и
+чистый original receipt GET. Provider prepared plan остаётся внутри SessionManagement, не импорт
+плагина. Generated JSON ограничивает новый POST64КиБ; original uncertainty не retry permission.
+Sent — acceptance, не processing/Ready/native CAS. Details/журнал/общий command fence и limits —
+development-dialog.md. Default старого host/provider явно NotSupported, не legacy fallback;
+manifest1.3.5/runtimeMode/exports/dependencies и installed status от этого не меняются.
+Root scope принадлежит private scope ровно один раз: alias
 не dispose-ит возвращённый root service. Callback read-only run остаётся awaited
 в управляемом запросе/worker; не сохраняйте callback после завершения run.
 Configuration — скопированные строки на поколение, не mutable root IConfiguration.

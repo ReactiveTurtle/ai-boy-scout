@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { blockSummary, createQueueController, taskStatus } from '../src/tui-controller.mjs';
 const flush = () => new Promise(resolve => setImmediate(resolve));
 test('dependency and resource waits differ; unknown never looks unlocked or FIFO zero', () => {
-  const dependency = { block: { kind: 'wish-dependency', dependsOn: [9, 10], observation: { state: 'Pending' } } };
+  const dependency = { block: { kind: 'wish-dependency', dependsOn: [9, 10], observation: { state: 'Pending', checkedAt: '2026-12-19T00:00:00Z', pendingIds: [9, 10], integratedIds: [] } } };
   assert.equal(blockSummary(dependency), 'Ожидает №9, №10');
   const resource = { block: { kind: 'build-test.lock', observation: { state: 'Queued', position: 2, queuedCount: 3 } } };
   assert.equal(blockSummary(resource), 'Очередь сборок: 2 из 3');

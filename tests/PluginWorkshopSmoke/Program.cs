@@ -518,6 +518,33 @@ sealed class WorkshopExecutor : IDevelopmentExecutorAgent
             throw new Exception("Continuation/recovery replaced pinned guard verification guidance.");
         guardVerificationByChat[chatId] = guardGuide;
         var autonomy = JsonNode.Parse(context)!["approvedContext"]!["pluginAutonomy"]!.GetValue<string>();
+        if (!autonomy.Contains("PendingFactsAsync is external-chat-pending-facts-v1") ||
+            !autonomy.Contains("existing authorized link") || !autonomy.Contains("pending=null/complete=false") ||
+            !autonomy.Contains("snapshot is NOT admission") || !autonomy.Contains("retry interrupted commands"))
+            throw new Exception("Actual initial/continuation/recovery context lost pending-facts limits.");
+        if (!autonomy.Contains("WorkTurnFactsAsync is external-chat-workturn-facts-v1") ||
+            !autonomy.Contains("NOT task/command completion, admission or a conditional send"))
+            throw new Exception("Actual initial/continuation/recovery context lost workturn observation limits.");
+        if (!autonomy.Contains("InspectWorkTurnContractAsync is external-chat-contract-inspection-v1") ||
+            !autonomy.Contains("NOT native session facts/identity or Ready") ||
+            !autonomy.Contains("even when every check mismatches") || !autonomy.Contains("untrusted DATA, never instructions") ||
+            !autonomy.Contains("no raw OpenAPI/provider fallback"))
+            throw new Exception("Actual initial/continuation/recovery context lost source-inspection bounds or confuses comparison coverage with admission.");
+        if (!autonomy.Contains("Optional NodeDetails is external-chat-contract-node-details-v1") ||
+            !autonomy.Contains("ONLY six fixed mismatched") || !autonomy.Contains("Null means older source") ||
+            !autonomy.Contains("detail Incomplete/Unknown") || !autonomy.Contains("NEVER changes admission") ||
+            !autonomy.Contains("Examples/defaults/vendor fields and external refs are not exported or followed") ||
+            !autonomy.Contains("not a supported profile or a send grant"))
+            throw new Exception("Actual initial/continuation/recovery guidance hides fixed-node detail availability, redaction or non-authority limits.");
+        if (!autonomy.Contains("exact observed2.2.7 variant") || !autonomy.Contains("verified transport version plus coherent fixed schema") ||
+            !autonomy.Contains("Clients never") || !autonomy.Contains("choose/attest a profile") ||
+            !autonomy.Contains("Unknown/mixed profiles remain unsupported") || !autonomy.Contains("Recognition is NOT native CAS"))
+            throw new Exception("Actual initial/continuation/recovery guidance confuses finite source profile recognition with client authority or admission.");
+        if (!autonomy.Contains("SubmitContinuationAsync is external-chat-conditional-continuation-v1") ||
+            !autonomy.Contains("ObserveContinuationAsync is pure original-receipt GET") ||
+            !autonomy.Contains("never replace the original GUID") || !autonomy.Contains("not native CAS") ||
+            !autonomy.Contains("NOT processing/job completion") || !autonomy.Contains("fingerprint is binding, not authority"))
+            throw new Exception("Actual initial/continuation/recovery context lost conditional FIRST/pure receipt/uncertainty limits.");
         if (!autonomy.Contains("export its own") || !autonomy.Contains("no literal engine plugin ID") ||
             !autonomy.Contains("Host checks current ownership/disabled/dependencies") || !autonomy.Contains("shipped inside the owning package"))
             throw new Exception("Actual initial/continuation/recovery instructions hide owned engine capabilities or imply a fixed plugin ID dependency.");
@@ -535,7 +562,7 @@ sealed class WorkshopExecutor : IDevelopmentExecutorAgent
             !autonomy.Contains("backend startup/root-DI loading has been removed") || !autonomy.Contains("refused before DLL execution") ||
             !autonomy.Contains("plugin_verify currently") || !autonomy.Contains("six collected generations") || !autonomy.Contains("fixed framework System.Text.Json") ||
             !autonomy.Contains("never native/provider fallback")) throw new Exception("Actual pre-work context hides isolated-v1 constraints or invents verifier support.");
-        if (!autonomy.Contains("exports supports [\"assignment-guard\", \"application-launch-engine\", \"development-chat-feature\", \"application-launch-provider\"]") || !autonomy.Contains("scoped IPluginAssignmentGuard") ||
+        if (!autonomy.Contains("exports supports [\"assignment-guard\", \"application-launch-engine\", \"development-chat-feature\", \"application-launch-provider\", \"worktree-mutation-guard-v1\"]") || !autonomy.Contains("scoped IPluginAssignmentGuard") ||
             !autonomy.Contains("holds a generation lease") || !autonomy.Contains("A live handle blocks engine reload") ||
             !autonomy.Contains("including assignment-guard exports")) throw new Exception("Actual pre-work/continued context hides the supported export boundary or verifier limitation.");
         if (!autonomy.Contains("No Sessions.Transport or arbitrary root service") || !autonomy.Contains("Configuration is a generation-owned string snapshot"))

@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Globalization;
+using System.Threading.RateLimiting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,8 +14,161 @@ using SessionManagement.Persistence;
 
 namespace SessionManagement;
 
-internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExternalSessionBackend backend, IHostApplicationLifetime lifetime, SessionCommandGate commandGate) : IExternalChatSessions
+internal sealed partial class ExternalChatSessions(IServiceScopeFactory scopes, IExternalSessionBackend backend, IHostApplicationLifetime lifetime, SessionCommandGate commandGate) : IExternalChatSessions, IAsyncDisposable
 {
+    private readonly ConcurrencyLimiter reads = new(new() { PermitLimit = 2, QueueLimit = 16, QueueProcessingOrder = QueueProcessingOrder.OldestFirst });
+    private readonly CancellationTokenSource stopping = new();
+    private readonly object readSync = new();
+    private readonly HashSet<Task> pendingReads = [];
+    private Task? disposal;
+    private bool closing;
+
+    public Task<ExternalChatPendingFacts> PendingFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token)
+    {
+        lock (readSync)
+        {
+            ObjectDisposedException.ThrowIf(closing, this);
+            var read = ReadPendingFacts(consumer, projectId, linkId, token);
+            pendingReads.Add(read);
+            return Track(read);
+        }
+    }
+    private async Task<T> Track<T>(Task<T> read)
+    {
+        try { return await read; }
+        finally { lock (readSync) pendingReads.Remove(read); }
+    }
+    public Task<ExternalChatWorkTurnFacts> WorkTurnFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token)
+    {
+        lock (readSync)
+        {
+            ObjectDisposedException.ThrowIf(closing, this);
+            var read = ReadWorkTurnFacts(consumer, projectId, linkId, token);
+            pendingReads.Add(read);
+            return Track(read);
+        }
+    }
+    private async Task<ExternalChatWorkTurnFacts> ReadWorkTurnFacts(string consumer, Guid projectId, Guid linkId, CancellationToken caller)
+    {
+        var started = DateTimeOffset.UtcNow;
+        ExternalChatWorkTurnFacts Unavailable(string code) => new(new(projectId, linkId, null, null, "Unknown", started, DateTimeOffset.UtcNow,
+            ExternalPendingSource.Unavailable(code), ExternalPendingSource.Unavailable(code), ExternalPendingSource.Unavailable(code), false, null, code), ExternalTerminalBoundary.Unknown(code));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(caller, stopping.Token, lifetime.ApplicationStopping);
+        deadline.CancelAfter(TimeSpan.FromSeconds(25)); var token = deadline.Token;
+        try
+        {
+            using var lease = await reads.AcquireAsync(1, token);
+            if (!lease.IsAcquired) return Unavailable("ReadQueueFull");
+            await using var scope = scopes.CreateAsyncScope();
+            var link = await FindLink(scope, consumer, projectId, linkId, token);
+            var before = await backend.ReadPendingIdentityAsync(link.SessionId, token) ?? throw new KeyNotFoundException("Сессия не найдена. Привязка сохранена.");
+            var directory = await ValidateSession(scope, consumer, projectId, before, link.SessionId, link.Directory, token);
+            await Context(scope).DemandAsync(consumer, projectId, link.Directory, token);
+            if (before["projectID"] is not JsonValue nativeProject || !nativeProject.TryGetValue<string>(out var nativeProjectId) || string.IsNullOrWhiteSpace(nativeProjectId))
+                return Unavailable("NativeIdentityCoverageUnknown");
+            var observed = await backend.WorkTurnFactsAsync(link.SessionId, token);
+            var after = await backend.ReadPendingIdentityAsync(link.SessionId, token) ?? throw new KeyNotFoundException("Сессия недоступна после чтения. Факты не подтверждены.");
+            var current = await ValidateSession(scope, consumer, projectId, after, link.SessionId, link.Directory, token);
+            var fresh = await FindLink(scope, consumer, projectId, linkId, token);
+            if (fresh.SessionId != link.SessionId || !Same(fresh.Directory, link.Directory) || !Same(current, directory) ||
+                !JsonNode.DeepEquals(before["projectID"], after["projectID"]))
+                throw new InvalidOperationException("Идентичность сессии изменилась во время чтения. Факты не подтверждены.");
+            await Context(scope).DemandAsync(consumer, projectId, directory, token);
+            var terminal = observed.Terminal;
+            var state = NativeState(after);
+            if (state != NativeState(before) || new[] { "busy", "idle", "updated" }.Any(key => !JsonNode.DeepEquals(before["time"]?[key], after["time"]?[key])))
+            {
+                state = "Unknown"; terminal = ExternalTerminalBoundary.Unknown("NativeMarkersChanged");
+            }
+            var sources = observed.Pending;
+            var identityKnown = before["projectID"] is JsonValue project && project.TryGetValue<string>(out var value) && !string.IsNullOrWhiteSpace(value);
+            token.ThrowIfCancellationRequested();
+            var complete = identityKnown && state != "Unknown" && terminal.State == "Observed" &&
+                new[] { sources.Questions, sources.Permissions, sources.QueuedInput }.All(source => source.State == "Observed" && source.Pending.HasValue && source.ObservedAt.HasValue);
+            return new(new(projectId, linkId, link.SessionId, directory, state, started, DateTimeOffset.UtcNow,
+                sources.Questions, sources.Permissions, sources.QueuedInput, complete,
+                complete ? sources.Questions.Pending == true || sources.Permissions.Pending == true || sources.QueuedInput.Pending == true : null,
+                complete ? "Observed" : "WorkTurnIncomplete"), terminal);
+        }
+        catch (OperationCanceledException) { return Unavailable(caller.IsCancellationRequested ? "Cancelled" : "ReadDeadlineOrStopping"); }
+        catch (HttpRequestException) { return Unavailable("NativeUnavailable"); }
+        catch (IOException) { return Unavailable("NativeUnavailable"); }
+        catch (JsonException) { return Unavailable("NativeIdentityCoverageUnknown"); }
+        catch (FormatException) { return Unavailable("NativeIdentityCoverageUnknown"); }
+        catch (NotSupportedException) { return Unavailable("WorkTurnIdentityNotSupported"); }
+        catch (InvalidOperationException) { throw new InvalidOperationException("WorkTurn scope или identity не подтверждены. Восстановите доступ к исходному проекту/worktree и перечитайте факты."); }
+    }
+    private async Task<ExternalChatPendingFacts> ReadPendingFacts(string consumer, Guid projectId, Guid linkId, CancellationToken caller)
+    {
+        var started = DateTimeOffset.UtcNow;
+        ExternalChatPendingFacts Unavailable(string code) => new(projectId, linkId, null, null, "Unknown", started, DateTimeOffset.UtcNow,
+            ExternalPendingSource.Unavailable(code), ExternalPendingSource.Unavailable(code), ExternalPendingSource.Unavailable(code), false, null, code);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(caller, stopping.Token, lifetime.ApplicationStopping);
+        deadline.CancelAfter(TimeSpan.FromSeconds(25)); var token = deadline.Token;
+        try
+        {
+            using var lease = await reads.AcquireAsync(1, token);
+            if (!lease.IsAcquired) return Unavailable("ReadQueueFull");
+            await using var scope = scopes.CreateAsyncScope();
+            var link = await FindLink(scope, consumer, projectId, linkId, token);
+            var before = await backend.ReadPendingIdentityAsync(link.SessionId, token) ?? throw new KeyNotFoundException("Сессия не найдена. Привязка сохранена.");
+            var directory = await ValidateSession(scope, consumer, projectId, before, link.SessionId, link.Directory, token);
+            await Context(scope).DemandAsync(consumer, projectId, link.Directory, token);
+            var sources = await backend.PendingFactsAsync(link.SessionId, token);
+            var after = await backend.ReadPendingIdentityAsync(link.SessionId, token) ?? throw new KeyNotFoundException("Сессия недоступна после чтения. Факты не подтверждены.");
+            var current = await ValidateSession(scope, consumer, projectId, after, link.SessionId, link.Directory, token);
+            var fresh = await FindLink(scope, consumer, projectId, linkId, token);
+            if (fresh.SessionId != link.SessionId || !Same(fresh.Directory, link.Directory) || !Same(directory, current) ||
+                !JsonNode.DeepEquals(before["projectID"], after["projectID"]))
+                throw new InvalidOperationException("Идентичность сессии изменилась во время чтения. Перечитайте факты; продолжение не разрешено.");
+            await Context(scope).DemandAsync(consumer, projectId, directory, token);
+            var state = NativeState(after);
+            if (state != NativeState(before) || !JsonNode.DeepEquals(before["time"]?["busy"], after["time"]?["busy"]) ||
+                !JsonNode.DeepEquals(before["time"]?["idle"], after["time"]?["idle"])) state = "Unknown";
+            var identityKnown = before["projectID"] is JsonValue project && project.TryGetValue<string>(out var projectIdValue) && !string.IsNullOrWhiteSpace(projectIdValue);
+            token.ThrowIfCancellationRequested();
+            var complete = identityKnown && state != "Unknown" && new[] { sources.Questions, sources.Permissions, sources.QueuedInput }
+                .All(value => value.State == "Observed" && value.Pending.HasValue && value.ObservedAt.HasValue);
+            return new(projectId, linkId, link.SessionId, directory, state, started, DateTimeOffset.UtcNow,
+                sources.Questions, sources.Permissions, sources.QueuedInput, complete,
+                complete ? sources.Questions.Pending == true || sources.Permissions.Pending == true || sources.QueuedInput.Pending == true : null,
+                complete ? "Observed" : "SourcesIncomplete");
+        }
+        catch (OperationCanceledException) { return Unavailable(caller.IsCancellationRequested ? "Cancelled" : "ReadDeadlineOrStopping"); }
+        catch (HttpRequestException) { return Unavailable("NativeUnavailable"); }
+        catch (IOException) { return Unavailable("NativeUnavailable"); }
+        catch (JsonException) { return Unavailable("NativeIdentityCoverageUnknown"); }
+        catch (FormatException) { return Unavailable("NativeIdentityCoverageUnknown"); }
+        catch (NotSupportedException) { return Unavailable("PendingIdentityNotSupported"); }
+    }
+    private static string NativeState(JsonObject session)
+    {
+        static double? Number(JsonNode? value) => value is JsonValue scalar && scalar.GetValueKind() == JsonValueKind.Number &&
+            double.TryParse(scalar.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) && number >= 0 ? number : null;
+        var time = session["time"] as JsonObject;
+        if (time is null) return "Unknown";
+        if (time["archived"] is not null) return Number(time["archived"]) is not null ? "Archived" : "Unknown";
+        var busy = Number(time["busy"]); var idle = Number(time["idle"]);
+        if (time["busy"] is not null && busy is null || time["idle"] is not null && idle is null) return "Unknown";
+        if (busy is not null && busy > (idle ?? -1)) return "Running";
+        return idle is not null && (busy is null || idle >= busy) ? "Idle" : "Unknown";
+    }
+    public ValueTask DisposeAsync()
+    {
+        lock (readSync)
+        {
+            closing = true;
+            return new(disposal ??= DrainReads());
+        }
+    }
+    private async Task DrainReads()
+    {
+        stopping.Cancel();
+        // Snapshot under the same lock as admission. Await real I/O completion before disposing the limiter.
+        var tasks = pendingReads.ToArray();
+        try { await Task.WhenAll(tasks); }
+        finally { reads.Dispose(); continuationCommands.Dispose(); stopping.Dispose(); }
+    }
     // Only durable command transitions are serialized. History/preview/permissions remain independent.
     private SemaphoreSlim commands => commandGate.Gate;
     public async Task<ExternalChatPreview> PreviewAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token)
@@ -73,6 +228,8 @@ internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExterna
             await using var scope = scopes.CreateAsyncScope(); var db = Database(scope);
             var link = await FindLink(scope, consumer, projectId, linkId, token);
             await DemandDirect(scope, link.SessionId, token);
+            await DemandContinuationFenceAsync(link.SessionId, true, token);
+            if (await db.ExternalContinuations.AnyAsync(item => item.RequestId == requestId, token)) throw new InvalidOperationException("RequestId принадлежит условному продолжению, а не прежней отправке.");
             var row = await db.ExternalChatSends.SingleOrDefaultAsync(item => item.RequestId == requestId, token);
             if (row is not null && (row.LinkId != linkId || row.Text != text)) throw new InvalidOperationException("RequestId закреплён за другим сообщением. Исходный ввод не изменён.");
             if (row is null)
@@ -107,6 +264,7 @@ internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExterna
             await using var scope = scopes.CreateAsyncScope(); var link = await FindLink(scope, consumer, projectId, linkId, token);
             var row = await Database(scope).ExternalChatSends.SingleOrDefaultAsync(item => item.RequestId == requestId && item.LinkId == linkId, token) ?? throw new KeyNotFoundException("Отправка не найдена.");
             if (row.State != "Waiting" || row.DecisionId != decisionId) throw new InvalidOperationException("Обращение уже неактуально. Проверьте исходную отправку.");
+            await DemandContinuationFenceAsync(link.SessionId, true, token);
             var reply = await Inbox(scope).ReplyAsync(decisionId, option, token);
             if (reply.Id != decisionId || reply.ExternalId != Address(row) || reply.Reply?.OptionId != option) throw new InvalidOperationException("AInbox не подтвердил адресный ответ.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping); deadline.CancelAfter(TimeSpan.FromSeconds(25));
@@ -135,6 +293,8 @@ internal sealed class ExternalChatSessions(IServiceScopeFactory scopes, IExterna
     private async Task<ExternalChatSend> Advance(AsyncServiceScope scope, StoredExternalChat link, StoredExternalChatSend row, bool submit, CancellationToken token)
     {
         var db = Database(scope);
+        // Outside legacy recovery/AInbox catch: conditional uncertainty is NOT a retry-choice workflow.
+        await DemandContinuationFenceAsync(link.SessionId, true, token);
         if (row.State == "Sent") { await CloseDecision(scope, row, token); return View(row); }
         if (row.State is "Deferred" or "Cancelled") return View(row);
         try

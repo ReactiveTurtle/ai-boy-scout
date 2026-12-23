@@ -6,7 +6,7 @@ try {
     git -C $repo config user.email smoke@example.invalid
     git -C $repo config user.name smoke
     New-Item -Type Directory "$repo/scripts" | Out-Null
-    Copy-Item "$PSScriptRoot/../scripts/wishes.ps1","$PSScriptRoot/../scripts/workspace-lock.ps1","$PSScriptRoot/../scripts/wish-lock-lifecycle.ps1" "$repo/scripts"
+    Copy-Item "$PSScriptRoot/../scripts/wishes.ps1","$PSScriptRoot/../scripts/workspace-lock.ps1","$PSScriptRoot/../scripts/wish-lock-lifecycle.ps1","$PSScriptRoot/../scripts/wish-pool-status.ps1" "$repo/scripts"
     '/.agent-work/' | Set-Content "$repo/.gitignore"
     git -C $repo add .
     git -C $repo commit -qm base
@@ -31,6 +31,7 @@ try {
     if ((Test-Path $w.Worktree) -or (git -C $repo branch --list $w.Branch) -or (& $cli list -Status done).Commit -ne $tip -or (git -C $repo rev-parse main) -ne $tip) { throw 'Integration' }
     $pool="$repo/scripts/wish-pool.ps1"
     Copy-Item "$PSScriptRoot/../scripts/wish-pool.ps1" $pool
+    Copy-Item "$PSScriptRoot/../scripts/wish-pool-corrections.ps1" "$repo/scripts/wish-pool-corrections.ps1"
     git -C $repo add scripts
     git -C $repo commit -qm pool
     $calls=[Collections.Generic.List[string]]::new()
