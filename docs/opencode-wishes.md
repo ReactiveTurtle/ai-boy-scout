@@ -76,8 +76,33 @@ Installed R2 (`6a451f025ba44a49a26293f4bb0847b4`) также остановле�
 не timeout/Unknown и не UI PASS. Поддержан attended retry runner с дополнительным
 `--wait-foreground`: до60s только read-only Inspect собственного окна, ожидая
 его ручного выбора; никаких обходов SetForeground/lock screen или снижения guard.
-Текущий остаток — installed mouse/keyboard/Done walkthrough и existing clients;
-до их проверки №26 не завершается. Installation повторять не нужно.
+На той контрольной точке оставались installed walkthrough и existing clients;
+задача не завершалась. Installation повторять не требовалось.
+
+После настоящего ответа «Готов — запустить проверку» canonical resume выполнен.
+Installed maximized native TUI R3 **PASS** (`765ae83dc771455284998c6a18756ff9`):
+`artifacts/wish26-installed038-tui-r3`;4PNG просмотрены. Все40задач доступны,
+17owner-confirmed Done образуют последнюю стабильную группу. Проверены mouse,
+реальная клавиатура, выбор после refresh и явный переход в исходную own-сессию
+без новых user messages. №18 read-only: название/ветка/full commit видны;
+native preview недоступен из-за удалённого worktree — честная адресная ошибка,
+а не отсутствие истории/придуманный Done. Её сессия/worktree не пересоздавались.
+
+Already-open WindowsTerminal12932: `wish26-existing-terminal-tabs-r2/result.json`
+подтверждает новый default «Все» и «Прочитано» в существующей вкладке
+«Установка и обновление плагина Transl…» без reload; исходная выбранная вкладка
+восстановлена. В остальных4OpenCode-вкладках очередь отсутствовала. Read-only
+inventory (`wish26-window-inventory.json`) нашёл ещё WindowsTerminal41324 только
+с PowerShell, без OpenCode-вкладок; других окон OpenCode текущего профиля не найдено.
+Непросматриваемые/скрытые сервисные установки и другие пользовательские профили
+не объявляются проверенными. Перезапусков/закрытия вопросов/permissions не было.
+
+Source release commit — `5a2ebc7` владельца этого репозитория; runtime файлы после
+установки не менялись. Финальный сохраняемый комплект:
+`%LOCALAPPDATA%/boy-scout-opencode/evidence/wish-000026-0.3.8`.
+Runners остаются в Git, generated packages/runtime/секреты в коммиты не входят.
+Push не выполнялся. Chrome/Web/Desktop и генерация концепта не проверялись;
+поставка и UI-проверка относятся к выбранному native TUI, не TodoGraph.
 
 ## Группировка правой очереди — №24 (установлен0.3.7)
 
