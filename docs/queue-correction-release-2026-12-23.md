@@ -137,3 +137,12 @@ Stop дождался освобождения singleton lease; перед Start
 остаются блокером. Повторный Stop/Start, intents, prompts и OpenCode restart не выполнялись.
 Исходный intent, terminal Stop/Start и before/after projections сохранены в
 `C:/Users/denis.aktuganov/AppData/Local/Temp/opencode/queue-audit-20261221-a81c7e/queue-correction-dispatcher-handoff/`.
+
+## Последующий диагностический host-only выпуск
+
+После нового адресного согласия «Да, диагностика» установлен host source `090e46d`,
+без замены development-chat 1.3.5 и без повторного dispatcher Stop/Start. Уточнена
+первая причина отказа №24/16: `InboxContract.Description` и
+`TerminalContract.Description`. Совместимость остального native контракта не доказана,
+допуск остаётся закрытым. Проверки, исходные операции и ограничения —
+[WorkTurn contract diagnostics](workturn-contract-diagnostics.md#установленный-результат--23-декабря-2026-1420-utc).

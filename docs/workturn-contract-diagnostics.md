@@ -75,3 +75,48 @@ Installed package не менялся. Исходная Failed receipt сохр�
 
 Evidence и команды:
 `C:/Users/denis.aktuganov/AppData/Local/Temp/opencode/queue-audit-20261221-a81c7e/workturn-diagnostics/`.
+
+## Установленный результат — 23 декабря 2026, 14:20 UTC
+
+Host-only обновление source `090e46df502d29d22f92bb4e4c6e7d711baa98b7` завершено
+штатным updater, без замены пакетов. ProductVersion установленного AppHost —
+`1.0.0+090e46df502d29d22f92bb4e4c6e7d711baa98b7`; пять проверенных host/SDK/
+SessionManagement/UI-файлов совпали со staging. Health `ok`, public каталог без ошибок;
+версии/ownership пакетов не изменились, `development-chat 1.3.5` включён для проекта.
+
+Оригинальные операции текущего диагностического выпуска:
+
+| Операция | Исходный ID | Итог |
+| --- | --- | --- |
+| Host deployment wrapper | `1f9ba9a2f4d040b3939505477e09c752` | Completed / 0 |
+| Вложенная сборка/publication | `5d3dd2e79f0740dd8ea41a7b729ab386` | Completed / 0 |
+| Адресный root restart admission | `a3dcff95-8018-4ea4-a2e7-c00281ea408c` | RestartPrepared до штатного Stop |
+| Installed GET checks | `42c64f72032c4c7a80586f62b0b4049b` | Completed / 0 |
+
+Под стабильным SessionId `queue-correction-release-a81c7e-92f6` выполнен один
+новый host-only update в отдельно разрешённом диагностическом объёме. Это не retry
+прежнего выпуска. Dispatcher/OpenCode/worker-сессии не перезапускались. Существующий
+dispatcher PID `75736` пережил host update: canonical Running/свежий heartbeat/
+Q3 source marker, три пустых слота, correction-записей нет.
+
+Семь последовательных GET (health, каталоги, две существующие ссылки и их факты)
+вернули HTTP 200. Обе исходные link/project/session/worktree identity подтвердились.
+Фактические причины **первого** отказа для №24 и №16 одинаковы:
+
+- `Pending.QueuedInput.Code = InboxContract.Description`;
+- `Terminal.Code = TerminalContract.Description`.
+
+Не совпали тексты `description` в OpenAPI inbox GET и message GET с фиксированным
+профилем адаптера. Это не ошибка установки и не доказательство отсутствия endpoints.
+Проверка отказала на описании **до** последующего сравнения selection/полного schema
+closure: что это единственные отличия и семантика источника совместима, не доказано.
+Фактические native descriptions/полная schema не экспортировались и не читались
+агентом напрямую. Public online docs не подменяют фактический установленный контракт.
+
+Для обеих задач по-прежнему `Complete=false`, aggregate pending `null`, queued-input
+и terminal `NotSupported`. Вопросы/permissions наблюдались false, NativeState Idle,
+но это не Ready. Реальные intents/admission/prompts, проверки native submit/CAS/Jobs,
+SDK512 и UI не выполнялись. Следующий этап совместимости потребует отдельного решения;
+игнорировать description, подхватить live schema как эталон или обновить OpenCode
+автоматически эта диагностика не разрешает. Код и release record сохранены локально,
+push не выполнялся.
