@@ -1,15 +1,41 @@
 # Public read projection of the existing queue owner, not a second registry.
-function Assert-WishStateHistory($Item,[string]$State,[string]$Owner) {
+function Get-WishHistoryPrefixFingerprint($Item,[int]$Count) {
+    if ($Count -lt 1 -or $Count -gt 4096 -or $Count -gt $Item.History.Count) { throw 'HistoryCheckpointPrefixLimit' }
+    $json=ConvertTo-Json -InputObject @($Item.History | Select-Object -First $Count) -Depth 32 -Compress -WarningAction Stop
+    $bytes=[Text.Encoding]::UTF8.GetBytes($json)
+    if ($bytes.Length -gt 1MB) { throw 'HistoryCheckpointPrefixLimit' }
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+}
+function Assert-WishHistorySequence($Item,[switch]$AllowMissingPrefix) {
     if ($Item.History -isnot [array] -or !$Item.History.Count) { throw 'Неполная история; перечитайте list без перезаписи прежних событий.' }
-    $previousState='';$previousAt=[DateTimeOffset]::MinValue
+    $checkpoint=$Item.HistoryCheckpoint
+    $missing=$Item.History[0].from -cne ''
+    if ($missing -and !$AllowMissingPrefix -and $null -eq $checkpoint) { throw 'История не содержит начала; требуется адресный checkpoint-history, не выдуманные события.' }
+    $previousState=if ($missing) { $Item.History[0].from } else { '' }
+    if ($missing -and $previousState -cnotin @('new','active','waiting','blocked','deferred','cancelled','review','done')) { throw 'HistoryCheckpointStartInvalid' }
+    $previousAt=[DateTimeOffset]::MinValue
     foreach ($entry in $Item.History) {
         foreach ($field in @('at','from','to','session','reason','blockId','blockKind','dependsOn')) {
             if (!$entry -or !$entry.PSObject.Properties[$field]) { throw 'Неполная история; автоматическое ожидание не разрешено для legacy записи.' }
         }
         $at=[DateTimeOffset]::MinValue
-        if ($entry.from -cne $previousState -or $entry.to -cnotin @('new','active','waiting','blocked','deferred','cancelled','review','done') -or ($previousState -eq '' -and $entry.to -cne 'new') -or $entry.at -isnot [string] -or ![DateTimeOffset]::TryParse($entry.at,[ref]$at) -or $at -lt $previousAt -or $at -gt [DateTimeOffset]::UtcNow.AddSeconds(5) -or $entry.session -isnot [string] -or $entry.reason -isnot [string]) { throw 'История переходов непоследовательна; восстановите её проверяемость без перезаписи прежних событий.' }
+        if ($entry.from -isnot [string] -or $entry.to -isnot [string] -or $entry.from -cne $previousState -or $entry.to -cnotin @('new','active','waiting','blocked','deferred','cancelled','review','done') -or ($previousState -eq '' -and $entry.to -cne 'new') -or $entry.at -isnot [string] -or ![DateTimeOffset]::TryParse($entry.at,[ref]$at) -or $at -lt $previousAt -or $at -gt [DateTimeOffset]::UtcNow.AddSeconds(5) -or $entry.session -isnot [string] -or $entry.reason -isnot [string]) { throw 'История переходов непоследовательна; восстановите её проверяемость без перезаписи прежних событий.' }
         $previousState=$entry.to;$previousAt=$at
     }
+    $events=@($Item.History | Where-Object { $null -ne $_.historyCheckpoint })
+    if ($null -ne $checkpoint) {
+        $c=$checkpoint;$at=[DateTimeOffset]::MinValue
+        foreach ($field in 'contract','requestId','originalSession','originalWorktree','originalBranch','expectedBlock','originalRevision','prefixFingerprint','createdAt','approvalReference','reason') {
+            if ($c.$field -isnot [string]) { throw 'HistoryCheckpointInvalid' }
+        }
+        if (!$missing -or $c -isnot [pscustomobject] -or $c.contract -cne 'wish-history-checkpoint-v1' -or $c.prefixComplete -isnot [bool] -or $c.prefixComplete -or ($c.taskId -isnot [int] -and $c.taskId -isnot [long]) -or $c.taskId -ne $Item.Id -or $c.originalSession -cne $Item.Session -or $c.originalWorktree -cne $Item.Worktree -or $c.originalBranch -cne $Item.Branch -or ($c.baseHistoryCount -isnot [int] -and $c.baseHistoryCount -isnot [long]) -or $c.baseHistoryCount -lt 1 -or $c.baseHistoryCount -ge $Item.History.Count -or $c.requestId -cnotmatch '\A[a-f0-9]{32}\z' -or $c.expectedBlock -cnotmatch '\A[a-f0-9]{32}\z' -or $c.originalRevision -cnotmatch '\A[a-f0-9]{64}\z' -or $c.prefixFingerprint -cnotmatch '\A[a-f0-9]{64}\z' -or $c.approvalReference -isnot [string] -or [string]::IsNullOrWhiteSpace($c.approvalReference) -or $c.approvalReference.Length -gt 512 -or $c.reason -isnot [string] -or [string]::IsNullOrWhiteSpace($c.reason) -or $c.reason.Length -gt 2000 -or $c.createdAt -isnot [string] -or ![DateTimeOffset]::TryParse($c.createdAt,[ref]$at) -or $events.Count -ne 1) { throw 'HistoryCheckpointInvalid' }
+        $event=$Item.History[$c.baseHistoryCount]
+        if ($c.prefixFingerprint -cne (Get-WishHistoryPrefixFingerprint $Item $c.baseHistoryCount) -or $at -lt [DateTimeOffset]::Parse($Item.History[$c.baseHistoryCount-1].at) -or $at -gt [DateTimeOffset]::Parse($event.at) -or $event.from -cne 'blocked' -or $event.to -cne 'blocked' -or $event.session -cne $c.originalSession -or $event.reason -cne $c.reason -or $event.blockId -cne $c.expectedBlock -or $event.blockKind -cne 'wish-dependency' -or (ConvertTo-Json -InputObject $event.historyCheckpoint -Depth 32 -Compress -WarningAction Stop) -cne (ConvertTo-Json -InputObject $c -Depth 32 -Compress -WarningAction Stop)) { throw 'HistoryCheckpointBindingChanged' }
+    } elseif ($events.Count) { throw 'HistoryCheckpointMissing' }
+    return $missing
+}
+function Assert-WishStateHistory($Item,[string]$State,[string]$Owner,[switch]$AllowMissingPrefix) {
+    $null=Assert-WishHistorySequence $Item -AllowMissingPrefix:$AllowMissingPrefix
     $last=$Item.History[-1]
     if ($last.to -cne $State -or $last.session -cne $Owner -or $last.reason -cne $Item.StateReason -or $last.blockId -cne $Item.Block.id -or $last.blockKind -cne 'wish-dependency' -or ($last.dependsOn -join ',') -cne ($Item.Block.dependsOn -join ',')) { throw 'История не подтверждает текущее состояние и исходную блокировку.' }
 }
@@ -58,13 +84,17 @@ function Get-WishCorrectionRevision($Item) {
     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Item.Status+"`n"+[IO.File]::ReadAllText($Item.File)))).ToLowerInvariant()
 }
 function Assert-WishCorrectionHistory($Item,[string]$Target) {
-    $state='';$last=[DateTimeOffset]::MinValue
-    foreach ($event in $Item.History) {
-        $at=[DateTimeOffset]::MinValue
-        if ($event.from -cne $state -or $event.to -cnotin @('new','active','waiting','blocked','deferred','cancelled','review','done') -or (!$state -and $event.to -cne 'new') -or $event.at -isnot [string] -or ![DateTimeOffset]::TryParse($event.at,[ref]$at) -or $at -lt $last -or $at -gt [DateTimeOffset]::UtcNow.AddSeconds(5) -or $event.session -isnot [string] -or $event.reason -isnot [string]) { throw 'CorrectionHistoryInvalid' }
-        $state=$event.to;$last=$at
-    }
-    if ($state -cne $Target -or $Item.History[-1].session -cne $Item.Session -or $Item.StateReason -cne $Item.History[-1].reason) { throw 'CorrectionHistoryInvalid' }
+    $null=Assert-WishHistorySequence $Item
+    if ($Item.History[-1].to -cne $Target -or $Item.History[-1].session -cne $Item.Session -or $Item.StateReason -cne $Item.History[-1].reason) { throw 'CorrectionHistoryInvalid' }
+}
+function Get-WishHistoryContinuity($Item) {
+    $revision=if ($Item.File -is [string] -and [IO.File]::Exists($Item.File)) { Get-WishCorrectionRevision $Item } else { $null }
+    try {
+        $missing=Assert-WishHistorySequence $Item -AllowMissingPrefix
+        if ($Item.History[-1].to -cne $Item.Status -or $Item.History[-1].session -cne $Item.Session -or $Item.History[-1].reason -cne $Item.StateReason) { throw 'HistoryTailChanged' }
+        $state=if (!$missing) {'Complete'} elseif ($null -ne $Item.HistoryCheckpoint) {'AcknowledgedIncomplete'} else {'MissingPrefix'}
+        return [pscustomobject]@{state=$state;prefixComplete=(!$missing);revision=$revision;checkpoint=$Item.HistoryCheckpoint;nextAction=$(if($state -ceq 'MissingPrefix'){'Требуется новое адресное решение для checkpoint-history; не переписывать события и не продолжать в обход guard.'}else{'Прежние operation/delivery/ownership/CAS guards сохраняются; checkpoint не является допуском исполнения.'})}
+    } catch { return [pscustomobject]@{state='Invalid';prefixComplete=$false;revision=$revision;checkpoint=$Item.HistoryCheckpoint;nextAction='Сохранить original history и восстановить проверяемость через владельца; не обходить guard.'} }
 }
 function Get-WishCorrectionDeliveryPhase($Item) {
     $d=$Item.CorrectionDelivery;$a=$Item.CorrectionAdmission;$i=$Item.CorrectionIntent
@@ -250,9 +280,9 @@ function Get-WishPoolStatus {
                 lastResolution=$resolution;warning=$(if ($resolution) {$resolution.warning});
                 nextAction='Выполнить inspect-operation по исходному requestId: Quiescent → reconcile-operation; только LegacyScopeIncomplete → явное resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope. Историческое решение не является свежим допуском; команду не повторять.'}
         })
-        [ordered]@{id=$_.Id;title=$_.Title;status=$_.Status;agent=$_.Agent;session=$_.Session;branch=$_.Branch;worktree=$_.Worktree;commit=$_.Commit;block=$block;resumeDelivery=$_.ResumeDelivery;stateReason=$_.StateReason;operationsRequiringInspection=$attention;correctionIntent=$_.CorrectionIntent;correctionAdmission=$_.CorrectionAdmission;correctionDelivery=$_.CorrectionDelivery;correctionAttempts=$_.CorrectionAttempts;correction=(Get-WishCorrectionProjection $_)}
+        [ordered]@{id=$_.Id;title=$_.Title;status=$_.Status;agent=$_.Agent;session=$_.Session;branch=$_.Branch;worktree=$_.Worktree;commit=$_.Commit;block=$block;resumeDelivery=$_.ResumeDelivery;stateReason=$_.StateReason;operationsRequiringInspection=$attention;historyContinuity=(Get-WishHistoryContinuity $_);correctionIntent=$_.CorrectionIntent;correctionAdmission=$_.CorrectionAdmission;correctionDelivery=$_.CorrectionDelivery;correctionAttempts=$_.CorrectionAttempts;correction=(Get-WishCorrectionProjection $_)}
     })
-    return [ordered]@{contract='wish-queue-status-v1';capabilities=@{obsoleteCorrectionLifecycleSource='wish-obsolete-correction-lifecycle-v1';obsoleteCorrectionRegistration='wish-obsolete-correction-registration-v1';dependencyObservation='wish-dependencies-v1';executorAdmission='interchangeable-slots-v1';lockLifecycle='workspace-operation-v1';operationReconciliation='workspace-reconciliation-v1';operationResolution='workspace-interruption-resolution-v1'};observedAt=[DateTimeOffset]::UtcNow;processor=$processor;
+    return [ordered]@{contract='wish-queue-status-v1';capabilities=@{historyCheckpoint='wish-history-checkpoint-v1';obsoleteCorrectionLifecycleSource='wish-obsolete-correction-lifecycle-v1';obsoleteCorrectionRegistration='wish-obsolete-correction-registration-v1';dependencyObservation='wish-dependencies-v1';executorAdmission='interchangeable-slots-v1';lockLifecycle='workspace-operation-v1';operationReconciliation='workspace-reconciliation-v1';operationResolution='workspace-interruption-resolution-v1'};observedAt=[DateTimeOffset]::UtcNow;processor=$processor;
         supervision=$task;supervisionError=$taskError;total=$filtered.Count;nextOffset=$(if ($Offset+$rows.Count -lt $filtered.Count) {$Offset+$rows.Count} else {$null});
         counts=@{new=@($Items|Where-Object Status -eq new).Count;active=@($Items|Where-Object Status -eq active).Count;waiting=@($Items|Where-Object Status -eq waiting).Count;blocked=@($Items|Where-Object Status -eq blocked).Count;deferred=@($Items|Where-Object Status -eq deferred).Count;cancelled=@($Items|Where-Object Status -eq cancelled).Count};
         slots=@(foreach($number in 1..3) { $owner=@($Items|Where-Object {$_.Status -eq 'active' -and $_.Agent -ceq "pool-$number"});@{agent="pool-$number";taskIds=@($owner|ForEach-Object Id)} });tasks=$rows}

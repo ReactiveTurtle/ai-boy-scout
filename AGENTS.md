@@ -35,6 +35,23 @@ Read-only проекция: `pwsh -NoProfile -File scripts/wishes.ps1 status -Js
 
 ### Блокировки и зависимости исполнителя
 
+- При `status.capabilities.historyCheckpoint=wish-history-checkpoint-v1` отсутствие
+  начала legacy-истории видно в `list/status.historyContinuity=MissingPrefix`.
+  Только по новому адресному решению человека поддержан owner `checkpoint-history
+  -Id <id> -Session <original> -RequestId <original32hex> -ExpectedBlock <freshBlock>
+  -ExpectedHistoryCount <freshCount> -ExpectedRevision <historyContinuity.revision>
+  -AcceptIncompleteHistory -ApprovalReference '<решение>' -Reason '<причина>' -Json`.
+  Сначала читать `docs/wishes-dependencies.md` ITR-Q4; original RequestId сохранить до
+  команды, при потерянном ответе читать list, не создавать новый. Операция сохраняет
+  прежние события/receipts, явно отмечает неполноту (`AcknowledgedIncomplete`,
+  `prefixComplete=false`) и добавляет один audit event; не выдумывает new/claim и не
+  чинит внутренние разрывы. Owner/CAS/operation/lease/доставка guards сохраняются;
+  это не admission/Ready/согласие на Q1, retry Unknown или обычный resume в обход.
+  Другой payload не заменяет immutable checkpoint; при Invalid сохранить evidence,
+  не править реестр вручную. Исходная корректировка требует прежнего адресного решения
+  и свежего count/revision. До capability/проверки source не означает установленную
+  готовность; перезапуски OpenCode/dispatcher/workers и новые права не разрешены.
+
 - При capability `status.capabilities.dependencyObservation=wish-dependencies-v1` актуальные ожидаемые и интегрированные зависимости берутся из read-only `block.observation.pendingIds/integratedIds`, а не из исторического `dependsOn` или разбора message. Unknown возвращает null, не готовность; Ready не доказывает начало выполнения. При ошибке сохраняй последнее успешное подтверждение с прежним временем, явно как историческое; контракт — `docs/wishes-dependencies.md`.
 
 - Для ожидания интеграции другой задачи используй canonical `scripts/wishes.ps1 block -Id N -Session <свой-id> -Reason '<понятная причина>' -DependsOn <номера>`, затем заверши ход без `WISH_CONTINUE`. Это `blocked`, не `waiting` ответа человека; слот освобождается. Диспетчер проверит done-коммит в main и продолжит ту же сессию только после проверки ownership, worktree/branch, native idle/pending и свободного слота. При capability `executorAdmission=interchangeable-slots-v1` существующий owner атомарно допускает любой свободный из трёх слотов `pool-1/2/3` одного dispatcher: занятость прежнего не блокирует допустимое продолжение. Session/worktree/branch, зависимости и original receipts сохраняются; смена слота не отправляет дополнительный prompt, не разрешает retry Unknown и не переносит задачу в другой проект. При отсутствии capability не менять Agent вручную и не обходить прежний admission. Не продолжай зависимые задачи за владельцев.
