@@ -18,6 +18,7 @@ export default Plugin.define({ id: 'boy-scout-wishes', async setup(ctx) {
     const registration = await ctx.rpc.register(Wishes, {
       status: handle(input => lease.owner.status(input)),
       detail: handle(input => lease.owner.detail(input)),
+      answerTime: handle(input => lease.owner.answerTime(input)),
       inspectOperation: handle(input => lease.owner.inspectOperation(input)),
       resolveInterrupted: handle(input => lease.owner.resolveInterrupted(input)),
     });

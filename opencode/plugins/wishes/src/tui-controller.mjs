@@ -1,4 +1,5 @@
 import { Reads } from './reads.mjs';
+import { compareAnswers } from './answer-time.mjs';
 
 export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает ответа', blocked: 'Заблокировано', deferred: 'Отложено', cancelled: 'Отменено', done: 'В main', review: 'Историческая проверка' };
 export const taskGroups = ['Выполняются', 'Ожидают ответа', 'Заблокированы', 'Другие задачи', 'Завершены'];
@@ -57,7 +58,8 @@ export function blockSummary(task) {
     ? `${resource}: ${observation.position} из ${observation.queuedCount}` : `${resource}: позиция не подтверждена`;
 }
 export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval, now = Date.now }) {
-  let state = { scope: null, data: null, loading: false, error: '', details: {}, operations: {}, dependencyChecks: {}, filter: 'all', offset: 0, selected: 0, now: now() };
+  let state = { scope: null, data: null, loading: false, error: '', details: {}, answers: {}, operations: {}, dependencyChecks: {}, filter: 'all', offset: 0, selected: 0, now: now() };
+  let answerPass;
   let taskOffsets = new Map();
   let selection = 0;
   let generation = 0, views = 0, previews = 0, summaries = 0, timer, disposed = false;
@@ -76,7 +78,7 @@ export function createQueueController({ call, changed, openSession, interval = s
   const rows = () => {
     const tasks = (state.data?.tasks ?? []).filter(task => state.filter === 'all' ||
       (state.filter === 'current' ? ['new', 'active', 'waiting', 'blocked', 'deferred'].includes(task.status) : task.status === state.filter))
-      .sort((left, right) => group(left) - group(right) || right.id - left.id);
+      .sort((left, right) => group(left) - group(right) || compareAnswers(left, right, state.answers, state.now));
     if (state.data?.capabilities?.dependencyObservation !== 'wish-dependencies-v1') return tasks;
     const blocked = orderBlocked(tasks.filter(task => group(task) === 2));
     let index = 0;
@@ -177,7 +179,31 @@ export function createQueueController({ call, changed, openSession, interval = s
         publish({ details: { ...state.details, [task.id]: { ...state.details[task.id], loading: false, error: errorText(error) } } });
     }
   };
+  const answerPreview = () => {
+    if (!summaries || !state.scope || disposed || answerPass?.generation === generation) return;
+    const pass = answerPass = { generation }, scope = state.scope;
+    // At most two workers, no per-row promises or transcript pagination. The
+    // source list already belongs to this view; reads publish independently.
+    const tasks = rows().filter(task => task.session); let cursor = 0;
+    const worker = async () => {
+      while (!disposed && pass.generation === generation && summaries && cursor < tasks.length) {
+        const task = tasks[cursor++], offset = taskOffsets.get(task.id) ?? 0;
+        if (!rows().some(row => row.id === task.id && row.session === task.session)) continue;
+        try {
+          const value = await call('answerTime', { directory: scope.location.directory, taskId: task.id, offset }, { location: scope.location, signal: requests.signal });
+          if (disposed || generation !== pass.generation) return;
+          if (value.sessionID !== task.session) throw new Error('Ответ относится к другой сессии.');
+          publish({ answers: { ...state.answers, [task.id]: { sessionID: task.session, value, error: '' } } });
+        } catch (error) {
+          if (disposed || generation !== pass.generation) return;
+          publish({ answers: { ...state.answers, [task.id]: { ...state.answers[task.id], sessionID: task.session, error: errorText(error) } } });
+        }
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(2, tasks.length) }, worker)).finally(() => { if (answerPass === pass) answerPass = undefined; });
+  };
   const preview = () => {
+    answerPreview();
     const targets = new Map();
     if (previews && selected()) targets.set(selected().id, selected());
     if (summaries) for (const task of (state.data?.tasks ?? []).filter(task => task.status === 'active').slice(0, 3)) targets.set(task.id, task);
@@ -222,7 +248,8 @@ export function createQueueController({ call, changed, openSession, interval = s
           if (observation) dependencyChecks[task.id] = { blockId: task.block.id, observation };
           else if (previous && previous.blockId === task.block?.id) dependencyChecks[task.id] = previous;
         }
-        publish({ data, dependencyChecks, loading: !complete, error: '' });
+        const answers = complete ? Object.fromEntries(Object.entries(state.answers).filter(([id, entry]) => tasks.get(Number(id))?.session === entry.sessionID)) : state.answers;
+        publish({ data, answers, dependencyChecks, loading: !complete, error: '' });
         if (offset === 0 || complete) preview();
         offset = page.nextOffset;
       } while (offset != null && ownGeneration === generation && !disposed);
@@ -234,7 +261,7 @@ export function createQueueController({ call, changed, openSession, interval = s
     snapshot: () => state, rows, selected, refresh, group, operation, inspectOperation, editReason, resolveInterrupted,
     select(scope) {
       if (JSON.stringify(scope) === JSON.stringify(state.scope)) return;
-      selection++; reset(); taskOffsets = new Map(); publish({ scope, data: null, loading: false, error: '', details: {}, dependencyChecks: {}, offset: 0, selected: 0 });
+      selection++; reset(); taskOffsets = new Map(); publish({ scope, data: null, loading: false, error: '', details: {}, answers: {}, dependencyChecks: {}, offset: 0, selected: 0 });
       // One initial read enables menu entry + local retry even while sidebar is hidden.
       if (scope) void refresh();
     },

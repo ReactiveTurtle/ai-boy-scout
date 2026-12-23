@@ -7,6 +7,7 @@ test('compact summary previews assigned tasks only; clicking a saved task opens 
   const previews = [], opened = []; let state;
   const controller = createQueueController({ call: async (method, input) => {
     if (method === 'status') return { tasks, observedAt: '2026-12-17T00:00:00Z' };
+    if (method === 'answerTime') return { sessionID: `native${input.taskId}`, lastAnswerAt: null, observedAt: new Date().toISOString() };
     previews.push(input.taskId); return { sessionID: `native${input.taskId}`, state: 'running' };
   }, changed: value => { state = value; }, openSession: id => opened.push(id), interval: () => 1, cancelInterval: () => {} });
   const detach = controller.attach('summary');

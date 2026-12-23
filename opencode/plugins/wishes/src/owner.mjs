@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { realpath } from 'node:fs/promises';
 import { resolve, join, isAbsolute } from 'node:path';
 import { Reads } from './reads.mjs';
+import { lastAnswerTime } from './answer-time.mjs';
 
 const exec = promisify(execFile);
 export const normalize = value => String(value ?? '').replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
@@ -144,6 +145,21 @@ export function makeOwner(root, run = command, shared = makeReads()) {
     async status({ directory, offset = 0 }) {
       await allowed(directory);
       return snapshot(offset);
+    },
+    async answerTime({ directory, taskId, offset = 0 }) {
+      await allowed(directory);
+      const task = (await snapshot(offset)).tasks.find(row => row.id === taskId);
+      if (!task?.session) throw new Error('У задачи нет сохранённой сессии.');
+      // Same process-wide two-reader budget as native detail, across all locations.
+      return sessions.get(`answer:${task.id}:${task.session}`, async signal => {
+        const path = `/api/session/${encodeURIComponent(task.session)}`;
+        const read = async url => JSON.parse(await run('opencode', ['api', 'get', url], { cwd: root, signal }));
+        const info = (await read(path)).data;
+        await allowed(info.location.directory);
+        const messages = (await read(`${path}/message?limit=10&order=desc&type=assistant`)).data;
+        const observedAt = new Date().toISOString();
+        return { sessionID: task.session, observedAt, lastAnswerAt: lastAnswerTime(messages, Date.parse(observedAt)) };
+      });
     },
     async detail({ directory, taskId, offset = 0 }) {
       await allowed(directory);

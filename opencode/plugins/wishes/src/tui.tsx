@@ -103,6 +103,7 @@ export function setupQueueUi(ctx) {
       <text fg={text}><b>Очередь задач</b></text>
       <Show when={state().data} fallback={<text fg={state().error ? errorColor : muted}>{state().error || '◌ Чтение очереди'}</text>}>
         <text fg={muted}>{`Проверено ${new Date(state().data.observedAt).toLocaleTimeString()}`}</text>
+        <text fg={muted}>В группах: старые ответы выше</text>
         <text fg={info} onMouseDown={event => { event.stopPropagation(); void filter(); }}>{`Фильтр: ${state().filter === 'current' ? 'Текущие' : state().filter === 'all' ? 'Все' : taskStatus[state().filter]} · a`}</text>
         <scrollbox ref={node => { list = node; }} height={22} focusable={false}>
           <Show when={!rows().length}><text fg={muted}>{state().loading ? '◌ Чтение истории очереди' : 'Нет задач. Смените фильтр.'}</text></Show>
@@ -114,7 +115,12 @@ export function setupQueueUi(ctx) {
             backgroundColor={state().selected === index() ? ctx.theme.background.raised.high : undefined}
             onMouseDown={event => { if (event.button === 0) { event.preventDefault(); event.stopPropagation(); controller.choose(index()); showDetails(); } }}>
             <text fg={statusColor(task().status)}>{`${state().selected === index() ? '▶ ' : ''}№${id} · ${taskStatus[task().status] ?? task().status}`}</text>
-            <text fg={text}>{task().title}</text>
+             <text fg={text}>{task().title}</text>
+             <Show when={task().session}>
+               <text fg={muted}>{state().answers[id]?.sessionID === task().session && !state().answers[id]?.error && nativeConfirmed(state().answers[id], state().now) && state().answers[id]?.value?.lastAnswerAt
+                 ? `Ответ: ${new Date(state().answers[id].value.lastAnswerAt).toLocaleString()}`
+                 : 'Время ответа: не подтверждено · r'}</text>
+             </Show>
             <Show when={['Prepared', 'Sending', 'Unknown'].includes(task().resumeDelivery?.state)}>
               <text fg={warning}>{`Доставка продолжения: ${{ Prepared: 'подготовлена', Sending: 'отправляется', Unknown: 'Unknown' }[task().resumeDelivery.state]} · проверьте подробности`}</text>
             </Show>
@@ -225,6 +231,11 @@ export function setupQueueUi(ctx) {
           <text fg={muted}>{task().agent || 'Агент не назначен'}</text>
           <Show when={task().branch}><text fg={muted}>Ветка: {task().branch}</text></Show>
           <Show when={task().commit}><text fg={muted}>Коммит: {task().commit}</text></Show>
+          <Show when={task().session}>
+            <text fg={muted}>Время ответа проверяется по последним 10 сообщениям ассистента. Служебные шаги не учитываются; неизвестное время идёт после подтверждённого внутри группы. Зависимости важнее времени. r — повторить чтение.</text>
+            <Show when={state().answers[task().id]?.error}><text fg={warning}>{state().answers[task().id].error}</text></Show>
+            <Show when={state().answers[task().id]?.value?.observedAt}><text fg={muted}>{`Последняя успешная проверка времени: ${new Date(state().answers[task().id].value.observedAt).toLocaleString()}`}</text></Show>
+          </Show>
           <Show when={task().status === 'active'}><text fg={muted}>Назначение не доказывает выполнение сессии.</text></Show>
           <Show when={task().status === 'waiting'}><text fg={warning}>! Ожидает ответа или решения человека.</text></Show>
           <Show when={['deferred', 'cancelled'].includes(task().status) || (task().status === 'waiting' && task().stateReason)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>

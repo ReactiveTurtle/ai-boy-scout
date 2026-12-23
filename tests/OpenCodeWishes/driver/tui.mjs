@@ -32,6 +32,10 @@ export default Plugin.define({ id: 'wishes-tui-proof', async setup(ctx) {
           new Date(Date.now() - (control.staleDetail ? 60000 : 0)).toISOString();
       }
       if (method === 'detail') return snapshot.details[input.taskId];
+      if (method === 'answerTime') {
+        if (control.failAnswer) throw new Error('Own controlled answer read failure; retry');
+        return { sessionID: snapshot.details[input.taskId]?.sessionID, observedAt: new Date().toISOString(), lastAnswerAt: snapshot.answers?.[input.taskId] ?? null };
+      }
       const offset = input.offset ?? 0;
       return { ...snapshot.status, tasks: snapshot.status.tasks.slice(offset, offset + 20), total: snapshot.status.tasks.length,
         nextOffset: offset + 20 < snapshot.status.tasks.length ? offset + 20 : null };
@@ -43,7 +47,8 @@ export default Plugin.define({ id: 'wishes-tui-proof', async setup(ctx) {
         const control = await readFile(join(root, 'control.json'), 'utf8').then(JSON.parse).catch(error => { if (error.code === 'ENOENT') return {}; throw error; });
         if (control.failStatus) throw new Error('Own controlled queue read failure; retry');
         return fixture.mode === 'projection' ? controlled('status', input) : fixtureOwner.status(input);
-      }, detail: input => fixture.mode === 'projection' ? controlled('detail', input) : fixtureOwner.detail(input) });
+      }, detail: input => fixture.mode === 'projection' ? controlled('detail', input) : fixtureOwner.detail(input),
+      answerTime: input => fixture.mode === 'projection' ? controlled('answerTime', input) : fixtureOwner.answerTime(input) });
       return Reflect.get(ctx.client, key);
     } });
     const context = new Proxy({}, { get(target, key) {

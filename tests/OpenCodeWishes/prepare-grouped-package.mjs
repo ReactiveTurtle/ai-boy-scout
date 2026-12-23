@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { resolve, join, dirname } from 'node:path';
 if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
 const source = resolve('opencode/plugins/wishes'), output = resolve(process.argv[2]);
-const files = ['plugin.json', 'src/index.mjs', 'src/rpc.mjs', 'src/owner.mjs', 'src/reads.mjs', 'src/tui.tsx', 'src/tui-controller.mjs', 'dist/gui-experimental.cjs'];
+const files = ['plugin.json', 'src/index.mjs', 'src/rpc.mjs', 'src/owner.mjs', 'src/reads.mjs', 'src/answer-time.mjs', 'src/tui.tsx', 'src/tui-controller.mjs', 'dist/gui-experimental.cjs'];
 const manifest = JSON.parse(await readFile(join(source, 'plugin.json'), 'utf8'));
 const deployment = { repositoryRoot: 'D:/Projects/boy-scout' };
 const hash = createHash('sha256');

@@ -1,5 +1,68 @@
 # Очередь задач в OpenCode
 
+## Время последнего ответа — №40 (source, ещё не установлен)
+
+Владелец — существующий `boy-scout-wishes`; категории №24 и Done-порядок №26
+сохраняются. Внутри категории — старые подтверждённые ответы выше, неизвестное
+время после известных; равные времена/Unknown сохраняют ID descending. В blocked
+сначала соблюдается порядок подтверждённых pending-зависимостей, затем время среди
+доступных строк. Выбор сохраняется по ID, не по прежнему индексу. Прокрутка —
+отдельное исправление №41; его код не дублируется здесь.
+
+Человек отдельно выбрал **«Ограниченное чтение»** вместо платформенного расширения
+сводки. Новый read-only `answerTime(directory, taskId, offset)` получает сессию из
+owner-страницы, проверяет Git/location, читает ровно одно окно
+`message?limit=10&order=desc&type=assistant` через публичный OpenCode API.
+Время — `time.completed` последнего текстового сообщения в окне. Reasoning/tools,
+создание сообщения, session updated/idle/viewed и observedAt не заменяют ответ.
+Незавершённый/невалидный новый текст не заменяется более старым ответом.
+
+`lastAnswerAt=null` означает **нет подтверждённого времени в окне**, а не отсутствие
+ответов в истории. Более старый ответ может оказаться за пределами10сообщений;
+обход курсоров/всего транскрипта и дополнительная durable-история не создаются.
+Неизвестное время и `r` видны рядом со строкой; подробности объясняют окно и показывают
+ошибку/время последнего успешного чтения. Старые значения сохраняются как last-good,
+но ошибка или возраст проверки >30s не дают им вид текущей подтверждённой сортировки.
+
+Два последовательных UI-worker публикуют результаты независимо, не задерживая
+очередь/status/details. Только отфильтрованные строки с сохранённой сессией получают
+чтение; после скрытия sidebar новые элементы не запускаются. Все location-инстансы,
+detail и answerTime делят прежний process-wide `sessions` Reads:2active,8waiting,
+32cache entries/10s. Никаких новых native prompts, FIFO/status/slots/history writes,
+host/SessionManagement/AInbox изменений или новых зависимостей.
+
+Source проверки: **31 Node tests**, TSX parse/build PASS (original verify
+`14cdc74700b2432e8c47f8b9ff24e29d`). Actual source-owner public API read собственной
+№40 PASS: `artifacts/wish40-source-rpc-r1/result.json`, получен настоящий completed
+timestamp, writes0. Это **не installed RPC/UI proof**. Подготовленный source-only
+артефакт `artifacts/wish40-source-package-r1` имеет baseline version0.3.8; не устанавливать
+его как новый release поверх установленной0.3.8. Новую версию/immutable update и
+проверку применения в существующих клиентах выполнить после согласованного сведения
+пакета с параллельной №41. Controlled TUI R1 остановлен на первом Capture:
+foreground guard не позволил сфотографировать тестовое окно. PNG не получен,
+чужое окно не снималось; это не UI PASS. Fixture session/repo сохраняются для
+повтора. Режим `--renderer-only` проверяет оставшиеся renderer assertions без
+снимков/OS-ввода, явно `visibleUiPassed=false`, и не заменяет видимую UI-проверку.
+
+Renderer R3 **PASS** (`7acd3df514dc46129207abae0ac804ab`),
+`artifacts/wish40-answer-renderer-r3/result.json`: порядок6,5,3,2,1,8,7,10,9,
+равные/неизвестные даты, blocked edge7→8, новый ответ/сохранение выбора,
+ошибка/recovery и подробности окна. Native user messages0. Это renderer-only:
+`visibleUiPassed=false`, screenshots[]. R2 не PASS: runner проверял изменение
+через фиксированную задержку; R3 ждёт конкретную новую/восстановленную дату.
+Финальная установка/видимый UI/existing clients остаются незавершёнными;
+source-срез сохраняется отдельно до интеграции параллельной №41.
+
+Сохраняемые runners через `scripts/invoke-verify.ps1` со своим SessionId:
+
+```powershell
+node --test opencode/plugins/wishes/test/answer-time.test.mjs
+node tests/OpenCodeWishes/answer-time-rpc.mjs artifacts/my-answer-rpc
+node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-answer-ui artifacts/my-staged-package
+# Повтор использует ту же собственную empty fixture session/repo без prompt:
+node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-answer-retry artifacts/my-staged-package artifacts/my-answer-ui
+```
+
 ## Done в основном списке последними — №26 (0.3.8)
 
 Владелец — тот же проектный OpenCode `boy-scout-wishes`; TodoGraph и dispatcher

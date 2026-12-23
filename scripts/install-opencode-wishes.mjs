@@ -16,7 +16,7 @@ const parsed = JSON.parse(original); // Fail closed rather than rewrite unknown 
 if (!Array.isArray(parsed.plugins)) throw new Error('Expected existing plugins array.');
 const matches = [...original.matchAll(/"plugins"\s*:\s*\[/g)];
 if (matches.length !== 1) throw new Error('Ambiguous config. No changes were made.');
-const files = ['plugin.json', 'src/index.mjs', 'src/rpc.mjs', 'src/owner.mjs', 'src/reads.mjs', 'src/tui.tsx', 'src/tui-controller.mjs', 'dist/gui-experimental.cjs'];
+const files = ['plugin.json', 'src/index.mjs', 'src/rpc.mjs', 'src/owner.mjs', 'src/reads.mjs', 'src/answer-time.mjs', 'src/tui.tsx', 'src/tui-controller.mjs', 'dist/gui-experimental.cjs'];
 const hash = createHash('sha256');
 for (const file of files) { hash.update(file); hash.update(await readFile(join(source, file))); }
 const deployment = { repositoryRoot: resolve(repositoryRoot).replaceAll('\\', '/') };

@@ -34,6 +34,10 @@ export const operationMethods = {
 };
 export const Wishes = Rpc.define({ id: 'boy-scout-wishes', methods: {
   ...operationMethods,
+  answerTime: { description: 'Read-only bounded window: at most 10 newest assistant messages, no cursor walk. Null means no confirmed text-answer time in this window, not no prior answer. Shares the native two-reader budget.',
+    input: input({ taskId: { type: 'integer', minimum: 1 } }), output: { type: 'object', additionalProperties: false,
+      required: ['sessionID', 'observedAt', 'lastAnswerAt'], properties: { sessionID: { type: 'string' }, observedAt: { type: 'string' },
+        lastAnswerAt: { anyOf: [{ type: 'string' }, { type: 'null' }] } } }, errors },
   status: { input: input({}), output: { type: 'object', required: ['contract', 'tasks', 'observedAt'],
     properties: { contract: { const: 'wish-queue-status-v1' }, tasks: { type: 'array', items: { type: 'object' } }, observedAt: { type: 'string' } } }, errors },
   detail: { input: input({ taskId: { type: 'integer', minimum: 1 } }), output: { type: 'object',
