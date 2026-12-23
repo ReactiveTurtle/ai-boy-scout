@@ -56,6 +56,12 @@ payload/RequestId не заменяет checkpoint. Проверка не счи
 и прежние Q1/Q2/Q3/legacy regressions, только под invoke-verify/своим SessionId.
 Реальное применение требует адресного решения и операционной проверки, не только source.
 
+Поставка/проверка23Dec2026: owner source `122cc0a` интегрирован локально после
+107адресных проверок и15regression suites. По отдельному решению checkpoint применён
+к №16: исходные3события и Unknown receipts сохранены, затем существующий dispatcher
+однократно доставил continuation; реальный owner `lock-state` подтвердил HandedOff.
+Подробности и ограничения — [операционная запись](wishes-history-checkpoint-release-2026-12-23.md).
+
 ## Q3 source: bounded fair dispatcher для зарегистрированных correction intents
 
 Исходный владелец — единственный project dispatcher `wish-pool.ps1`, singleton
