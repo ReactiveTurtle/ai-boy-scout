@@ -373,6 +373,14 @@ Idle и все3 fresh pending-clear необходимы, но не достат
 WorkTurnFacts сам не отправляет ввод. Его отдельный следующий G1-контракт описан ниже;
 нет queue-intent/dispatcher/pool lifecycle правок.
 
+После отказа исходного fixed-profile predicate поля `Code` могут уточнять причину
+через `InboxContract.*`, `InboxSchema.*`, `TerminalContract.*`, `TerminalSchema.*`.
+Это только первая несовпавшая часть известного профиля, без native значений/новых ключей;
+NotSupported/Complete=false/pending=null и admission не меняются. До использования,
+включая продолжение/восстановление, см. [диагностику и границы](workturn-contract-diagnostics.md).
+Не трактовать такой код как доказательство отсутствия endpoint или разрешение обновить
+OpenCode, ослабить profile, повторить команду либо отправить продолжение.
+
 Новый default interface method старых host/providers отказывает NotSupported;
 legacy messages/ReadAsync не fallback. Совместимость проверяется private fixtures
 и прежним immutable consumer1.3.4; source1.3.5 не установлен автоматически.

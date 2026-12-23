@@ -125,6 +125,39 @@ internal static class WorkTurnFactsChecks
         Check(good is { Contract: "external-chat-workturn-facts-v1", Complete: true, Pending: { Pending: false, NativeState: "Idle" }, Terminal: { State: "Observed", LatestIdleId: "msg_idle", Outcome: "succeeded", PrecedingAssistantId: "msg_assistant", Finish: "stop" } }, "Actual owned HTTP → owner → bound isolated GET/generated JSON");
         await File.WriteAllTextAsync(Path.Combine(output, "request-bounds.json"), new JsonObject { ["requests"] = requestCount, ["identityReads"] = identityReads, ["messageReads"] = messageReads }.ToJsonString(), token);
         Check(requestCount == 10 && identityReads == 2 && messageReads == 2, "Exactly10 bounded GETs, no repeated history pages or extra identity");
+        // Diagnostic-only changes must leave the recognized profile, refusal state,
+        // request count and detached JSON shape unchanged. All endpoints here are owned fixtures.
+        var diagnosticCases = new (string Name, Action<JsonObject> Change, bool Inbox, string Code)[]
+        {
+            ("inbox-description", d => d["paths"]!["/api/session/{sessionID}/inbox"]!["get"]!["description"] = "PRIVATE_DIAGNOSTIC_MARKER", true, "InboxContract.Description"),
+            ("inbox-selection", d => d["paths"]!["/api/session/{sessionID}/inbox"]!["get"]!["parameters"]!.AsArray().Add(new JsonObject { ["name"] = "PRIVATE_DIAGNOSTIC_MARKER" }), true, "InboxContract.Parameters"),
+            ("inbox-envelope", d => d["paths"]!["/api/session/{sessionID}/inbox"]!["get"]!["responses"]!["200"]!["content"]!["application/json"]!["schema"]!["additionalProperties"] = true, true, "InboxContract.ResponseEnvelope"),
+            ("inbox-variants", d => d["components"]!["schemas"]!["Session.Inbox.Info"]!["anyOf"]!.AsArray().RemoveAt(0), true, "InboxSchema.Variants"),
+            ("inbox-delivery", d => d["components"]!["schemas"]!["Session.Inbox.Delivery"]!["enum"]!.AsArray().Add("PRIVATE_DIAGNOSTIC_MARKER"), true, "InboxSchema.Delivery"),
+            ("inbox-time", d => d["components"]!["schemas"]!["Session.Inbox.User"]!["properties"]!["time"]!["properties"]!["created"]!["type"] = "PRIVATE_DIAGNOSTIC_MARKER", true, "InboxSchema.User.time"),
+            ("inbox-new-property", d => d["components"]!["schemas"]!["Session.Inbox.User"]!["properties"]!["PRIVATE_DIAGNOSTIC_MARKER"] = new JsonObject(), true, "InboxSchema.User.Shape"),
+            ("terminal-description", d => d["paths"]!["/api/session/{sessionID}/message"]!["get"]!["description"] = "PRIVATE_DIAGNOSTIC_MARKER", false, "TerminalContract.Description"),
+            ("terminal-selection", d => d["paths"]!["/api/session/{sessionID}/message"]!["get"]!["parameters"]!.AsArray().Add(new JsonObject { ["name"] = "PRIVATE_DIAGNOSTIC_MARKER" }), false, "TerminalContract.Parameters"),
+            ("terminal-response", d => d["paths"]!["/api/session/{sessionID}/message"]!["get"]!["responses"]!["200"]!["description"] = "PRIVATE_DIAGNOSTIC_MARKER", false, "TerminalContract.Response"),
+            ("terminal-outcome", d => d["components"]!["schemas"]!["Session.Message.Idle"]!["properties"]!["outcome"]!["enum"]!.AsArray().Add("PRIVATE_DIAGNOSTIC_MARKER"), false, "TerminalSchema.Session.Message.Idle.outcome"),
+            ("terminal-new-property", d => d["components"]!["schemas"]!["Session.Message.Idle"]!["properties"]!["PRIVATE_DIAGNOSTIC_MARKER"] = new JsonObject(), false, "TerminalSchema.Session.Message.Idle.Properties")
+        };
+        foreach (var item in diagnosticCases)
+        {
+            item.Change(schema);
+            var value = await Read();
+            var code = item.Inbox ? value.Pending.QueuedInput.Code : value.Terminal.Code;
+            Check(!value.Complete && !value.Pending.Complete && value.Pending.Pending is null && code == item.Code &&
+                (item.Inbox ? value.Pending.QueuedInput is { State: "NotSupported", Pending: null, ObservedAt: null } && value.Terminal.State == "Observed"
+                    : value.Terminal is { State: "NotSupported", LatestIdleId: null, PrecedingAssistantId: null, ObservedAt: null }),
+                "Exact diagnostic with original incomplete refusal: " + item.Name);
+            var json = JsonSerializer.Serialize(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Check(!json.Contains("PRIVATE_DIAGNOSTIC_MARKER", StringComparison.Ordinal) && code.Length <= 128 &&
+                requestCount == (item.Inbox ? 9 : 8) && messageReads == (item.Inbox ? 2 : 0),
+                "Diagnostic has no provider keys/values or added requests: " + item.Name);
+            RestoreSchema();
+        }
+        Check((await Read()).Complete && requestCount == 10, "Known profile recovers without diagnostic authority or extra requests");
         if (Environment.GetEnvironmentVariable("WORKTURN_DUPLICATE_JSON_ONLY") == "1")
         {
             var valid = frozenPrefix.ToJsonString(); var rows = frozenPrefix["data"]!.ToJsonString();

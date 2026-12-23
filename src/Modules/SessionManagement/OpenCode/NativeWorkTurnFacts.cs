@@ -23,9 +23,10 @@ internal static partial class NativeWorkTurnFacts
     internal static async Task<ExternalSessionWorkTurnSources> ReadAsync(HttpClient client, string session, JsonObject? schema, CancellationToken token)
     {
         var supported = Supported(schema);
-        var before = supported ? await Prefix() : (null, ExternalTerminalBoundary.NotSupported());
+        var unsupported = supported ? null : ExternalTerminalBoundary.NotSupported() with { Code = UnsupportedCode(schema) };
+        var before = supported ? await Prefix() : (null, unsupported!);
         var sources = await NativePendingFacts.ReadAsync(client, session, schema, token);
-        var after = supported ? await Prefix() : (null, ExternalTerminalBoundary.NotSupported());
+        var after = supported ? await Prefix() : (null, unsupported!);
         var boundary = after.Item2;
         if (supported && (before.Item1 is null || after.Item1 is null))
             boundary = before.Item1 is null ? before.Item2 : after.Item2;
@@ -67,6 +68,45 @@ internal static partial class NativeWorkTurnFacts
             return profile["schemas"]!.AsObject().All(entry => JsonNode.DeepEquals(document?["components"]?["schemas"]?[entry.Key], entry.Value));
         }
         catch (Exception error) when (error is InvalidOperationException or FormatException) { return false; }
+    }
+    // Called only for an already-refused profile. Names below come from the fixed
+    // normative profile, never from provider-controlled keys/values or response bodies.
+    private static string UnsupportedCode(JsonObject? document)
+    {
+        try
+        {
+            if (Text(document?["openapi"]) != "3.1.0") return "TerminalContract.OpenApiVersion";
+            var path = document?["paths"]?["/api/session/{sessionID}/message"]; var get = path?["get"];
+            var expected = profile["get"]!;
+            if (get is not JsonObject) return "TerminalContract.MissingGet";
+            if (path?["parameters"] is not null) return "TerminalContract.PathParameters";
+            if (get["requestBody"] is not null) return "TerminalContract.RequestBody";
+            if (Text(get["operationId"]) != Text(expected["operationId"])) return "TerminalContract.Operation";
+            if (Text(get["description"]) != Text(expected["description"])) return "TerminalContract.Description";
+            if (!JsonNode.DeepEquals(get["parameters"], expected["parameters"])) return "TerminalContract.Parameters";
+            if (!NativePendingFacts.FullResponseContract(get["responses"]?["200"])) return "TerminalContract.ResponseCoverage";
+            var response = get["responses"]?["200"]?.DeepClone(); response?.AsObject().Remove("headers");
+            if (!JsonNode.DeepEquals(response, expected["responses"]?["200"])) return "TerminalContract.Response";
+            if (!JsonNode.DeepEquals(document?["components"]?["schemas"]?["SessionMessagesResponse"], profile["response"]))
+                return "TerminalContract.ResponseEnvelope";
+            foreach (var definition in profile["schemas"]!.AsObject())
+            {
+                var actual = document?["components"]?["schemas"]?[definition.Key];
+                if (JsonNode.DeepEquals(actual, definition.Value)) continue;
+                var code = "TerminalSchema." + definition.Key;
+                if (actual is not JsonObject) return code + ".MissingOrInvalid";
+                // Identify a known property without reflecting any new provider-defined key.
+                if (definition.Value?["properties"] is JsonObject properties && actual["properties"] is JsonObject actualProperties)
+                {
+                    foreach (var field in properties)
+                        if (!JsonNode.DeepEquals(actualProperties[field.Key], field.Value)) return code + "." + field.Key;
+                    if (actualProperties.Count != properties.Count) return code + ".Properties";
+                }
+                return code + ".Shape";
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or FormatException) { return "TerminalContract.MalformedShape"; }
+        return "TerminalContractNotSupported";
     }
     private static ExternalTerminalBoundary Observe(JsonObject? frame)
     {

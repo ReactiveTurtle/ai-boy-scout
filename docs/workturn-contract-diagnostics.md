@@ -1,0 +1,77 @@
+# Диагностика неподдержанного WorkTurn-контракта
+
+## Владелец и границы
+
+SessionManagement владеет чтением native-фактов. Плагин `development-chat 1.3.5`
+только передаёт caller-bound GET через существующий контракт. Плагинная реализация
+проверки чужой native schema нарушила бы эту границу. Новые API/DTO/права, библиотеки,
+профили поддержки или способы подключения не добавляются.
+
+После настоящего решения человека «Да, диагностика» согласован узкий этап:
+диагностические коды, изолированные проверки, штатное host-only обновление и GET
+существующих №24/16. Изменение правил допуска/совместимости, реальные intents/prompts,
+ответы на permissions, повтор Unknown и OpenCode restart не входят в этот этап.
+
+## Как читать результат
+
+Исходные `Supported` predicates остаются неизменными. Только после их отказа
+адаптер уточняет существующее поле `Code`:
+
+- `InboxContract.*` — конкретная часть операции/list response;
+- `InboxSchema.*` — набор вариантов, delivery либо известный вариант и его поле;
+- `TerminalContract.*` — операция, selection, coverage либо response envelope;
+- `TerminalSchema.<known-definition>.<known-field-or-shape>` — первая несовпавшая
+  декларация фиксированного профиля и известное поле либо форма объекта.
+
+Имена в кодах берутся только из исходного фиксированного профиля. Значения schema,
+незнакомые ключи, сообщения, аргументы инструментов и исходные ошибки не возвращаются.
+Диагностика не делает дополнительных native запросов, не создаёт ожидаемую schema
+из живого сервера и не влияет на `Supported`. Возвращаются прежние NotSupported,
+`Complete=false`, `Pending=null` и отсутствующая неподтверждённая boundary.
+
+Код указывает **первое** несовпадение распознанной структуры. Он не доказывает,
+что это единственное отличие, что endpoint отсутствует или что сервер следует
+обновить. Изменения текстового описания тоже могут вызвать отказ строгого профиля;
+ослабление такого сравнения не входит в диагностическую доработку.
+
+## Повторяемая изолированная проверка
+
+Из worktree до интеграции, затем из основной копии; через canonical verify wrapper:
+
+```powershell
+powershell.exe -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<свой-стабильный-ID>' -Command '& ./tests/ExternalChatSessionsSmoke/verify-pending.ps1 -WorkTurn -UiPackagePath D:/Projects/boy-scout/artifacts/opencode-chat-header-1.3.4-dc4184e-20261214-r1/development-chat -Output artifacts/<new-workturn-private-output>; if ($LASTEXITCODE -eq 0) { & ./tests/ExternalChatSessionsSmoke/verify-pending.ps1 -UiPackagePath D:/Projects/boy-scout/artifacts/opencode-chat-header-1.3.4-dc4184e-20261214-r1/development-chat -Output artifacts/<new-pending-private-output> }'
+```
+
+Обе проверки используют собственные HTTP/DI/SQLite fixtures и **два отдельных новых
+private-output**, не реальные сессии. Lifecycle-тест меняет manifest переданного пакета:
+production/original package напрямую в selector передавать нельзя. Штатный wrapper
+создаёт private backend и копирует из original только неизменяемый UI, не меняя original;
+эти test-пакеты не устанавливаются. Матрица диагностики проверяет 12 несовпадений, точные коды,
+неизменный fail-closed результат, отсутствие утечки provider marker/новых ключей и
+дополнительных запросов; восстановленный известный профиль снова проходит.
+
+Установленный результат и конкретные причины №24/16 фиксируются только после
+штатного обновления и actual public GET, не выводятся из private fixture PASS.
+
+## Выполненные private проверки — 23 декабря 2026
+
+Исходная проверка `Supported` в обоих production файлах побуквенно совпала с
+базой `79209d5` (нормализованы только окончания строк). Дополнительные classifiers
+вызываются только после отказа этих predicates; пути G1/submit не менялись.
+
+Штатная цепочка с двумя раздельными private-output завершилась:
+WorkTurn **253 assertions PASS**, Pending **216 assertions PASS**, whitespace check PASS.
+Receipt `4b80f903182b42f9b3ff4af9a0a2c066` — Completed/0. Это включает прежние
+HTTP/identity/bounded-read/lifecycle checks, 12 новых диагностических случаев и
+валидный recovery control. Никаких реальных native sends/сессий в этих fixtures нет.
+
+Первая цепочка `d3cc4a96b7b8495cac2d2fb791459586` не является PASS: WorkTurn прошёл,
+затем Pending отказал из-за версии входного package. Ошибка запуска: вместо private
+output был передан release-output, чей manifest WorkTurn lifecycle изменил на 1.3.11.
+Единственный изменённый manifest сохранён как evidence и восстановлен из чистого
+tracked source с точным исходным SHA256; все 20 файлов release inventory совпали.
+Installed package не менялся. Исходная Failed receipt сохранена; повтор выполнен
+штатным wrapper в новых private-output, без изменений production code/tests ради PASS.
+
+Evidence и команды:
+`C:/Users/denis.aktuganov/AppData/Local/Temp/opencode/queue-audit-20261221-a81c7e/workturn-diagnostics/`.

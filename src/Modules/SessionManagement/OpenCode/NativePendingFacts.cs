@@ -29,7 +29,8 @@ internal static class NativePendingFacts
 
         async Task<ExternalPendingSource> Read(string suffix, string operation, string schema, string description)
         {
-            if (!Supported(specification, suffix, operation, schema, description)) return new("NotSupported", null, null, "ListContractNotSupported");
+            if (!Supported(specification, suffix, operation, schema, description))
+                return new("NotSupported", null, null, suffix == "inbox" ? InboxUnsupportedCode(specification, description) : "ListContractNotSupported");
             try
             {
                 var response = await Get(client, "api/session/" + Uri.EscapeDataString(session) + "/" + suffix, token);
@@ -97,6 +98,51 @@ internal static class NativePendingFacts
         catch (Exception error) when (error is InvalidOperationException or FormatException) { return false; }
     }
     private static bool Properties(JsonNode? shape, string expected) => JsonNode.DeepEquals(shape?["properties"], JsonNode.Parse(expected));
+
+    // Diagnostics run ONLY after Supported has refused. No observed values, unknown keys or
+    // schema-derived expectations escape; the original recognition predicate remains authoritative.
+    private static string InboxUnsupportedCode(JsonObject? document, string description)
+    {
+        try
+        {
+            if (Text(document?["openapi"]) != "3.1.0") return "InboxContract.OpenApiVersion";
+            var path = document?["paths"]?["/api/session/{sessionID}/inbox"]; var get = path?["get"];
+            if (get is not JsonObject) return "InboxContract.MissingGet";
+            if (path?["parameters"] is not null) return "InboxContract.PathParameters";
+            if (Text(get["operationId"]) != "session.inbox.list") return "InboxContract.Operation";
+            if (Text(get["description"]) != description) return "InboxContract.Description";
+            if (get["requestBody"] is not null) return "InboxContract.RequestBody";
+            if (get["parameters"] is not JsonArray { Count: 1 } parameters || Text(parameters[0]?["name"]) != "sessionID" ||
+                Text(parameters[0]?["in"]) != "path" || parameters[0]?["required"]?.GetValue<bool>() != true ||
+                !(JsonNode.DeepEquals(parameters[0]?["schema"], JsonNode.Parse("""{"type":"string"}""")) ||
+                  JsonNode.DeepEquals(parameters[0]?["schema"], JsonNode.Parse("""{"$ref":"#/components/schemas/Session.ID"}"""))))
+                return "InboxContract.Parameters";
+            if (!FullResponseContract(get["responses"]?["200"])) return "InboxContract.ResponseCoverage";
+            var expectedEnvelope = JsonNode.Parse("""{"type":"object","properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/Session.Inbox.Info"}}},"required":["data"],"additionalProperties":false}""");
+            if (!JsonNode.DeepEquals(get["responses"]?["200"]?["content"]?["application/json"]?["schema"], expectedEnvelope))
+                return "InboxContract.ResponseEnvelope";
+            var schemas = document?["components"]?["schemas"];
+            var variants = new[] { "User", "Synthetic", "Compaction", "Move" };
+            var info = schemas?["Session.Inbox.Info"];
+            if (!Keys(info, "anyOf") || info?["anyOf"] is not JsonArray { Count: 4 } alternatives ||
+                alternatives.Any(value => !Keys(value, "$ref")) ||
+                !alternatives.Select(value => Text(value?["$ref"])).Order().SequenceEqual(variants.Select(value => "#/components/schemas/Session.Inbox." + value).Order()))
+                return "InboxSchema.Variants";
+            if (!Names(schemas?["Session.Inbox.Delivery"]?["enum"], "steer", "queue") || Text(schemas?["Session.Inbox.Delivery"]?["type"]) != "string")
+                return "InboxSchema.Delivery";
+            foreach (var variant in variants)
+            {
+                var shape = schemas?["Session.Inbox." + variant];
+                if (!ObjectSchema(shape, "id,sessionID,time,type,payload,delivery", "id,sessionID,time,type,payload,delivery"))
+                    return "InboxSchema." + variant + ".Shape";
+                var expected = JsonNode.Parse("""{"id":{"$ref":"#/components/schemas/Session.Message.ID"},"sessionID":{"$ref":"#/components/schemas/Session.ID"},"time":{"type":"object","properties":{"created":{"type":"number"}},"required":["created"],"additionalProperties":false},"type":{"type":"string","enum":["__kind__"]},"payload":{"$ref":"#/components/schemas/Session.Inbox.__variant__Payload"},"delivery":{"$ref":"#/components/schemas/Session.Inbox.Delivery"}}""".Replace("__variant__", variant, StringComparison.Ordinal).Replace("__kind__", variant.ToLowerInvariant(), StringComparison.Ordinal))!.AsObject();
+                foreach (var field in expected)
+                    if (!JsonNode.DeepEquals(shape?["properties"]?[field.Key], field.Value)) return "InboxSchema." + variant + "." + field.Key;
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or FormatException) { return "InboxContract.MalformedShape"; }
+        return "ListContractNotSupported";
+    }
     private static bool ObjectSchema(JsonNode? shape, string required, string properties) =>
         shape is JsonObject && Text(shape["type"]) == "object" && shape["additionalProperties"]?.GetValue<bool>() == false &&
         Names(shape["required"], required.Split(',')) && Keys(shape["properties"], properties.Split(',')) &&
