@@ -10,13 +10,13 @@ namespace SessionManagement.OpenCode;
 internal sealed class NativeContinuationPlan(INativeSessionConnection connection, string session, JsonObject schema) : IExternalContinuationPlan
 {
     private string Path => "api/session/" + Uri.EscapeDataString(session);
-    private const string PromptSchema = """
+    internal const string PromptSchema = """
     {"type":"object","properties":{"id":{"anyOf":[{"$ref":"#/components/schemas/Session.Message.ID"},{"type":"null"}],"description":"Sending the same ID again returns the original item instead of adding a second one, so retries are safe. Reusing it in another session or for another kind of item fails with 409."},"text":{"type":"string"},"files":{"type":"array","items":{"$ref":"#/components/schemas/PromptInput.FileAttachment"}},"agents":{"type":"array","items":{"$ref":"#/components/schemas/Prompt.AgentAttachment"}},"skills":{"type":"array","items":{"$ref":"#/components/schemas/PromptInput.SkillAttachment"}},"metadata":{"type":"object","description":"Stored on the message. The model doesn't see it."},"delivery":{"anyOf":[{"$ref":"#/components/schemas/Session.Inbox.Delivery"},{"type":"null"}]},"resume":{"anyOf":[{"type":"boolean"},{"type":"null"}],"description":"false adds the message to the inbox without starting the agent; it is delivered the next time the session runs."}},"required":["text"],"additionalProperties":false}
     """;
-    private const string UserPayload = """
+    internal const string UserPayload = """
     {"type":"object","properties":{"text":{"type":"string"},"files":{"type":"array","items":{"$ref":"#/components/schemas/Prompt.FileAttachment"}},"agents":{"type":"array","items":{"$ref":"#/components/schemas/Prompt.AgentAttachment"}},"skills":{"type":"array","items":{"$ref":"#/components/schemas/Prompt.SkillAttachment"}},"metadata":{"type":"object"}},"required":["text"],"additionalProperties":false}
     """;
-    private const string InboxUser = """
+    internal const string InboxUser = """
     {"type":"object","properties":{"id":{"$ref":"#/components/schemas/Session.Message.ID"},"sessionID":{"$ref":"#/components/schemas/Session.ID"},"time":{"type":"object","properties":{"created":{"type":"number"}},"required":["created"],"additionalProperties":false},"type":{"type":"string","enum":["user"]},"payload":{"$ref":"#/components/schemas/Session.Inbox.UserPayload"},"delivery":{"$ref":"#/components/schemas/Session.Inbox.Delivery"}},"required":["id","sessionID","time","type","payload","delivery"],"additionalProperties":false}
     """;
     internal static async Task<NativeContinuationPlan> Prepare(INativeSessionConnection connection, string session, CancellationToken token)

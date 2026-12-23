@@ -193,7 +193,7 @@ internal static class NativePendingFacts
 
     // Normative public /docs/openapi.json captured2026-12-21 (SHA256458DA206...D1C04).
     // Explicit twenty-definition Session.Info closure, not an OpenAPI resolver or a server-derived oracle.
-    private const string KnownIdentityDefinitions = """
+    internal const string KnownIdentityDefinitions = """
     {
       "Session.Info":{"type":"object","properties":{
         "id":{"$ref":"#/components/schemas/Session.ID"},"parentID":{"$ref":"#/components/schemas/Session.ID"},

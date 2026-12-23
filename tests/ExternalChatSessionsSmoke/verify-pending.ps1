@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)][string]$UiPackagePath,
     [Parameter(Mandatory=$true)][string]$Output,
     [switch]$WorkTurn,
-    [switch]$Continuation
+    [switch]$Continuation,
+    [switch]$ContractInspection
 )
 $ErrorActionPreference='Stop'
 if (!$env:BOY_SCOUT_VERIFY_SESSION) { throw 'Use scripts/invoke-verify.ps1.' }
@@ -18,7 +19,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath 'src/Plugins/DevelopmentChat/plugin.json' -Destination (Join-Path $package 'plugin.json')
 # Only unchanged UI assets in a PRIVATE API fixture; not a publishable new production artifact.
 Copy-Item -LiteralPath $ui -Destination (Join-Path $package 'ui') -Recurse
-if ($WorkTurn -and $Continuation) { throw 'Choose one private selector.' }
-$selector=if ($Continuation) { '--continuation' } elseif ($WorkTurn) { '--workturn' } else { '--pending' }
+if (@($WorkTurn,$Continuation,$ContractInspection | Where-Object { $_ }).Count -gt 1) { throw 'Choose one private selector.' }
+$selector=if ($ContractInspection) { '--contract-inspection' } elseif ($Continuation) { '--continuation' } elseif ($WorkTurn) { '--workturn' } else { '--pending' }
 dotnet run --project tests/ExternalChatSessionsSmoke -- $selector $Output
 exit $LASTEXITCODE

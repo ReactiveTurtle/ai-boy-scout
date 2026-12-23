@@ -390,6 +390,13 @@ native completeness, Windows nativeJobs, real16/24 admission и UI не подт
 
 ### Conditional FIRST continuation / pure original receipt — G1 source1.3.5
 
+Read-only inspection native contract вынесен в отдельный source1.3.6 метод
+`InspectWorkTurnContractAsync` / GET `.../workturn-contract`. Comparison coverage
+не является native session facts/Ready; source contract ещё не установлен.
+Перед использованием, включая продолжение/восстановление, читать
+[контракт inspection](workturn-contract-inspection.md). Missing host/provider —
+explicit NotSupported, без raw OpenAPI/native fallback.
+
 SessionManagement владеет `external-chat-conditional-continuation-v1`. Operator/backend-only,
 не новый экран: существующий bound development-chat API/SDK — точка обнаружения и вызова.
 Actual plugin consumer закрепляется bridge; caller не задаёт native session/directory/URL/Ready/proof.

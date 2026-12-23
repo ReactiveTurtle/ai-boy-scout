@@ -36,6 +36,8 @@ internal static class ExternalChatEndpoints
             Invoke(() => sessions.PendingFactsAsync(Consumer, projectId, linkId, token)));
         group.MapGet("/external/links/{linkId:guid}/workturn-facts", (Guid projectId, Guid linkId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.WorkTurnFactsAsync(Consumer, projectId, linkId, token)));
+        group.MapGet("/external/links/{linkId:guid}/workturn-contract", (Guid projectId, Guid linkId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.InspectWorkTurnContractAsync(Consumer, projectId, linkId, token)));
         group.MapPost("/external/links/{linkId:guid}/continuations", SubmitContinuation);
         group.MapGet("/external/links/{linkId:guid}/continuations/{requestId:guid}", (Guid projectId, Guid linkId, Guid requestId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.ObserveContinuationAsync(Consumer, projectId, linkId, requestId, token)));
@@ -103,6 +105,7 @@ internal sealed record ExternalPermissionDecision(string Decision);
 [JsonSerializable(typeof(ExternalChatSend))]
 [JsonSerializable(typeof(ExternalChatPendingFacts))]
 [JsonSerializable(typeof(ExternalChatWorkTurnFacts))]
+[JsonSerializable(typeof(ExternalChatContractInspection))]
 [JsonSerializable(typeof(ExternalContinuationRequest))]
 [JsonSerializable(typeof(ExternalContinuationReceipt))]
 [JsonSerializable(typeof(ExternalTerminalBoundary))]

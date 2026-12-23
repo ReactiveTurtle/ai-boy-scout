@@ -7,6 +7,9 @@ namespace ModuleContracts.Sessions;
 /// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
 public interface IExternalChatSessions
 {
+    /// <summary>Read-only fixed-profile comparison, NOT session facts/Ready/admission. No raw OpenAPI or native fallback.</summary>
+    Task<ExternalChatContractInspection> InspectWorkTurnContractAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
+        Task.FromException<ExternalChatContractInspection>(new NotSupportedException("external-chat-contract-inspection-v1 is not supported by this host."));
     /// <summary>One conditional FIRST submission, never a retry. Expected IDs are conditions, not caller attestation.</summary>
     Task<ExternalContinuationReceipt> SubmitContinuationAsync(string consumer, Guid projectId, Guid linkId, ExternalContinuationRequest request, CancellationToken token) =>
         Task.FromException<ExternalContinuationReceipt>(new NotSupportedException("external-chat-conditional-continuation-v1 is not supported by this host."));
@@ -78,3 +81,20 @@ public sealed record ExternalChatWorkTurnFacts(ExternalChatPendingFacts Pending,
     public string Contract => "external-chat-workturn-facts-v1";
     public bool Complete => Pending.Complete && Terminal.State == "Observed";
 }
+
+/// <summary>Global source-contract metadata read through an authorized existing link. Not native session identity or admission.</summary>
+public sealed record ExternalChatContractInspection(Guid ProjectId, Guid LinkId, DateTimeOffset StartedAt, DateTimeOffset FinishedAt,
+    ExternalContractProfileInspection Profile)
+{
+    public string Contract => "external-chat-contract-inspection-v1";
+}
+/// <summary>Complete means all fixed comparison groups were evaluated, even if they ALL mismatch. Never Ready/compatible.</summary>
+public sealed record ExternalContractProfileInspection(string Coverage, string Code, string? SourceVersion, string ExpectedProfile,
+    int ComparedChecks, IReadOnlyList<ExternalContractMismatch> Mismatches, ExternalContractDescriptions? Descriptions)
+{
+    public const string ProfileId = "opencode-v2-public-20261221";
+    public static ExternalContractProfileInspection Incomplete(string code) => new("Incomplete", code, null, ProfileId, 0, [], null);
+}
+public sealed record ExternalContractMismatch(string Scope, string Path, string Code);
+/// <summary>Only these two bounded OpenAPI annotation strings. Untrusted DATA, not agent instructions or native session content.</summary>
+public sealed record ExternalContractDescriptions(string? Inbox, string? Messages);

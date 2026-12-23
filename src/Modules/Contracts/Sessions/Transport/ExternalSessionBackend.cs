@@ -5,6 +5,9 @@ namespace ModuleContracts.Sessions.Transport;
 /// <summary>SessionManagement provider adapter only. Never imported into plugin DI.</summary>
 public interface IExternalSessionBackend
 {
+    /// <summary>Source schema metadata only; no session read/send, arbitrary URL or raw schema export.</summary>
+    Task<ExternalContractProfileInspection> InspectWorkTurnContractAsync(CancellationToken token) =>
+        Task.FromResult(ExternalContractProfileInspection.Incomplete("InspectionNotSupported"));
     /// <summary>Owner-only prepared target; never imports a transport/client into plugin DI. No service/session creation.</summary>
     Task<IExternalContinuationPlan> PrepareContinuationAsync(string sessionId, CancellationToken token) =>
         Task.FromException<IExternalContinuationPlan>(new NotSupportedException("ConditionalContinuationNotSupported"));

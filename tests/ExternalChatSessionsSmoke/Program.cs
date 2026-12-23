@@ -20,6 +20,7 @@ if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERI
 if (args is ["--native", var sourceSession]) { await NativeFlow.Run(sourceSession); return; }
 if (args is ["--pending", var pendingPackage]) { await PendingFactsChecks.Run(pendingPackage); return; }
 if (args is ["--workturn", var workturnPackage]) { await WorkTurnFactsChecks.Run(workturnPackage); return; }
+if (args is ["--contract-inspection", var inspectionPackage]) { await ContractInspectionChecks.Run(inspectionPackage); return; }
 if (args is ["--continuation", var continuationPackage]) { await ConditionalContinuationChecks.Run(continuationPackage); return; }
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8)); var token = deadline.Token;
 var output = Path.GetFullPath(Path.Combine("artifacts/external-chat", Guid.NewGuid().ToString("N"))); Directory.CreateDirectory(output);

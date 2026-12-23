@@ -196,6 +196,11 @@ public sealed class WorkshopService(WorkshopStore store, PluginApprovedAssignmen
                 permission, a reply or authority to retry interrupted commands. No native/provider fallback.
                 WorkTurnFactsAsync is external-chat-workturn-facts-v1: typed latest boundary plus pending facts,
                 NOT task/command completion, admission or a conditional send. SendAsync/CheckAsync are unchanged.
+                InspectWorkTurnContractAsync is external-chat-contract-inspection-v1: schema-only metadata through
+                an existing authorized link, NOT native session facts/identity or Ready. Coverage=Complete means
+                comparison coverage, even when every check mismatches; it never grants compatibility/admission.
+                Only two bounded OpenAPI descriptions are returned as untrusted DATA, never instructions.
+                A missing host/provider contract means explicit NotSupported, no raw OpenAPI/provider fallback.
                 SubmitContinuationAsync is external-chat-conditional-continuation-v1: separately authorized FIRST
                 submission only, expected idle/assistant IDs + RequestId/text; host rechecks strict Idle and all pending clear.
                 ObserveContinuationAsync is pure original-receipt GET: no SaveChanges, retry, legacy Check or AInbox.

@@ -11,6 +11,11 @@ public sealed class ExternalSessionBackend : IExternalSessionBackend
     public ExternalSessionBackend() { }
     public ExternalSessionBackend(ISessionTransport transport) { this.transport = transport; }
     private readonly NativeSessionBackend sessions = new();
+    public async Task<ModuleContracts.Sessions.ExternalContractProfileInspection> InspectWorkTurnContractAsync(CancellationToken token)
+    {
+        using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
+        return await NativeContractInspection.ReadAsync(connection.Client, connection.Version, token);
+    }
     public async Task<IExternalContinuationPlan> PrepareContinuationAsync(string sessionId, CancellationToken token)
     {
         INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);

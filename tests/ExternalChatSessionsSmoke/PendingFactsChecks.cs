@@ -502,6 +502,7 @@ internal static class PendingFactsChecks
         var packageManifest = Path.Combine(Path.GetFullPath(packages), "development-chat", "plugin.json");
         var initialManifest = await File.ReadAllTextAsync(packageManifest, token);
         var initialShape = JsonNode.Parse(initialManifest)!;
+        var initialVersion = initialShape["version"]!.GetValue<string>(); var initialNumber = Version.Parse(initialVersion);
         Check(initialShape["exports"]!.AsArray().Single()!.GetValue<string>() == "development-chat-feature" &&
             initialShape["runtimeMode"]!.GetValue<string>() == "isolated-v1", "Actual export/runtime retained in private fixture");
         var heldEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -521,7 +522,7 @@ internal static class PendingFactsChecks
             var published = false;
             try
             {
-                await runtime.ReloadAsync("development-chat", "1.3.5", _ => { published = true; return Task.CompletedTask; }, TimeSpan.FromMilliseconds(200), token);
+                await runtime.ReloadAsync("development-chat", initialVersion, _ => { published = true; return Task.CompletedTask; }, TimeSpan.FromMilliseconds(200), token);
                 throw new Exception("Expected drain timeout while native cleanup is held");
             }
             catch (OperationCanceledException) { Check(!published && !heldExited.Task.IsCompleted && runtime.Read("development-chat")?.State == "Running", "Cancelled pending HTTP retains generation until actual awaited I/O exits"); }
@@ -529,10 +530,10 @@ internal static class PendingFactsChecks
             await heldExited.Task.WaitAsync(token);
         }
         backend.PendingRead = ct => adapter.PendingFactsAsync("ses_pending", ct);
-        var previousVersion = "1.3.5";
+        var previousVersion = initialVersion;
         for (var cycle = 1; cycle <= 6; cycle++)
         {
-            var nextVersion = "1.3." + (5 + cycle);
+            var nextVersion = $"{initialNumber.Major}.{initialNumber.Minor}.{initialNumber.Build + cycle}";
             var status = await runtime.ReloadAsync("development-chat", previousVersion, async ct =>
             {
                 var next = JsonNode.Parse(initialManifest)!; next["version"] = nextVersion;

@@ -10,6 +10,11 @@
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<own-session-id>' -Command '& ./tests/ExternalChatSessionsSmoke/verify-pending.ps1 -WorkTurn -UiPackagePath D:/Projects/boy-scout/artifacts/opencode-chat-header-1.3.4-dc4184e-20261214-r1/development-chat -Output artifacts/<new-private-output>'
 ```
 
+Source-only1.3.6: `verify-pending.ps1 -ContractInspection` создаёт отдельный private
+output и запускает `--contract-inspection`. Передать `CONTRACT_INSPECTION_OPENAPI_FIXTURE`
+с pinned публичным документом; не live URL. Не устанавливать fixture. DTO/границы и
+недоступность — `docs/workturn-contract-inspection.md`. Это не WorkTurn факты/Ready.
+
 Selector `--workturn` вызывает WorkTurnFactsChecks. Для сохранённого публичного
 OpenAPI задайте `WORKTURN_FACTS_OPENAPI_FIXTURE`; его байты проверяются по pinned
 SHA256. Default generated fixture получает независимый `workturn-schema-golden.json`

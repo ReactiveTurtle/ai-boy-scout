@@ -42,6 +42,9 @@ sealed class ExternalFixture(string directory) : IExternalSessionBackend
     public Task<JsonObject?> ReadPendingIdentityAsync(string id, CancellationToken token) => PendingIdentityRead is { } read ? read(id, token) : ReadAsync(id, token);
     public Func<CancellationToken, Task<ExternalSessionPendingSources>>? PendingRead;
     public Func<CancellationToken, Task<ExternalSessionWorkTurnSources>>? WorkTurnRead;
+    public Func<CancellationToken, Task<ExternalContractProfileInspection>>? ContractRead;
+    public Task<ExternalContractProfileInspection> InspectWorkTurnContractAsync(CancellationToken token) => ContractRead is { } read ? read(token) :
+        Task.FromResult(ExternalContractProfileInspection.Incomplete("InspectionNotSupported"));
     public Func<string, CancellationToken, Task<IExternalContinuationPlan>>? ContinuationPrepare;
     public Task<IExternalContinuationPlan> PrepareContinuationAsync(string id, CancellationToken token) => ContinuationPrepare is { } prepare ? prepare(id, token) :
         Task.FromException<IExternalContinuationPlan>(new NotSupportedException("Owned fixture has no continuation adapter."));

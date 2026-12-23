@@ -409,6 +409,8 @@ internal static class ConditionalContinuationChecks
         // Fault after actual provider acceptance, before owner's ACK save: pure observe sees Submitting, no repost; actual task/leases drain.
         Boundary(); var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var runtime = app.Services.GetRequiredService<IsolatedPluginRuntime>();
+        var manifestPath = Path.Combine(Path.GetFullPath(packages), "development-chat", "plugin.json"); var initial = await File.ReadAllTextAsync(manifestPath, token);
+        var version = JsonNode.Parse(initial)!["version"]!.GetValue<string>(); var initialNumber = Version.Parse(version);
         wrap = p => new HeldPlan(p, held, release); var heldRequest = Request();
         using (var aborted = new CancellationTokenSource())
         {
@@ -416,17 +418,16 @@ internal static class ConditionalContinuationChecks
             await held.Task.WaitAsync(token); Check((await Observe(heldRequest.RequestId)).State == "Sent", "Pure receipt sees exact original while tracked handler still draining");
             aborted.Cancel(); try { using var ignored = await heldCall; Check(false, "Expected HTTP disconnect"); } catch (OperationCanceledException) { Check(true, "Owned HTTP disconnect after native acceptance"); }
             var published = false;
-            try { await runtime.ReloadAsync("development-chat", "1.3.5", _ => { published = true; return Task.CompletedTask; }, TimeSpan.FromMilliseconds(200), token); Check(false, "Expected held generation drain timeout"); }
+            try { await runtime.ReloadAsync("development-chat", version, _ => { published = true; return Task.CompletedTask; }, TimeSpan.FromMilliseconds(200), token); Check(false, "Expected held generation drain timeout"); }
             catch (OperationCanceledException) { Check(!published, "Cancelled conditional HTTP retains private generation until actual I/O cleanup"); }
             finally { release.TrySetResult(); }
             while (!(await Sql($"SELECT Phase FROM external_continuations WHERE RequestId='{heldRequest.RequestId.ToString().ToUpperInvariant()}'")).Contains("Sent")) await Task.Delay(10, token);
         }
         wrap = null;
         // Actual private-generation reload/collection exercises new method JSON/forwarding, not a simulated counter.
-        var manifestPath = Path.Combine(Path.GetFullPath(packages), "development-chat", "plugin.json"); var initial = await File.ReadAllTextAsync(manifestPath, token); var version = "1.3.5";
         for (var cycle = 1; cycle <= 6; cycle++)
         {
-            var nextVersion = "1.3." + (5 + cycle);
+            var nextVersion = $"{initialNumber.Major}.{initialNumber.Minor}.{initialNumber.Build + cycle}";
             var result = await runtime.ReloadAsync("development-chat", version, async ct => { var next = JsonNode.Parse(initial)!; next["version"] = nextVersion; await File.WriteAllTextAsync(manifestPath, next.ToJsonString(), ct); }, TimeSpan.FromSeconds(15), token);
             Check(result.State == "Running" && result.RetiredGenerations == cycle && (await Observe(goodRequest.RequestId)).State == "Sent", "Actual continuation DTO/bridge private collection " + cycle); version = nextVersion;
         }

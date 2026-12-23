@@ -7,6 +7,7 @@ namespace TodoGraph.Plugins.Host;
 internal sealed class IsolatedExternalChatSessions(IsolatedHostScope scope, string pluginId) : IExternalChatSessions
 {
     private IExternalChatSessions Service(string consumer) => consumer == pluginId ? scope.Resolve<IExternalChatSessions>() : throw new InvalidOperationException("External chat consumer не совпадает с вызывающим плагином.");
+    public Task<ExternalChatContractInspection> InspectWorkTurnContractAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) => Service(consumer).InspectWorkTurnContractAsync(pluginId, projectId, linkId, token);
     public Task<ExternalContinuationReceipt> SubmitContinuationAsync(string consumer, Guid projectId, Guid linkId, ExternalContinuationRequest request, CancellationToken token) => Service(consumer).SubmitContinuationAsync(pluginId, projectId, linkId, request, token);
     public Task<ExternalContinuationReceipt> ObserveContinuationAsync(string consumer, Guid projectId, Guid linkId, Guid requestId, CancellationToken token) => Service(consumer).ObserveContinuationAsync(pluginId, projectId, linkId, requestId, token);
     public Task<ExternalChatWorkTurnFacts> WorkTurnFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) => Service(consumer).WorkTurnFactsAsync(pluginId, projectId, linkId, token);

@@ -410,6 +410,7 @@ internal static class WorkTurnFactsChecks
         backend.PendingRead = ct => adapter.PendingFactsAsync("ses_workturn", ct); backend.WorkTurnRead = ct => adapter.WorkTurnFactsAsync("ses_workturn", ct);
         var runtime = app.Services.GetRequiredService<IsolatedPluginRuntime>();
         var manifestPath = Path.Combine(Path.GetFullPath(packages), "development-chat", "plugin.json"); var initial = await File.ReadAllTextAsync(manifestPath, token);
+        var initialVersion = JsonNode.Parse(initial)!["version"]!.GetValue<string>(); var initialNumber = Version.Parse(initialVersion);
         var heldEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var heldRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var heldExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         backend.WorkTurnRead = async ct => { heldEntered.SetResult(); try { await heldRelease.Task; return new(Empty(), good.Terminal); } finally { heldExited.SetResult(); } };
         using (var aborted = new CancellationTokenSource())
@@ -417,16 +418,16 @@ internal static class WorkTurnFactsChecks
             var heldHttp = client.GetAsync(path, aborted.Token); await heldEntered.Task.WaitAsync(token); aborted.Cancel();
             try { using var ignored = await heldHttp; throw new Exception("Expected HTTP cancellation"); } catch (OperationCanceledException) { Check(true, "Owned HTTP cancellation"); }
             var published = false;
-            try { await runtime.ReloadAsync("development-chat", "1.3.5", _ => { published = true; return Task.CompletedTask; }, TimeSpan.FromMilliseconds(200), token); throw new Exception("Expected drain timeout"); }
+            try { await runtime.ReloadAsync("development-chat", initialVersion, _ => { published = true; return Task.CompletedTask; }, TimeSpan.FromMilliseconds(200), token); throw new Exception("Expected drain timeout"); }
             catch (OperationCanceledException) { Check(!published && !heldExited.Task.IsCompleted, "Actual cancelled HTTP retains private generation until I/O cleanup"); }
             finally { heldRelease.TrySetResult(); }
             await heldExited.Task.WaitAsync(token);
         }
         backend.WorkTurnRead = ct => adapter.WorkTurnFactsAsync("ses_workturn", ct);
-        var previousVersion = "1.3.5";
+        var previousVersion = initialVersion;
         for (var cycle = 1; cycle <= 6; cycle++)
         {
-            var nextVersion = "1.3." + (5 + cycle);
+            var nextVersion = $"{initialNumber.Major}.{initialNumber.Minor}.{initialNumber.Build + cycle}";
             var status = await runtime.ReloadAsync("development-chat", previousVersion, async ct => { var next = JsonNode.Parse(initial)!; next["version"] = nextVersion; await File.WriteAllTextAsync(manifestPath, next.ToJsonString(), ct); }, TimeSpan.FromSeconds(15), token);
             Check(status.State == "Running" && status.RetiredGenerations == cycle, "Actual development-chat-feature collection " + cycle);
             Check((await Read()).Complete, "New DTO/generated JSON and bound bridge after collection " + cycle); previousVersion = nextVersion;
