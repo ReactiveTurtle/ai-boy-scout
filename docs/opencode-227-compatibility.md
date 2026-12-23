@@ -1,10 +1,13 @@
-# Fixed OpenCode2.2.7 compatibility — source-only ITR-COMPAT-004
+# Fixed OpenCode2.2.7 compatibility — ITR-COMPAT-004
 
 ## Scope and status
 
 По новому адресному выбору «Да, source-only» добавлен отдельный фиксированный вариант
-наблюдённого2.2.7 для Pending/WorkTurn и G1 preparation. **Не установлен и не является
-разрешением реального POST/продолжения №24/16.** Рабочий host5d2005f/DC1.3.7 не меняется.
+наблюдённого2.2.7 для Pending/WorkTurn и G1 preparation. Затем по отдельному решению
+«Ревью и установка», после whole14 PASS, установлен host source1f4cfe6 и проверены
+GET №24/16: Complete=true, pending=false, terminal Observed у обеих ссылок.
+Это **не разрешение реального POST/продолжения №24/16**. DC1.3.7 не заменялся.
+Операционные доказательства — [release](opencode-227-compatibility-release-2026-12-23.md).
 Владелец — SessionManagement; default public SDK/GET/consumer/plugin1.3.7 без изменений.
 Новый плагин или raw-native путь дублировал бы transport/ownership/read-budget владельца.
 UI отсутствует: это внутренний compatibility adapter, не новый пользовательский экран.

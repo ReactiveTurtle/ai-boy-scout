@@ -159,4 +159,5 @@ limiter/drain и6collections с nonempty деталями. Дополнител�
 
 Следующий отдельно разрешённый [compatibility source patch](opencode-227-compatibility.md)
 не меняет expected inspector: он остаётся сравнением с public snapshot, а не инструментом
-выбора/автоматического принятия supported profile. Source-only patch ещё не установлен.
+выбора/автоматического принятия supported profile. Профиль установлен отдельно:
+[операционная проверка](opencode-227-compatibility-release-2026-12-23.md).
