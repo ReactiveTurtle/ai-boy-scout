@@ -1,6 +1,19 @@
 import { Reads } from './reads.mjs';
 
 export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает ответа', blocked: 'Заблокировано', deferred: 'Отложено', cancelled: 'Отменено', done: 'В main', review: 'Историческая проверка' };
+export const taskGroups = ['Выполняются', 'Ожидают ответа', 'Заблокированы', 'Другие задачи'];
+// Two poll periods; a cached/failed read is never a new confirmation.
+export function nativeConfirmed(detail, now) {
+  const age = now - Date.parse(detail?.value?.observedAt);
+  return !detail?.error && Number.isFinite(age) && age >= 0 && age <= 30000;
+}
+export function taskGroup(task, detail, now, queueError = '') {
+  if (task.status === 'blocked') return 2;
+  if (task.status === 'waiting') return 1;
+  if (task.status !== 'active' || queueError || !nativeConfirmed(detail, now)) return 3;
+  if (detail.value.forms?.length || detail.value.permissions?.length) return 1;
+  return detail.value.state === 'running' ? 0 : 3;
+}
 export function blockSummary(task) {
   const block = task.block, observation = block?.observation;
   if (!block) return 'Причина не опубликована; откройте сессию для проверки.';
@@ -14,14 +27,23 @@ export function blockSummary(task) {
   return Number.isInteger(observation?.position) && observation.position > 0 && Number.isInteger(observation.queuedCount) && observation.queuedCount >= observation.position
     ? `${resource}: ${observation.position} из ${observation.queuedCount}` : `${resource}: позиция не подтверждена`;
 }
-export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval }) {
-  let state = { scope: null, data: null, loading: false, error: '', details: {}, filter: 'current', offset: 0, selected: 0 };
+export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval, now = Date.now }) {
+  let state = { scope: null, data: null, loading: false, error: '', details: {}, filter: 'current', offset: 0, selected: 0, now: now() };
   let generation = 0, views = 0, previews = 0, summaries = 0, timer, disposed = false;
   let requests = new AbortController();
   let reads = new Reads({ concurrency: 2, waiting: 2, capacity: 24, ttl: 5000 });
-  const publish = patch => { state = { ...state, ...patch }; changed(state); };
+  const group = task => taskGroup(task, state.details[task.id], state.now, state.error);
+  const publish = patch => {
+    const selectedId = selected()?.id;
+    state = { ...state, ...patch, now: now() };
+    if (!Object.hasOwn(patch, 'selected') && selectedId != null) {
+      state.selected = rows().findIndex(task => task.id === selectedId);
+    }
+    changed(state);
+  };
   const rows = () => (state.data?.tasks ?? []).filter(task => state.filter === 'all' ||
-    (state.filter === 'current' ? ['new', 'active', 'waiting', 'blocked', 'deferred'].includes(task.status) : task.status === state.filter));
+    (state.filter === 'current' ? ['new', 'active', 'waiting', 'blocked', 'deferred'].includes(task.status) : task.status === state.filter))
+    .sort((left, right) => group(left) - group(right) || right.id - left.id);
   const selected = () => rows()[state.selected];
   const errorText = error => error?.data?.reason ?? error?.message ?? 'Источник недоступен. Повторите чтение.';
   const reset = () => {
@@ -63,17 +85,14 @@ export function createQueueController({ call, changed, openSession, interval = s
     try {
       const data = await call('status', { directory: scope.location.directory, offset: state.offset }, { location: scope.location, signal: requests.signal });
       if (ownGeneration !== generation || disposed) return;
-      const selectedId = selected()?.id;
       publish({ data, loading: false, error: '' });
-      const retained = rows().findIndex(task => task.id === selectedId);
-      publish({ selected: retained >= 0 ? retained : selectedId != null ? -1 : Math.min(state.selected, Math.max(0, rows().length - 1)) });
       preview();
     } catch (error) {
       if (ownGeneration === generation && !disposed) publish({ loading: false, error: errorText(error) });
     }
   };
   return {
-    snapshot: () => state, rows, selected, refresh,
+    snapshot: () => state, rows, selected, refresh, group,
     select(scope) {
       if (JSON.stringify(scope) === JSON.stringify(state.scope)) return;
       reset(); publish({ scope, data: null, loading: false, error: '', details: {}, offset: 0, selected: 0 });

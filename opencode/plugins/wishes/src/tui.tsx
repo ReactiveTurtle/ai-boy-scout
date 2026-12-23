@@ -2,7 +2,7 @@ import { Plugin } from '@opencode/plugin/tui';
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import deployment from '../deployment.json';
 import { Wishes } from './rpc.mjs';
-import { createQueueController, taskStatus, blockSummary } from './tui-controller.mjs';
+import { createQueueController, taskStatus, blockSummary, taskGroups, nativeConfirmed } from './tui-controller.mjs';
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
@@ -22,6 +22,7 @@ export function setupQueueUi(ctx) {
   });
   setState(controller.snapshot());
   const rows = () => { state(); return controller.rows(); };
+  const group = task => { state(); return controller.group(task); };
   const scope = () => {
     const route = ctx.ui.router.current();
     if (route.type !== 'session') return null;
@@ -102,7 +103,11 @@ export function setupQueueUi(ctx) {
         <text fg={info} onMouseDown={event => { event.stopPropagation(); void filter(); }}>{`Фильтр: ${state().filter === 'current' ? 'Текущие' : state().filter === 'all' ? 'Все' : taskStatus[state().filter]} · a`}</text>
         <scrollbox ref={node => { list = node; }} height={22} focusable={false}>
           <Show when={!rows().length}><text fg={muted}>Нет задач на странице. Смените фильтр или страницу.</text></Show>
-          <For each={rows()}>{(task, index) => <box ref={node => { rowNodes.set(task.id, node); }} id={`wish-${task.id}`} flexDirection="column" marginBottom={1}
+          <For each={rows()}>{(task, index) => <>
+            <Show when={index() === 0 || group(rows()[index() - 1]) !== group(task)}>
+              <text fg={muted}><b>{taskGroups[group(task)]}</b></text>
+            </Show>
+            <box ref={node => { rowNodes.set(task.id, node); }} id={`wish-${task.id}`} flexDirection="column" marginBottom={1}
             backgroundColor={state().selected === index() ? ctx.theme.background.raised.high : undefined}
             onMouseDown={event => { if (event.button === 0) { event.preventDefault(); event.stopPropagation(); controller.choose(index()); showDetails(); } }}>
             <text fg={statusColor(task.status)}>{`${state().selected === index() ? '▶ ' : ''}№${task.id} · ${taskStatus[task.status] ?? task.status}`}</text>
@@ -116,9 +121,10 @@ export function setupQueueUi(ctx) {
             </Show>
             <Show when={task.status === 'active'}>
               <Show when={state().details[task.id]?.error}><text fg={warning}>Сессия: Unknown · повторите в подробностях</text></Show>
-              <text fg={muted}>{state().details[task.id]?.value ? `${state().details[task.id]?.error ? 'Последнее подтверждение' : 'Сессия'}: ${state().details[task.id].value.state === 'running' ? 'выполняется' : 'не выполняется'} · ${new Date(state().details[task.id].value.observedAt).toLocaleTimeString()}` : 'Активность сессии не проверена'}</text>
+              <text fg={muted}>{state().details[task.id]?.value ? `${state().error || !nativeConfirmed(state().details[task.id], state().now) ? 'Последнее подтверждение' : 'Сессия'}: ${state().details[task.id].value.state === 'running' ? 'выполняется' : 'не выполняется'} · ${new Date(state().details[task.id].value.observedAt).toLocaleTimeString()}` : 'Активность сессии не проверена'}</text>
+              <Show when={state().details[task.id]?.value && !state().details[task.id]?.error && !nativeConfirmed(state().details[task.id], state().now)}><text fg={warning}>Активность устарела · r Повторить чтение</text></Show>
             </Show>
-          </box>}</For>
+          </box></>}</For>
         </scrollbox>
         <box flexDirection="row" gap={1}>
           <text fg={state().offset ? info : muted} onMouseDown={() => controller.page(-1)}>← p</text>
