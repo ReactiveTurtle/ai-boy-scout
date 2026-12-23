@@ -1,6 +1,6 @@
 # Очередь задач в OpenCode
 
-## Группировка правой очереди — №24 (source, ещё не установлен)
+## Группировка правой очереди — №24 (установлен0.3.7)
 
 Порядок на существующей странице: свежеподтверждённое native-выполнение →
 ожидание ответа/решения → заблокированные → прочие состояния. Назначение, idle,
@@ -36,16 +36,51 @@ R1/R2 PNG не засчитаны: DPI-unaware helper захватывал ли�
 собственного проверенного maximized HWND. Окно/viewport/DPI settings не меняются.
 R3 диагностировал исправление, R4 повторил весь сценарий с настоящими PNG.
 
-Поставка пока не выполнялась. Фактически установлен **0.3.6**:
+Предыдущий установленный baseline **0.3.6**:
 `%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.6-48e52d4c541a3844`, fingerprint
 `48e52d4c541a3844694b18e3b77555991eefa3a325324718f52396c26ac1fd72`.
 Его семь source/manifest файлов совпадают с сохранённым owner commit `ac3c8f9`
 (с нормализацией CRLF), но этот source ещё не включён в main. Он содержит UI №29;
 установка source №24 на базе main0.3.5 удалила бы существующие действия, поэтому
-такое обновление не допускается. Нужен адресный выбор состава перед поставкой:
-сохранить уже установленный baseline0.3.6 и добавить только сортировку №24, без
-новых решений/операций №29, перезапусков или изменения разрешений. Runtime/installed
-sorting и применение во всех открытых клиентах ещё не проверены. №24 не done.
+такое обновление не выполнялось. Человек через `question` выбрал **«Установить0.3.7»**:
+сохранить установленную функциональность22/29 из ac3c8f9, добавить сортировку24,
+разрешить соответствующее объединение файлов, без новых реальных решений29,
+36production, permissions, перезапусков OpenCode/dispatcher/workers и push.
+
+Установлен **0.3.7**: `%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.7-7b2fa9e4bee007f2`.
+Fingerprint `7b2fa9e4bee007f2c4390c0708a87b7b7ee4334ca8031513b561f7c7362131c5`.
+Перед штатной CAS-установкой проверен отдельный неизменяемый staging с тем же
+fingerprint: `artifacts/wish24-package-037`, его native TUI — `wish24-package-037-tui`.
+Owner/RPC/index/read lanes совпадают с прежним установленным baseline (CRLF-normalized).
+14 записанных owner/controller fixtures0.3.6 из ac3c8f9 проверены на mock-данных;
+controller fixture адаптирован только с индексного выбора на ID. Вместе с21проверкой
+очереди, TSX и build — PASS (`wish24-baseline036-regression-r1`). Новые реальные
+inspect/resolveInterrupted не вызывались; original Unknown не повторялся.
+
+Установленные read-only status/detail RPC0.3.7 PASS: `wish24-installed037-rpc`.
+Actual maximized installed TUI PASS: `wish24-installed037-tui`,4PNG просмотрены:
+выполнение24 первым, затем waiting; стабильный обход blocked по typed pending edges,
+реальная мышь/клавиатура, выбор после refresh, существующая сессия без сообщения,
+обе страницы/исторический фильтр. Длинные исходные причины остались как есть —
+это отдельная №28. Не смешивать installed proof с controlled fixture.
+
+Уже открытый WindowsTerminal12932 проверен read-only UIA-инспектором:
+`wish24-existing-terminal-tabs/result.json` и `tab-1.png`. Реальная существовавшая
+вкладка Wish24 показывает новые заголовки групп без reload/restart; исходная
+выбранная вкладка восстановлена. В остальных4просмотренных OpenCode-вкладках
+boy-scout queue отсутствовала; другие проекты не изменялись. Скрытые/недоступные
+сервисы или другие пользовательские профили не выдаются за проверенные клиенты.
+Общий `/api/location/reload` **не вызывался**: фактический контракт отменяет pending
+forms/permissions всех loaded locations, что не входит в разрешение №24.
+
+```powershell
+# Через invoke-verify со своим SessionId, новый proof-directory:
+node tests/OpenCodeWishes/recorded-baseline-tests.mjs artifacts/my-baseline-regression
+node tests/OpenCodeWishes/grouped-queue-installed.mjs artifacts/my-installed-grouping ses_d778488d0ffe54HRkVNDnG5euf
+# Уже открытое maximized/foreground окно: только выбор вкладок/чтение, без ввода;
+# ProcessId нужно получить заново, нельзя подставлять произвольное окно:
+./tests/OpenCodeWishes/inspect-open-queue-tabs.ps1 -Output artifacts/my-open-tabs -TerminalProcessId 12932
+```
 
 Прежний interrupted request `1311643ccc724d7297e72695328edb3b` не повторялся;
 original receipt и Unknown сохранены. Уже выполненное18Dec адресное решение владельца

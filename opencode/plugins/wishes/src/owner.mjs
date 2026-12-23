@@ -15,9 +15,35 @@ export async function command(file, args, { cwd, signal }) {
 }
 
 const makeReads = () => ({ access: new Reads({ ttl: 10000 }), queue: new Reads({ ttl: 5000 }), sessions: new Reads({ concurrency: 2, ttl: 10000 }) });
+// One active inspection/decision per actual repository, zero queued jobs. Shared
+// across location instances and reload generations, never a cache of writes.
+const operationLanes = globalThis[Symbol.for('boy-scout-wishes.operation-lanes.v1')] ??= new Set();
+const requestIdValid = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+const revisionValid = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const resolutionView = (value, originalId) => {
+  if (value === null || value === undefined) return null;
+  if (!requestIdValid(value.requestId) || value.requestId !== originalId)
+    throw new Error('Неверный исходный ID в ответе решения. Восстановите чтение владельца; команду не повторять.');
+  return {
+    requestId: value.requestId, resolvedAt: value.resolvedAt, warning: value.warning,
+    decision: value.decision, outcome: value.outcome, historicalScopeProven: value.historicalScopeProven,
+  };
+};
+export function validateOperationInput(input, write = false) {
+  const fields = ['directory', 'taskId', 'requestId', ...(write ? ['expectedRevision', 'reason', 'acceptUnknownScope', 'confirmed'] : [])];
+  if (!input || Object.keys(input).some(key => !fields.includes(key)) ||
+      !Number.isSafeInteger(input.taskId) || input.taskId < 1 || input.taskId > 999999 ||
+      typeof input.directory !== 'string' || !isAbsolute(input.directory) ||
+      !requestIdValid(input.requestId)) throw new Error('Нужны рабочая копия, номер задачи и исходный ID операции (32 lowercase hex).');
+  if (write && (!revisionValid(input.expectedRevision) ||
+      typeof input.reason !== 'string' || !input.reason.trim() || input.reason.length > 2000 ||
+      input.acceptUnknownScope !== true || input.confirmed !== true))
+    throw new Error('Нужны свежая проверка (revision: 64 lowercase hex), причина до 2000 символов и явное подтверждение неизвестного scope.');
+}
 export function makeOwner(root, run = command, shared = makeReads()) {
   if (!isAbsolute(root)) throw new Error('Настройте абсолютный repositoryRoot плагина.');
   const { access, queue, sessions } = shared;
+  const pendingOperations = new Set();
   const allowed = directory => access.get(normalize(directory), async signal => {
     if (typeof directory !== 'string' || !isAbsolute(directory)) throw new Error('Нужна рабочая копия проекта.');
     const args = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
@@ -35,7 +61,86 @@ export function makeOwner(root, run = command, shared = makeReads()) {
       throw new Error('Неизвестный формат очереди. Проверьте wishes.ps1.');
     return data;
   });
+  const cli = async (action, args = []) => {
+    try { return JSON.parse(await run('pwsh',
+      ['-NoProfile', '-File', join(root, 'scripts/wishes.ps1'), action, ...args, '-Json'], { cwd: root })); }
+    catch (error) { throw new Error(`${action}: ${error.message} Восстановите доступ к canonical wishes.ps1 и исходным receipts; затем повторите проверку исходного ID. Команду не повторять.`); }
+  };
+  const withOperation = async (input, write, work) => {
+    validateOperationInput(input, write);
+    const rootLane = `root:${normalize(await realpath(root))}`;
+    if (operationLanes.has(rootLane)) throw new Error('Проверка или решение уже выполняется. Дождитесь результата и повторите чтение.');
+    operationLanes.add(rootLane);
+    let repository;
+    let admitted = false;
+    try {
+      // Deliberately uncached: neither old location admission nor a package version
+      // proves what the current canonical queue owner supports. Admission happens
+      // before subprocesses so competing requests cannot fan out Git processes.
+      const expected = await run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root });
+      const actual = await run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: input.directory });
+      const canonical = await run('git', ['rev-parse', '--show-toplevel'], { cwd: root });
+      repository = normalize(await realpath(expected));
+      if (repository !== normalize(await realpath(actual)) || normalize(await realpath(canonical)) !== normalize(await realpath(root)))
+        throw new Error('Очередь доступна только проекту-владельцу и его worktree. Восстановите repositoryRoot.');
+      if (operationLanes.has(repository)) throw new Error('Проверка или решение уже выполняется. Дождитесь результата и повторите чтение.');
+      operationLanes.add(repository); admitted = true;
+      const current = await cli('status', ['-Limit', '1']);
+      if (current.contract !== 'wish-queue-status-v1' ||
+          current.capabilities?.operationReconciliation !== 'workspace-reconciliation-v1' ||
+          (write && current.capabilities?.operationResolution !== 'workspace-interruption-resolution-v1'))
+        throw new Error('Canonical wishes.ps1 не поддерживает эту операцию. Обновите владельца очереди штатным путём и повторите проверку.');
+      const tasks = await cli('list', ['-Id', String(input.taskId)]);
+      const task = Array.isArray(tasks) && tasks.length === 1 ? tasks[0] : null;
+      const key = `wish-${String(input.taskId).padStart(6, '0')}`;
+      const tree = join(resolve(root, '..'), `${resolve(root).split(/[\\/]/).at(-1)}-${key}`);
+      if (!task || task.Id !== input.taskId || !/^ses_[a-zA-Z0-9]+$/.test(task.Session ?? '') ||
+          task.Branch !== `wishes/${key}` || normalize(task.Worktree) !== normalize(tree) ||
+          (await run('git', ['branch', '--show-current'], { cwd: tree })) !== task.Branch ||
+          task.LockOperations?.filter(item => item.requestId === input.requestId).length !== 1)
+        throw new Error('Исходная задача, сессия, worktree, ветка или операция не подтверждены. Восстановите identity у владельца очереди и повторите чтение.');
+      const args = ['-Id', String(task.Id), '-Session', task.Session, '-RequestId', input.requestId];
+      return await work(task, args, current.capabilities);
+    } finally { if (admitted) operationLanes.delete(repository); operationLanes.delete(rootLane); }
+  };
+  const trackOperation = work => {
+    const pending = work(); pendingOperations.add(pending);
+    pending.then(() => pendingOperations.delete(pending), () => pendingOperations.delete(pending));
+    return pending;
+  };
+  const inspect = async (task, args, capabilities) => {
+    const proof = await cli('inspect-operation', args);
+    if (proof.requestId !== args.at(-1) || !revisionValid(proof.revision) || !proof.checkedAt ||
+        typeof proof.transitionAllowed !== 'boolean') throw new Error('Неверный ответ inspect-operation. Восстановите чтение владельца; не повторяйте команду.');
+    return { taskId: task.Id, requestId: proof.requestId,
+      command: task.LockOperations.find(item => item.requestId === proof.requestId).command,
+      revision: proof.revision, checkedAt: proof.checkedAt, executionState: proof.executionState, outcome: proof.outcome,
+      reasonCode: proof.reasonCode, message: proof.message, nextAction: proof.nextAction,
+      transitionEligible: proof.transitionEligible, transitionAllowed: proof.transitionAllowed, transitionBasis: proof.transitionBasis,
+      lastResolution: resolutionView(proof.lastResolution, proof.requestId),
+      canResolve: capabilities.operationResolution === 'workspace-interruption-resolution-v1' &&
+        proof.reasonCode === 'LegacyScopeIncomplete' && !proof.lastResolution };
+  };
   return {
+    inspectOperation(input) { return trackOperation(() => withOperation(input, false, (task, args, caps) => inspect(task, args, caps))); },
+    resolveInterrupted(input) { return trackOperation(() => withOperation(input, true, async (task, args, caps) => {
+      const fresh = await inspect(task, args, caps);
+      if (fresh.revision !== input.expectedRevision) throw new Error('Наблюдение изменилось. Повторите проверку исходного ID и подтвердите решение заново; запись не отправлялась.');
+      if (!fresh.canResolve) throw new Error('Закрытие недоступно: допустим только нерешённый LegacyScopeIncomplete. Повторите проверку; остальные guards не отменяются.');
+      // No caller signal: leaving the panel cannot kill/replay an accepted write.
+      // A transport/parse failure after dispatch is explicitly uncertain, never retried.
+      try {
+        const value = await cli('resolve-interrupted', [...args, '-ExpectedRevision', fresh.revision,
+          '-Reason', input.reason, '-AcceptUnknownScope']);
+        if (value.requestId !== input.requestId || value.decision !== 'InterruptedUnknown' ||
+            value.outcome !== 'Unknown' || value.historicalScopeProven !== false || !value.resolvedAt)
+          throw new Error('Неполный ответ решения.');
+        return { state: 'confirmed', resolution: resolutionView(value, input.requestId) };
+      } catch {
+        return { state: 'unconfirmed', resolution: null };
+      }
+    })); },
+    async drainOperations() { for (const pending of pendingOperations) await pending.catch(() => {}); },
     async status({ directory, offset = 0 }) {
       await allowed(directory);
       return snapshot(offset);
