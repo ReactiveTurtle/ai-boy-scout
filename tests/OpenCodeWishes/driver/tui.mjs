@@ -23,6 +23,13 @@ export default Plugin.define({ id: 'wishes-tui-proof', async setup(ctx) {
       if (control[method === 'status' ? 'failStatus' : 'failDetail']) throw new Error(`Own controlled ${method} read failure; retry`);
       await new Promise(resolve => setTimeout(resolve, Math.max(0, Math.min(5000, control[`${method}Delay`] ?? 0))));
       const snapshot = JSON.parse(await readFile(join(root, 'projection.json'), 'utf8'));
+      // Only the explicit owned projection fixture uses a moving source clock.
+      // It can deliberately age native evidence without waiting a real minute.
+      if (fixture.freshTimestamps) {
+        snapshot.status.observedAt = new Date().toISOString();
+        if (snapshot.details[input.taskId]) snapshot.details[input.taskId].observedAt =
+          new Date(Date.now() - (control.staleDetail ? 60000 : 0)).toISOString();
+      }
       if (method === 'detail') return snapshot.details[input.taskId];
       const offset = input.offset ?? 0;
       return { ...snapshot.status, tasks: snapshot.status.tasks.slice(offset, offset + 20), total: snapshot.status.tasks.length,

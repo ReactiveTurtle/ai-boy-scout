@@ -6,6 +6,7 @@ import { createQueueController, taskStatus, blockSummary, dependencyObservation,
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
+const nativeStateText = (value: string) => ({ running: 'выполняется', idle: 'не выполняется' }[value] ?? 'Unknown');
 // The same registration is used by the real plugin and the explicit, read-only
 // owned-client fixture. No production fixture option or RPC write is introduced.
 export function setupQueueUi(ctx) {
@@ -122,7 +123,7 @@ export function setupQueueUi(ctx) {
             </Show>
             <Show when={task.status === 'active'}>
               <Show when={state().details[task.id]?.error}><text fg={warning}>Сессия: Unknown · повторите в подробностях</text></Show>
-              <text fg={muted}>{state().details[task.id]?.value ? `${!queueConfirmed() || !nativeConfirmed(state().details[task.id], state().now) ? 'Последнее подтверждение' : 'Сессия'}: ${state().details[task.id].value.state === 'running' ? 'выполняется' : 'не выполняется'} · ${new Date(state().details[task.id].value.observedAt).toLocaleTimeString()}` : 'Сессия: Unknown · активность не проверена'}</text>
+              <text fg={muted}>{state().details[task.id]?.value ? `${!queueConfirmed() || !nativeConfirmed(state().details[task.id], state().now) ? 'Последнее подтверждение' : 'Сессия'}: ${nativeStateText(state().details[task.id].value.state)} · ${new Date(state().details[task.id].value.observedAt).toLocaleTimeString()}` : 'Сессия: Unknown · активность не проверена'}</text>
               <Show when={state().details[task.id]?.value && !state().details[task.id]?.error && !nativeConfirmed(state().details[task.id], state().now)}><text fg={warning}>Сессия: Unknown · активность устарела · r Повторить чтение</text></Show>
             </Show>
           </box></>}</For>
@@ -217,7 +218,7 @@ export function setupQueueUi(ctx) {
           <Show when={detail()?.loading && !detail()?.value}><text>◌ Чтение выбранной сессии</text></Show>
           <Show when={detail()?.error}><text fg={errorColor}>Сессия: {detail().error} · s — повторить</text></Show>
           <Show when={detail()?.value}>{value => <>
-            <text fg={value().state === 'running' ? info : muted}>Сессия {value().state === 'running' ? 'выполняется' : 'сейчас не выполняется'} · {new Date(value().observedAt).toLocaleTimeString()}</text>
+            <text fg={value().state === 'running' ? info : muted}>{`${!queueConfirmed() || !nativeConfirmed(detail(), state().now) ? 'Последнее подтверждение сессии' : 'Сессия'}: ${nativeStateText(value().state)} · ${new Date(value().observedAt).toLocaleTimeString()}`}</text>
             <For each={value().permissions}>{(item: any) => <text fg={warning}>! Требуется разрешение: {item.text}</text>}</For>
             <For each={value().forms}>{(item: any) => <text fg={warning}>? Вопрос: {item.text}</text>}</For>
             <Show when={value().lastMessage}><text fg={muted}>Последнее сообщение агента:</text><text fg={text}>{value().lastMessage}</text></Show>

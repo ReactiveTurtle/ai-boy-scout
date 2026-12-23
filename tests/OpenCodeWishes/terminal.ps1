@@ -72,6 +72,7 @@ public static class OwnedWishTerminal {
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window,out WINRECT rect);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window,ref POINT point);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CreateFile(string name,uint access,uint share,IntPtr security,uint creation,uint flags,IntPtr template);
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetConsoleScreenBufferInfo(IntPtr handle,out INFO info);
@@ -117,6 +118,14 @@ public static class OwnedWishTerminal {
 [OwnedWishTerminal]::FreeConsole() | Out-Null
 if (![OwnedWishTerminal]::AttachConsole([uint32]$process.Id)) { throw "Cannot attach to the owned TUI console: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
 $window=[OwnedWishTerminal]::GetConsoleWindow()
+$previousDpi=[IntPtr]::Zero
+# Physical capture/pointer coordinates must agree with the renderer on scaled
+# displays. This changes only this helper's coordinate interpretation, never the
+# owned window bounds, terminal size, viewport or desktop scaling settings.
+if ($Action -eq 'Capture' -or ($Action -eq 'Mouse' -and $RealPointer)) {
+    $previousDpi=[OwnedWishTerminal]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
+    if ($previousDpi -eq [IntPtr]::Zero) { [OwnedWishTerminal]::FreeConsole() | Out-Null; throw 'Cannot obtain physical coordinates for the owned window.' }
+}
 # UI automation must not leave the PowerShell helper attached to the live TUI:
 # ConsoleHost output/teardown can overwrite its screen and disturb mouse state.
 if ($Action -eq 'Capture' -or ($Action -eq 'Mouse' -and $RealPointer)) { [OwnedWishTerminal]::FreeConsole() | Out-Null }
@@ -156,7 +165,10 @@ try {
             if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { throw 'Owned TUI lost foreground before hover capture.' }
         }
         Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-        $screen=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $screen=[System.Windows.Forms.Screen]::FromHandle($window).Bounds
+        @{window=$window.ToInt64();maximized=[OwnedWishTerminal]::IsZoomed($window);foreground=[OwnedWishTerminal]::GetForegroundWindow().ToInt64();
+          capture=@{x=$screen.X;y=$screen.Y;width=$screen.Width;height=$screen.Height};coordinateMode='PerMonitorV2'} |
+          ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 "$StatePath.window.json"
         $image=[Drawing.Bitmap]::new($screen.Width,$screen.Height)
         $graphics=[Drawing.Graphics]::FromImage($image)
         try { $graphics.CopyFromScreen($screen.Location,[Drawing.Point]::Empty,$screen.Size); $image.Save([IO.Path]::GetFullPath($Output),[Drawing.Imaging.ImageFormat]::Png) }
@@ -199,4 +211,7 @@ try {
 } catch {
     [IO.File]::WriteAllText("$StatePath.error.txt",$_.Exception.Message)
     throw
-} finally { [OwnedWishTerminal]::FreeConsole() | Out-Null }
+} finally {
+    if ($previousDpi -ne [IntPtr]::Zero) { [OwnedWishTerminal]::SetThreadDpiAwarenessContext($previousDpi) | Out-Null }
+    [OwnedWishTerminal]::FreeConsole() | Out-Null
+}
