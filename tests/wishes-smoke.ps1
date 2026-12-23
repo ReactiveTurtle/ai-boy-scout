@@ -31,6 +31,7 @@ try {
     if ((Test-Path $w.Worktree) -or (git -C $repo branch --list $w.Branch) -or (& $cli list -Status done).Commit -ne $tip -or (git -C $repo rev-parse main) -ne $tip) { throw 'Integration' }
     $pool="$repo/scripts/wish-pool.ps1"
     Copy-Item "$PSScriptRoot/../scripts/wish-pool.ps1" $pool
+    Copy-Item "$PSScriptRoot/../scripts/wish-pool-corrections.ps1" "$repo/scripts/wish-pool-corrections.ps1"
     git -C $repo add scripts
     git -C $repo commit -qm pool
     $calls=[Collections.Generic.List[string]]::new()

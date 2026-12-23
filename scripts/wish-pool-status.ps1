@@ -192,7 +192,7 @@ function Get-WishPoolStatus {
     if ($Status -and $Status -notin @('new','active','waiting','blocked','deferred','cancelled','review','done')) { throw 'Неизвестный статус очереди.' }
     $directory=Join-Path $Root '.agent-work/wishes'
     $statusPath=Join-Path $directory 'pool.status'
-    $processor=[ordered]@{state='Stopped';pid=$null;updatedAt=$null;issues=@();error=$null;paused=[IO.File]::Exists((Join-Path $directory 'pool.paused'))}
+    $processor=[ordered]@{state='Stopped';pid=$null;updatedAt=$null;issues=@();error=$null;paused=[IO.File]::Exists((Join-Path $directory 'pool.paused'));correctionPhase=$null;correctionCursor=$null;correctionSchedulingSource=$null}
     $busy=$false; $lease=$null
     try {
         if ([IO.File]::Exists((Join-Path $directory 'pool.lock'))) {
@@ -204,6 +204,11 @@ function Get-WishPoolStatus {
             $heartbeat=[IO.File]::ReadAllText($statusPath)|ConvertFrom-Json -DateKind String
             $updated=[DateTimeOffset]::Parse($heartbeat.updated)
             $processor.pid=$heartbeat.pid; $processor.updatedAt=$updated; $processor.issues=@($heartbeat.issues)
+            if ($heartbeat.correctionSchedulingSource -ceq 'wish-correction-dispatcher-source-v1') {
+                $processor.correctionSchedulingSource=$heartbeat.correctionSchedulingSource
+                $processor.correctionCursor=$heartbeat.correctionCursor
+                $processor.correctionPhase=$heartbeat.correctionPhase
+            }
             $process=Get-Process -Id $heartbeat.pid -ErrorAction SilentlyContinue
             $alive=$process -and $process.ProcessName -in @('pwsh','powershell') -and $process.StartTime.ToUniversalTime() -le $updated.UtcDateTime
             if ($busy -and $alive) {

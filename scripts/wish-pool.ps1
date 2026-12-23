@@ -19,6 +19,9 @@ function Api($route,$body) {
     return $r
 }
 function StartWish($task,$slot) {
+    if (Test-WishPoolPaused) { return }
+    $task=Get-WishPoolOrdinaryRecord $task @('new')
+    if (!$task -or (Test-WishPoolPaused)) { return }
     $ticket='pool-'+[guid]::NewGuid().ToString('N')
     $job=& $cli claim -Id $task.Id -Agent $slot -Session $ticket
     $model=@{providerID='openai';id='gpt-6.1-sol'}
@@ -37,6 +40,8 @@ $($job.Description)
     Api "/api/session/$($s.id)/prompt" @{text=$text} | Out-Null
 }
 function WatchWish($job) {
+    $job=Get-WishPoolOrdinaryRecord $job @('active')
+    if (!$job) { return }
     if ($job.ResumeDelivery.state -in @('Prepared','Sending','Unknown')) { ReconcileWishDelivery $job; return }
     $sid=$job.Session
     if ($sid -cnotmatch '^ses_[a-zA-Z0-9]+$') { throw "Незавершённое резервирование №$($job.Id): проверьте worktree и привязку bind" }
@@ -53,7 +58,7 @@ function WatchWish($job) {
     if ($null -eq $running -or $running.$sid) { return }
     if ((Api "$path/form").data -or (Api "$path/permission").data -or (Api "$path/inbox").data) { return }
     $fresh=& $cli list -Id $job.Id
-    if ($fresh.Status -ne 'active' -or $fresh.Session -cne $sid -or (Api "$path/message?limit=1&order=desc").data[0].id -cne $idle.id) { return }
+    if ($fresh.Status -ne 'active' -or $fresh.Session -cne $sid -or (Test-WishPoolCorrectionFence $fresh) -or (Api "$path/message?limit=1&order=desc").data[0].id -cne $idle.id) { return }
     $receipt=Join-Path $dir "$sid.nudged"
     if (!$retry -or (Test-Path $receipt)) {
         & $cli wait -Id $job.Id -Session $sid | Out-Null
@@ -80,6 +85,8 @@ function GetDependencySession($job) {
     return $last[0].id
 }
 function ReconcileWishDelivery($job) {
+    $job=Get-WishPoolOrdinaryRecord $job @('active','blocked')
+    if (!$job) { return }
     # Never repeat a possibly entered POST. Prepared is separately recoverable:
     # the Sending transition is persisted before entering native transport.
     # Native supports caller-assigned msg_ IDs and reading that original message.
@@ -103,6 +110,8 @@ function ReconcileWishDelivery($job) {
     throw "№$($job.Id): сверить исходную доставку $($job.ResumeDelivery.id); новая отправка запрещена. Слот сохранён, поскольку выполнение не исключено."
 }
 function ResumeDependencyWish($job) {
+    $job=Get-WishPoolOrdinaryRecord $job @('blocked')
+    if (!$job) { return }
     if ($job.Block.kind -ne 'wish-dependency' -or ($job.ResumeDelivery -and $job.ResumeDelivery.blockId -ceq $job.Block.id)) { return }
     $observed=& $cli observe-block -Id $job.Id -Session $job.Session -ExpectedBlock $job.Block.id
     $check=$observed.Block.observation
@@ -117,6 +126,8 @@ function ResumeDependencyWish($job) {
     SendPreparedWish $prepared
 }
 function SendPreparedWish($prepared) {
+    $prepared=Get-WishPoolOrdinaryRecord $prepared @('active','blocked')
+    if (!$prepared) { return }
     $job=$prepared;$attempted=$false
     try {
         if ((GetDependencySession $prepared) -cne $prepared.ResumeDelivery.idleMessage) {
@@ -142,17 +153,23 @@ catch [IO.IOException] {
 }
 try {
     if ((Test-Path -LiteralPath $pausedFile) -or (Test-Path -LiteralPath $stopFile)) { return }
+    . (Join-Path $PSScriptRoot 'wish-pool-corrections.ps1')
+    $script:correctionCursor=Read-WishPoolCorrectionCursor
+    $script:correctionPhase=$null
     do {
         if ((Test-Path -LiteralPath $pausedFile) -or (Test-Path -LiteralPath $stopFile)) { break }
         $issues=@()
         try {
+            try { Invoke-WishPoolCorrectionPass } catch { $issues+=$_.Exception.Message }
             foreach ($job in (& $cli list -Status active)) {
+                if (Test-WishPoolPaused) { break }
                 if ($job.Agent -match '^pool-[123]$') {
                     try { WatchWish $job } catch { $issues+=$_.Exception.Message }
                 }
             }
             # Older blocked work gets any free interchangeable slot before new claims.
             foreach ($job in (& $cli list -Status blocked | Sort-Object Id)) {
+                if (Test-WishPoolPaused) { break }
                 if ($job.Agent -match '^pool-[123]$') {
                     try { ResumeDependencyWish $job } catch { $issues+=$_.Exception.Message }
                 }
@@ -161,16 +178,16 @@ try {
             $free=@('pool-1','pool-2','pool-3' | Where-Object { $active.Agent -notcontains $_ })
             $resourceWaits=@(& $cli list -Status blocked | Where-Object { $_.Block.kind -in @('build-test.lock','todograph-update.lock') })
             $room=[Math]::Min(3-$active.Count,9-$active.Count-$resourceWaits.Count)
-            if ($room -gt 0) {
+            if ($room -gt 0 -and !(Test-WishPoolPaused)) {
                 foreach ($job in (& $cli list -Status new | Sort-Object Id | Select-Object -First $room)) {
-                    if (Test-Path $stopFile) { break }
+                    if (Test-WishPoolPaused) { break }
                     StartWish $job $free[0]
                     $free=@($free | Select-Object -Skip 1)
                 }
             }
         } catch { $issues+=$_.Exception.Message }
-        $state=@{pid=$PID;updated=[DateTimeOffset]::UtcNow;issues=$issues} | ConvertTo-Json -Compress
-        [IO.File]::WriteAllText("$dir/pool.status",$state)
+        Publish-WishPoolHeartbeat
+        $state=[IO.File]::ReadAllText((Join-Path $dir 'pool.status'))
         if ($Once) { $state; if ($issues) { throw $issues[0] }; break }
         Start-Sleep -Seconds 30
     } until (Test-Path $stopFile)

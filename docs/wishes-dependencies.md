@@ -1,5 +1,71 @@
 # Ожидание зависимостей очереди — №13
 
+## Q3 source: bounded fair dispatcher для зарегистрированных correction intents
+
+Исходный владелец — единственный project dispatcher `wish-pool.ps1`, singleton
+`pool.lock` сохраняется. Read-only плагин не владеет admission. Это source/private
+срез, не разрешение на реальную установку, Start или регистрацию intent: требуется
+реальное адресное поручение с областью и отдельные применимые compatibility/operational
+gates. Разрешение конкретной сессии не становится глобальным grant в этом документе.
+
+На проход выбирается **один candidate и одна логическая canonical Q2 phase**.
+Requested(blocked)/PublicationInterrupted → prepare-correction; Prepared/Sending/
+Unknown/RollbackInterrupted → correction-delivery. Sending/Unknown означает только
+original receipt GET у Q2 owner, не retry POST. Prepare link+facts и delivery facts+POST
+не разделяются 30-секундным tick: целая bounded phase исполняется одним последовательным
+`pwsh` child с ArgumentList и original Id/Session/CorrectionId/HistoryCount/revision,
+заново прочитанными из публичного owner list. Pool не создаёт intents и не решает obsolete
+edge, не принимает Ready/LLM/native testimony, не вызывает HTTP/provider для коррекций.
+
+Fairness — ordinal key (numeric Id padded + original correction GUID), round robin по
+всем текущим eligible phases, включая Unknown. Cursor в existing `pool.status` сохраняется
+после выбора даже при отказе/CAS mismatch; при рестарте читается с проверкой GUID/формата,
+при отсутствии/повреждении начинается deterministic первый круг. Никаких исключений по
+конкретным номерам задач, active-first starvation или дополнительных фоновых workers.
+3active/9issued/session/operation/receipt/slot/strictIdle/CAS остаются у canonical Q2 owner.
+
+Любая pending correction защищена до legacy WatchWish/ReconcileWishDelivery/
+ResumeDependencyWish/SendPreparedWish, даже если не выбрана в этом проходе. Fresh owner
+record перечитывается перед входом в legacy путь. Sent не расходует candidate budget
+повторным GET каждый tick и не становится wait/nudge по native Running/Idle/тексту:
+ждёт настоящего owner transition/new owned lifecycle. ClosedNotSent/local-no-submit
+не превращаются в ordinary dependency resume или новую попытку. Requested waiting с
+WaitReturnState ждёт человека; forms/permissions не отвечаются. Invalid/non-null
+inconsistent data — явная диагностика/fail-closed. Q1 Closed и HandedOff не являются
+вечным fence для обычной работы. Остальной legacy native flow не мигрируется этим срезом.
+
+### Child lifecycle / heartbeat / Stop / продолжение
+
+Pool держит singleton lease на всю original CLI phase, последовательно дренирует оба
+redirected streams (capture каждого ≤65536chars, переполнение не мешает drain), публикует
+heartbeat примерно раз в секунду и ждёт **исходный child terminal**. Нет kill/timeout→
+NotSent/нового GUID/повторной phase из ошибки stdout. Ошибка/отсутствие результата —
+диагностический Unknown, не изменение queue outcome; authoritative state снова читается
+только у Q2 owner. Неизвестный command outcome никогда не освобождает reservation.
+
+Stop/pause проверяется перед phase и перед ordinary claim. Если pause пришла после
+возможного submit, исходная phase завершается; затем новых phase/claims нет. Stop не
+останавливает workers. Once — ровно один проход. На обычном продолжении и восстановлении
+нужно сохранить original request/correction IDs и читать owner state; не повторять POST
+или чужую Unknown operation. Новый singleton может сделать только поддержанную owner phase.
+Старый PID/файл не доказывают завершение. При timeout штатного Stop сначала проверяется
+исходный статус/lease; это не permission на kill или второй pool.
+
+`pool.status` сохраняет прежние pid/updated/issues, добавляет source marker
+`correctionSchedulingSource=wish-correction-dispatcher-source-v1`, cursor и bounded
+`correctionPhase` (original identity, action, queued/executing/terminal/error, child PID,
+request ID, stopObserved). Public status передаёт их внутри processor. Heartbeat updated
+означает жизнь владельца, **не свежесть native facts**: sourceCheckedAt берётся только из
+owner projection и не меняется от таймера. Source marker не installed/native Ready.
+
+При отдельно разрешённой поставке/передаче владельца соблюдать existing Info/Stop/Start
+контракт, дождаться освобождения original singleton lease/child terminal; не останавливать
+worker sessions и не запускать второй ручной пул. Точный состав update/restart/registration
+должен соответствовать адресному поручению и gates. Сам этот документ не разрешает
+host/plugin install, OpenCode restart, ответы на permissions или real intents. UI compact
+reasons/ordering принадлежат отдельному согласованному UI workflow; scheduler не задаёт
+операторскую последовательность регистрации конкретных номеров.
+
 ## Q2 source: owner lifecycle, без включения dispatcher
 
 Статус этого среза: исходники и частные проверки; не установленная возможность,
@@ -86,7 +152,7 @@ Known NotSent требует durable original Journal receipt, известно�
 вложенных archives. Unknown не допускает replacement. Q1 cancel/defer Closed не
 мигрируется. История/оригинальные ResumeDelivery/operations/resolutions не переписываются.
 
-Q3 selection/WatchWish/admission loop намеренно не изменены. Нельзя объявлять source
+Сам Q2 не выбирает кандидатов: Q3 source loop описан выше. Нельзя объявлять source
 готовым для реальных intents до независимой проверки и отдельной поставки/операционной
 проверки. При unavailable/Invalid сохранять original IDs и evidence; не обходить owner,
 не использовать legacy delivery, новый UUID, provider APIs или перезапуск как retry.
