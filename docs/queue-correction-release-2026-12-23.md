@@ -100,10 +100,10 @@ builds, штатные updates и текущие read-only operational checks. �
 и native conditional submit/E2E, native CAS/Jobs/handles/SDK512 не выполнялись.
 Исходный отказ от G1 bypass reproduction сохранён.
 
-Canonical dispatcher Stop/Start, второй pool, реальные intents №24/16, prepare/delivery,
+В рамках release-поручения canonical dispatcher Stop/Start, второй pool, реальные intents №24/16, prepare/delivery,
 prompts/claims, permissions/AInbox, Recover/baseline registration, OpenCode restart/reload,
 push/remote и изменения UI №24/28 не выполнялись. Installed source Q3 не доказывает,
-что ранее запущенный dispatcher перечитал код; этот lifecycle остаётся отдельным этапом.
+что ранее запущенный dispatcher перечитал код; отдельный последующий этап описан ниже.
 Все original receipts/logs/staging/backups сохранены; global queue byte invariance
 не заявляется. Непроверенные OpenCode-клиенты не объявляются обновлёнными.
 
@@ -114,3 +114,26 @@ DTO observations и ограничения — в `report.md` этой папк�
 Документ сверён с исходными receipts, updater Status и сохранёнными installed DTO.
 Он фиксирует проверенную установку в указанном объёме, не готовность всей автономной
 цепочки. Исходники релиза сохранены в `5a59765c`; публикация в remote не выполнялась.
+
+## Последующий однократный handoff dispatcher
+
+После сверки release evidence и локального коммита `d5525d9` выполнены ровно один
+штатный `wish-pool-task.ps1 -Action Stop` и один `-Action Start` из основной копии.
+Перед остановкой проверены точные action/WorkingDirectory задания Планировщика,
+canonical Running/не paused, отсутствие correction-записей и пустые три слота.
+Stop дождался освобождения singleton lease; перед Start canonical status подтвердил
+паузу и отсутствие Running. Kill/остановки worker-сессий не выполнялись.
+
+Операционная проверка `2026-12-23T10:35:15.3372758Z` подтвердила:
+
+- новый единственный canonical процесс `75736` вместо `87840`;
+- `processor.state=Running`, `paused=false`, свежий heartbeat `10:35:06.3731606Z`;
+- `correctionSchedulingSource=wish-correction-dispatcher-source-v1`, issues пусты;
+- ID/status/session/correction всех 37 записей совпали с pre-Stop snapshot,
+  correction-записей по-прежнему нет, три слота пусты.
+
+Это operational proof передачи singleton и загрузки Q3, не свежесть native facts,
+не admission №24/16 и не побайтовое равенство mutable очереди. Неполные WorkTurnFacts
+остаются блокером. Повторный Stop/Start, intents, prompts и OpenCode restart не выполнялись.
+Исходный intent, terminal Stop/Start и before/after projections сохранены в
+`C:/Users/denis.aktuganov/AppData/Local/Temp/opencode/queue-audit-20261221-a81c7e/queue-correction-dispatcher-handoff/`.
