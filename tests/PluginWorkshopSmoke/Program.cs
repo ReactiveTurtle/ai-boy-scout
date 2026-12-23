@@ -530,6 +530,12 @@ sealed class WorkshopExecutor : IDevelopmentExecutorAgent
             !autonomy.Contains("even when every check mismatches") || !autonomy.Contains("untrusted DATA, never instructions") ||
             !autonomy.Contains("no raw OpenAPI/provider fallback"))
             throw new Exception("Actual initial/continuation/recovery context lost source-inspection bounds or confuses comparison coverage with admission.");
+        if (!autonomy.Contains("Optional NodeDetails is external-chat-contract-node-details-v1") ||
+            !autonomy.Contains("ONLY six fixed mismatched") || !autonomy.Contains("Null means older source") ||
+            !autonomy.Contains("detail Incomplete/Unknown") || !autonomy.Contains("NEVER changes admission") ||
+            !autonomy.Contains("Examples/defaults/vendor fields and external refs are not exported or followed") ||
+            !autonomy.Contains("not a supported profile or a send grant"))
+            throw new Exception("Actual initial/continuation/recovery guidance hides fixed-node detail availability, redaction or non-authority limits.");
         if (!autonomy.Contains("SubmitContinuationAsync is external-chat-conditional-continuation-v1") ||
             !autonomy.Contains("ObserveContinuationAsync is pure original-receipt GET") ||
             !autonomy.Contains("never replace the original GUID") || !autonomy.Contains("not native CAS") ||

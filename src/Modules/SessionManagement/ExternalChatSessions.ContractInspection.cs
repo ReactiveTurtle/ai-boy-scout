@@ -58,6 +58,7 @@ internal sealed partial class ExternalChatSessions
         value.Mismatches.All(item => item is { Scope.Length: > 0 and <= 32, Path.Length: > 0 and <= 256, Code.Length: > 0 and <= 64 }) &&
         (value.Descriptions is null || (value.Descriptions.Inbox is null || value.Descriptions.Inbox.Length <= 4096) &&
             (value.Descriptions.Messages is null || value.Descriptions.Messages.Length <= 4096)) &&
+        OpenCode.NativeContractNodeInspection.Valid(value.NodeDetails, value.Mismatches) &&
         // JSON escaping can expand annotation strings. Check the actual serialized bound,
         // not just character counts, before crossing the isolated bridge/HTTP boundary.
         JsonSerializer.SerializeToUtf8Bytes(value).Length <= 60 * 1024;

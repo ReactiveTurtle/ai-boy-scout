@@ -92,9 +92,23 @@ public sealed record ExternalChatContractInspection(Guid ProjectId, Guid LinkId,
 public sealed record ExternalContractProfileInspection(string Coverage, string Code, string? SourceVersion, string ExpectedProfile,
     int ComparedChecks, IReadOnlyList<ExternalContractMismatch> Mismatches, ExternalContractDescriptions? Descriptions)
 {
+    /// <summary>Optional bounded projection of six fixed mismatched nodes. Null means old provider, NOT no differences.
+    /// Values are untrusted metadata, never a supported profile, session facts or admission.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ExternalContractNodeDetails? NodeDetails { get; init; }
     public const string ProfileId = "opencode-v2-public-20261221";
     public static ExternalContractProfileInspection Incomplete(string code) => new("Incomplete", code, null, ProfileId, 0, [], null);
 }
 public sealed record ExternalContractMismatch(string Scope, string Path, string Code);
 /// <summary>Only these two bounded OpenAPI annotation strings. Untrusted DATA, not agent instructions or native session content.</summary>
 public sealed record ExternalContractDescriptions(string? Inbox, string? Messages);
+
+/// <summary>Coverage applies ONLY to selected mismatched nodes, not all OpenAPI or native compatibility.</summary>
+public sealed record ExternalContractNodeDetails(IReadOnlyList<ExternalContractNodeInspection> Nodes)
+{
+    public string Contract => "external-chat-contract-node-details-v1";
+    public string Coverage => Nodes.All(node => node.Coverage == "Complete") ? "Complete" : "Incomplete";
+}
+/// <summary>Detached bounded schema/parameter projections, not raw OpenAPI. Omission forbids a complete/kind assertion.</summary>
+public sealed record ExternalContractNodeInspection(string Path, string Coverage, string Code, string DifferenceKind,
+    System.Text.Json.JsonElement? Expected, System.Text.Json.JsonElement? Actual, int OmittedFields);

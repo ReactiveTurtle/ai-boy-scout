@@ -26,7 +26,7 @@ internal static class NativeContractInspection
 
     private static ExternalContractProfileInspection Compare(JsonObject document, string version)
     {
-        var mismatches = new List<ExternalContractMismatch>(); var count = 0; var overflow = false;
+        var mismatches = new List<ExternalContractMismatch>(); var nodes = new List<ExternalContractNodeInspection>(); var count = 0; var overflow = false;
         void Check(string scope, string path, bool matches)
         {
             count++;
@@ -34,7 +34,13 @@ internal static class NativeContractInspection
             if (mismatches.Count == 128) { overflow = true; return; }
             mismatches.Add(new(scope, path, "ChangedOrMissing"));
         }
-        void Equal(string scope, string path, JsonNode? actual, JsonNode? expected) => Check(scope, path, JsonNode.DeepEquals(actual, expected));
+        void Equal(string scope, string path, JsonNode? actual, JsonNode? expected)
+        {
+            var matches = JsonNode.DeepEquals(actual, expected);
+            Check(scope, path, matches);
+            if (!matches && NativeContractNodeInspection.Allowed(path))
+                nodes.Add(NativeContractNodeInspection.Create(path, expected, actual));
+        }
         JsonNode? Schemas(string name) => At(document, "components", "schemas", name);
         JsonNode? Operation(string path, string verb) => At(document, "paths", path, verb);
         JsonNode? Response(JsonNode? operation) => At(operation, "responses", "200");
@@ -138,7 +144,7 @@ internal static class NativeContractInspection
         var complete = !overflow && validDescriptions && boundedDescriptions;
         return new(complete ? "Complete" : "Incomplete", overflow ? "MismatchLimitExceeded" : !boundedDescriptions ? "DescriptionLimitExceeded" :
             !validDescriptions ? "DescriptionTypeUnknown" : "Compared", version, ExternalContractProfileInspection.ProfileId, count, mismatches.ToArray(),
-            boundedDescriptions ? descriptions : null);
+            boundedDescriptions ? descriptions : null) { NodeDetails = new(nodes.ToArray()) };
 
     }
 

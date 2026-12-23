@@ -10,6 +10,10 @@ dispatcher restart, intents/prompts или изменения supported profile 
 Операционные доказательства и ограничения —
 [release 23Dec2026](workturn-contract-inspection-release-2026-12-23.md).
 
+**Следующая итерация ITR-COMPAT-003 — source-only1.3.7, НЕ установлена.** По новому
+решению «Да, source-only» добавлена ограниченная детализация шести несовпавших узлов.
+Это не разрешение на поставку, новый supported profile или продолжение №24/16.
+
 Владелец — SessionManagement. Отдельный плагин не должен сам читать native API;
 существующий development-chat только предоставляет caller-bound bridge/route.
 Shared read contract/ограничения — платформенная ответственность, без новой сессии,
@@ -88,3 +92,64 @@ read budget/cancellation/drain и шесть actual private isolated collections
 Существующие lifecycle suites берут expected version из своего исходного private
 manifest, а не из literal1.3.5; assertions/drain/collection guarantees сохраняются.
 Workshop guidance проверяется в фактических initial/continue/recovery payloads.
+
+## NodeDetails — source-only1.3.7
+
+Опциональное поле `Profile.NodeDetails`, contract
+`external-chat-contract-node-details-v1`, использует тот же метод/link/GET/owner/read
+budget и **тот же единственный schema GET**, без нового endpoint/input. Старый provider
+возвращает `null`/нет поля: это отсутствие поддержки детализации, не отсутствие различий.
+Прежняя сигнатура конструктора Profile/методов сохраняется; старый consumer может
+продолжать выдавать старую JSON-проекцию без NodeDetails.
+
+`Nodes` содержит только **несовпавшие** узлы из фиксированного allowlist:
+
+- message GET `/api/session/{sessionID}/message/get/parameters`;
+- `/components/schemas/Session.Message.Assistant`;
+- `/components/schemas/Prompt.AgentAttachment`;
+- `/components/schemas/Session.Message.Compaction.Completed`;
+- `/components/schemas/Session.Message.ToolState.Running`;
+- prompt `/api/session/{sessionID}/prompt/requestBody/schema`.
+
+Каждый элемент содержит `Path`, `Coverage`, `Code`, `DifferenceKind`, `Expected`/
+`Actual` (detached JSON metadata), `OmittedFields`. Expected берётся из прежних
+фиксированных constants, не из actual schema. Нет arbitrary node/ref resolver.
+Owner повторно проверяет allowlist/уникальность/соответствие выбранным mismatches,
+ограничения и допустимость проекции до передачи через isolated JSON.
+
+Разрешены конечные schema/parameter keywords: локальные `#/components/schemas/` refs,
+type/properties/required/enum/const, items/additionalProperties, anyOf/oneOf/allOf/
+prefixItems/not/contains/if/then/else, numeric/length/count ограничения, format/pattern/
+encoding/media-type, boolean flags, title/description. Property-map имена являются
+данными структуры: поле протокола с именем `description` или `default` не удаляется.
+Refs не разрешаются и не обходятся; внешняя ссылка опускается целиком.
+
+`default`/`example`/`examples`/vendor extensions и любой неизвестный keyword не
+экспортируются даже вложенно; возвращается количество опущенных полей, не их имена/
+значения. Тогда Coverage=Incomplete, Code=FieldsOmitted, DifferenceKind=Unknown.
+Подсчёт относится к опущенным полям, не к размеру их непосещаемого содержимого.
+Description/title и другие строки — untrusted DATA, не инструкции/секреты сессии.
+Проекция не читает session content; arbitrary raw OpenAPI/remote refs не отдаётся.
+
+Limits на **пару** Expected/Actual: depth16,512 посещений включая поля,64 элемента
+в каждом объекте/массиве, имена properties/required/parameter names до128 chars,
+local ref до256, прочие строки до1024, numeric scalar до128 JSON chars, полный
+serialized элемент до8КиБ. До6 элементов, прежний profile budget60КиБ/envelope64КиБ.
+Контроль байтов учитывает JSON escaping. Missing/null/неизвестный тип/overflow выдаёт
+Incomplete со статическим Code и **без обеих проекций**, не усечение под Complete.
+Один неподдержанный узел не скрывает остальные элементы.
+
+Без omissions классификация сравнивает проекции: Equal / AnnotationsOnly / Structure.
+AnnotationsOnly означает равенство после удаления **только** title/description в
+annotation-позициях; это не общая семантическая эквивалентность JSON Schema.
+Array order и protocol property names сохраняются; любые остальные различия — Structure.
+При неполноте label только Unknown. Ни один label не меняет WorkTurn/G1 predicates.
+NodeDetails.Coverage относится к этим выбранным элементам; основной Profile.Coverage
+по-прежнему означает135конечных comparisons. Это разные проверки, не admission.
+
+Проверки source1.3.7 расширяют прежний `--contract-inspection` и проходят реальные
+private HTTP/owner/bridge/generated JSON, redaction/bounds/negative provider, общий
+limiter/drain и6collections с nonempty деталями. Дополнительный selector
+`--contract-inspection-old-consumer` запускается на **копии** неизменяемого production1.3.6
+и проверяет настоящий старый generated consumer на новом host. Fixture UI не проверяется
+и не устанавливается. Actual2.2.7 details остаются неизвестными до отдельной поставки.
