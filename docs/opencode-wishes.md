@@ -82,6 +82,15 @@ node tests/OpenCodeWishes/grouped-queue-installed.mjs artifacts/my-installed-gro
 ./tests/OpenCodeWishes/inspect-open-queue-tabs.ps1 -Output artifacts/my-open-tabs -TerminalProcessId 12932
 ```
 
+Финальная main3449c4e включена без конфликтов после установки; повторены21проверка
+очереди +14baseline mock fixtures, TSX/build, canonical dependency-view fixture и
+installed status/detail RPC0.3.7 — PASS (request `8e207577860b42d68afcb369e9eb0d41`).
+Плагин повторно не устанавливался, его runtime fingerprint прежний. Source release
+record: `e240c35` (эта ветка); сохранённый комплект проверок/PNG/receipt:
+`%LOCALAPPDATA%/boy-scout-opencode/evidence/wish-000024-0.3.7`.
+Скрытые/недоступные сервисные экземпляры и другие пользовательские профили отдельно
+не проверялись; общее обновление всех возможных установок OpenCode не утверждается.
+
 Прежний interrupted request `1311643ccc724d7297e72695328edb3b` не повторялся;
 original receipt и Unknown сохранены. Уже выполненное18Dec адресное решение владельца
 не повторялось. Новые проверки относятся к исправленному source и собственным fixtures.
