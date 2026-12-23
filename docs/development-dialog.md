@@ -395,6 +395,8 @@ Read-only inspection native contract вынесен в отдельный source
 не является native session facts/Ready; установка1.3.6 и actual GET-проверки описаны
 в [release record](workturn-contract-inspection-release-2026-12-23.md), не являются
 готовностью нового native supported profile.
+Детализация шести выбранных mismatches добавлена в1.3.7 и проверена public GET;
+[доказательства и фактические отличия2.2.7](workturn-contract-node-details-release-2026-12-23.md).
 Перед использованием, включая продолжение/восстановление, читать
 [контракт inspection](workturn-contract-inspection.md). Missing host/provider —
 explicit NotSupported, без raw OpenAPI/native fallback.

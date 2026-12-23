@@ -10,9 +10,11 @@ dispatcher restart, intents/prompts или изменения supported profile 
 Операционные доказательства и ограничения —
 [release 23Dec2026](workturn-contract-inspection-release-2026-12-23.md).
 
-**Следующая итерация ITR-COMPAT-003 — source-only1.3.7, НЕ установлена.** По новому
-решению «Да, source-only» добавлена ограниченная детализация шести несовпавших узлов.
-Это не разрешение на поставку, новый supported profile или продолжение №24/16.
+ITR-COMPAT-003 сначала выполнена по решению «Да, source-only». Затем по отдельному
+решению «Ревью и установка», после whole12 PASS, установлен host source `5d2005f` и
+development-chat **1.3.7**, проверены GET №24/16 с полными деталями шести узлов.
+Это не новый supported profile и не продолжение задач. Доказательства —
+[release детализации](workturn-contract-node-details-release-2026-12-23.md).
 
 Владелец — SessionManagement. Отдельный плагин не должен сам читать native API;
 существующий development-chat только предоставляет caller-bound bridge/route.
@@ -93,7 +95,7 @@ read budget/cancellation/drain и шесть actual private isolated collections
 manifest, а не из literal1.3.5; assertions/drain/collection guarantees сохраняются.
 Workshop guidance проверяется в фактических initial/continue/recovery payloads.
 
-## NodeDetails — source-only1.3.7
+## NodeDetails — 1.3.7
 
 Опциональное поле `Profile.NodeDetails`, contract
 `external-chat-contract-node-details-v1`, использует тот же метод/link/GET/owner/read
@@ -152,4 +154,5 @@ private HTTP/owner/bridge/generated JSON, redaction/bounds/negative provider, о
 limiter/drain и6collections с nonempty деталями. Дополнительный selector
 `--contract-inspection-old-consumer` запускается на **копии** неизменяемого production1.3.6
 и проверяет настоящий старый generated consumer на новом host. Fixture UI не проверяется
-и не устанавливается. Actual2.2.7 details остаются неизвестными до отдельной поставки.
+и не устанавливается. Actual2.2.7 details получены отдельно разрешённой поставкой;
+они совпали у обеих ссылок, все6элементов Complete/0omissions. Это не admission.
