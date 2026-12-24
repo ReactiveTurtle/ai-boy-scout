@@ -1,11 +1,11 @@
 # Адресное продолжение ожидающего ввода
 
-Статус: host и DevelopmentChat1.3.9 установлены. Первый wake №22 остановлен с NotSent
-до native mutation. Подготовка child retry вернула OriginalHasNativeSteps:
-есть служебные step-записи с NotSent, поэтому согласованное условие «ноль записей»
-не выполнено. Child intent/POST не создавались; №22 ещё не восстановлена.
-Пользователь отдельно согласовал учитывать достоверные NotSent steps; это уточнение
-пока только в source, не в установленном owner.
+Статус: host с учётом достоверных NotSent steps и DevelopmentChat1.3.9 установлены.
+Единственный согласованный child №22 создан и завершился
+`NotSent / ObservationExpired` до native отправки. Original остаётся
+`NotSent / PreSubmitUnconfirmed`; №22 ещё не восстановлена. Второй child запрещён
+действующим owner-контрактом и прежними разрешениями. Диагностика задержки — без
+доставки, изменения receipts или расширения пятисекундного окна.
 Владелец — SessionManagement;
 существующий DevelopmentChat предоставляет только caller-bound HTTP-вход. Это
 ограниченный операторский backend-путь, не новый UI, watchdog или второй Inbox.
@@ -291,8 +291,8 @@ retry-контракта было строже — **ноль любых step-з
 **все** original steps достоверны и immutable NotSent. Это не удаление step-записей,
 не второй child и не расширение Unknown recovery. Изменения локализованы в owner
 eligibility/общем fence и dedicated regression; API/DTO/DevelopmentChat1.3.9 не меняются.
-Source обновлён, но до отдельного штатного host-only обновления это ещё не installed
-поддержка: исходный1.3.9 marker/старый Ready ответа её не подтверждает.
+На этом этапе source был обновлён; подтверждение последующей поставки и реальный
+исход единственного child приведены ниже. Сам1.3.9 marker не доказывает версию owner.
 
 Сохранённая прежняя формулировка минимального варианта: допустить один child при
 parent NotSent и **всех** достоверных immutable steps NotSent, вместо требования
@@ -308,3 +308,71 @@ original NotSent step с полной неизменностью parent/steps и
 Существующий1.3.9 consumer — continuation2.2.7/public по294 PASS на отдельных mutable
 копиях, original verify `472264a025dc46bb82d725652702e612`.
 Evidence: `artifacts/external-chat/queued-input-4e76b678ab0048b4ace8bb08a6ef7e7f`.
+
+## Поставка NotSent-step eligibility и исход единственного child №22
+
+Source `485a190550d5a66aae06019a764e02d2e6c6cb1d` установлен штатным host-only update
+`2c80cc74b1de44499c551d3d0eeb436b`, build child
+`05f64d888f8f442f9a7c85a74c60585f`: Completed/0, оба lease Free. Installed
+SessionManagement/ModuleContracts DLL совпали со staging
+`a12cab378c254abb9aec73d7cf6f8b89`, API health ok. DevelopmentChat1.3.9 сохранён из
+исходного scoped update `0a93c17a-5eac-4d52-ad6e-96beadc76541`; повторного plugin
+update не было, API/DTO/UI не менялись.
+
+После свежей успешной read-only подготовки выполнен **один** согласованный child
+POST исходного input `msg_2a802f408002JSL6nQlojiK5t0`.
+Child receipt: `NotSent / ObservationExpired`,
+observedAt `2026-12-25T01:12:06.4888028+03:00` (24Dec22:12:06Z).
+Original receipt сохранён: `NotSent / PreSubmitUnconfirmed`,
+observedAt `2026-12-24T21:39:53.4327428+03:00`; ID/revision не изменились.
+Child intent/result сохранены до/после POST в task-scoped внешнем каталоге:
+`queue-correction-release/queued-input-22-wake-child-{intent,result}.json`.
+
+Это достоверный отказ до native отправки, **не** успешное пробуждение и не выполнение
+отменённой команды. Единственный child уже существует: повторный POST, другой UUID,
+новый input/prompt, удаление journal или ручное переключение не являются продолжением
+этого разрешения. Исходные parent/child/steps остаются неизменными. При уточнении
+состояния — pure original GET `/wake` и `/wake/retry`.
+
+Текущий диагностический вопрос: где именно истекают5с — внутри snapshot либо между
+snapshot и последним pre-submit guard. Сохранённый Code различает истечение окна,
+но не эти две стадии. В source установлен обязательный `UserChatContext.DemandAsync`:
+он каждый раз читает полный `IGitWorktreeSummaryReader.ReadWorktreeAsync`, включая
+branch inventory и `git status --untracked-files=all`, хотя использует только
+Exists/Prunable/Accessible. Внутри первого5с окна — два вызова через ValidateSession
+и ещё два в Deliver. Это кандидат на задержку, пока не ретроспективное измерение
+исторического POST. Existing identity-reader не читает status/diff/fetch, но поддерживает
+только linked worktree: основную копию нельзя молча лишить поддержки. Изменение общего
+host admission и дальнейший recovery-контракт требуют отдельного адресного решения;
+диагностический замер сам их не разрешает.
+
+### Read-only замер общего admission — ITR-006
+
+Protected verify `ca4c2eff598844d4a1208615cb1a9ba0`,25Dec01:21 local:
+три последовательных вызова действующих readers на исходном worktree №22.
+Полный summary:768/719/748мс; identity:403/355/426мс. Summary подтвердил
+Exists=true/Prunable=false/Accessible=true, identity — Ready. В текущих условиях
+четыре full-summary чтения занимают суммарно около2,98с, четыре identity — около1,58с.
+Это измерение стоимости компонентов **сейчас**, не трасса исторического POST и
+не гарантия, что замены достаточно для всего5с окна. Main-control identity вернул
+Unavailable, подтвердив необходимость сохранить прежний путь основной копии.
+Pure original/child GET повторно подтвердили соответственно
+NotSent/PreSubmitUnconfirmed и NotSent/ObservationExpired; никаких POST не было.
+
+Внешний воспроизводимый probe/evidence находятся в
+`C:/Users/denis.aktuganov/AppData/Local/Temp/opencode/queue-audit-20261221-a81c7e/queue-correction-release/`:
+`admission-timing/AdmissionTiming.csproj`, `admission-timing-result.json`.
+Probe вызывает существующие readers через AddGitWorkspaces, без нового Git-алгоритма,
+зависимостей, кэша, записи в Git, доступа к native API/БД или обхода host permissions.
+
+Предложенная граница следующего изменения, **до отдельного решения не реализована**:
+владелец — общий host `UserChatContext`, не DevelopmentChat. Обязательную проверку
+принадлежности/доступности нельзя перенести в optional-плагин. Использовать уже
+существующий identity-reader для поддерживаемого linked worktree, сохранив прежний
+summary-путь для основной копии и прежних допустимых случаев, которые identity-reader
+не подтверждает. Не кэшировать готовый допуск, не убирать повторные проверки
+ownership/disabled/Idle/questions/permissions, не менять5с окно. Затрагиваются все
+потребители этого общего admission, поэтому нужны адресная host-регрессия, штатное
+host-only обновление и read-only операционная проверка. UI/API/DevelopmentChat1.3.9,
+parent/child/steps и лимит одного child остаются прежними. Новая доставка №22
+не входит в это предложение: для неё пока нет согласованного owner-контракта.
