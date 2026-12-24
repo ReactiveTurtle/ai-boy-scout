@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, realpath } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { ownedConfig } from './runtime-safety.mjs';
+import { loadInstalledSdk, createInstalledTransport, DefinitiveReplyEvidenceError, validateManagedDiscoveryPolicy } from './installed-sdk-transport.mjs';
 
 export const canonicalRoot = 'D:/Projects/boy-scout';
 export const store = 'C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/wishes';
@@ -18,8 +19,16 @@ export const targetPath = `${store}/0.3.6-${targetFingerprint.slice(0, 16)}`;
 export const oldPath = `${store}/0.3.5-${oldFingerprint.slice(0, 16)}`;
 export const retained034Path = `${store}/0.3.4-${retained034Fingerprint.slice(0, 16)}`;
 export const packagedFiles = ['plugin.json', 'src/index.mjs', 'src/rpc.mjs', 'src/owner.mjs', 'src/reads.mjs', 'src/tui.tsx', 'src/tui-controller.mjs', 'dist/gui-experimental.cjs'];
+export const cliSourceFiles = ['wishes.ps1', 'workspace-lock.ps1', 'wish-lock-lifecycle.ps1', 'wish-pool-status.ps1', 'wish-pool-task.ps1'].map(name => `scripts/${name}`);
 export const normalize = p => resolve(p).replaceAll('\\', '/').toLowerCase();
 const digest = value => createHash('sha256').update(value).digest('hex');
+export function verifyCliSnapshotFile(file, committed, current, canonical) {
+  assert(cliSourceFiles.includes(file), `Unexpected CLI snapshot file: ${file}`);
+  const normalized = bytes => bytes.toString('utf8').replaceAll('\r\n', '\n');
+  assert.equal(normalized(current), normalized(committed), `Source snapshot drift: ${file}`);
+  assert.equal(normalized(canonical), normalized(committed), `Canonical snapshot drift: ${file}`);
+  return Buffer.from(canonical); // Copy these validated bytes, never reread a mutable path.
+}
 export function fingerprint(buffers, deployment) {
   const hash = createHash('sha256');
   for (const file of packagedFiles) { hash.update(file); hash.update(buffers[file]); }
@@ -30,7 +39,29 @@ export function validateRelease(release) {
   assert.equal(release.fingerprint, targetFingerprint); assert.equal(release.packagePath, targetPath);
   assert.equal(release.repositoryRoot, canonicalRoot); assert(Number.isFinite(Date.parse(release.installedAt)));
 }
+// Addressed READONLY test targets only. Broad036 fixture/release constants above
+// remain unchanged; never infer a target from config/catalog or accept any path.
+export const readonlyTargets = Object.freeze({
+  '036': Object.freeze({ id: 'boy-scout-wishes', version: '0.3.6', packagePath: targetPath,
+    fingerprint: targetFingerprint, repositoryRoot: canonicalRoot }),
+  '038': Object.freeze({ id: 'boy-scout-wishes', version: '0.3.8',
+    packagePath: `${store}/0.3.8-c0c429d5f3a81088`,
+    fingerprint: 'c0c429d5f3a81088dbcce9a7a6612d06eb32843ebba9411a42231eb45e8ea678', repositoryRoot: canonicalRoot }),
+});
+export function readonlyTarget(selector = '036') {
+  assert(typeof selector === 'string' && Object.hasOwn(readonlyTargets, selector), 'Unknown explicit readonly target; no calls');
+  return readonlyTargets[selector];
+}
+export function validateReadonlyRelease(release, selector = '036') {
+  const profile = readonlyTarget(selector);
+  for (const key of ['id', 'version', 'packagePath', 'fingerprint', 'repositoryRoot'])
+    assert.equal(release[key], profile[key], `Readonly release ${key} differs from explicit target`);
+  assert(Number.isFinite(Date.parse(release.installedAt)), 'Readonly release installedAt invalid');
+  return profile;
+}
 export function rpcEnvelope(result, expectedError) {
+  if (result.workflowFailed) throw new DefinitiveReplyEvidenceError(result);
+  assert.equal(typeof result.exit, 'number', 'Unknown transport exit is not a definitive RPC response');
   if (expectedError) {
     assert.notEqual(result.exit, 0, 'Error must be a nonzero actual host response');
     assert.equal(result.value.type, expectedError, JSON.stringify(result.value));
@@ -44,6 +75,52 @@ export function rpcEnvelope(result, expectedError) {
   assert.equal(result.exit, 0, JSON.stringify(result.value));
   assert(result.value && Object.hasOwn(result.value, 'output'), 'RPC result must be {output}, not {data}');
   return result.value.output;
+}
+
+export const narrowAllowedOperations = Object.freeze(['connect', 'catalog', 'rpc.inspectOperation']);
+// Prepared scenario ONLY; no CLI, autoconnect, fixture or full-runner invocation.
+// Strict-origin-before-discovery remains UNSUPPORTED. Explicit managed mode
+// acknowledges that boundary; it is not a new SDK capability or identity proof.
+export async function narrowInvalidTaskProbe({ transport, policy, target = '036' } = {}) {
+  const profile = readonlyTarget(target); // BEFORE connect; no arbitrary expected source.
+  const managed = policy?.mode === 'official-managed-discovery';
+  if (managed) {
+    validateManagedDiscoveryPolicy(policy);
+    assert.equal(transport?.originBeforeDiscovery, 'Unsupported', 'Managed mode must truthfully declare discovery boundary');
+  } else {
+    assert(policy?.expectedIdentity && policy.securityContext, 'Explicit expected identity/context policy required; no calls');
+    const { url, pid, version } = policy.expectedIdentity;
+    assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/); assert(Number.isSafeInteger(pid) && pid > 0);
+    assert(typeof version === 'string' && version && !/unknown/i.test(version));
+    assert(typeof policy.securityContext === 'string' && !/unknown/i.test(policy.securityContext));
+    assert.equal(policy.mode, 'offline-mock-only', 'Strict origin before discovery UNSUPPORTED; unknown mode blocked');
+    assert.equal(transport?.originBeforeDiscovery, 'OfflineMockOnly', 'Strict origin before discovery UNSUPPORTED; no calls');
+  }
+  const trace = [];
+  const identity = await transport.connect(policy); trace.push('connect');
+  if (managed) {
+    assert.equal(identity.url, policy.expectedURL); assert(Number.isSafeInteger(identity.pid) && identity.pid > 0);
+    assert(typeof identity.version === 'string' && identity.version.length > 0);
+    assert.equal(transport.securityContext, policy.securityContext); // Context MODE label, not a cryptographic proof.
+  } else assert.deepEqual(identity, { ...policy.expectedIdentity, securityContext: policy.securityContext }, 'Expected identity/context changed');
+  const catalog = await transport.catalog(canonicalRoot); trace.push('catalog');
+  try {
+    if (catalog.workflowFailed) throw new DefinitiveReplyEvidenceError(catalog, identity);
+    assert.equal(catalog.exit, 0); assert.equal(normalize(catalog.value.location.directory), normalize(canonicalRoot));
+    const rows = catalog.value.data.filter(row => row.id === 'boy-scout-wishes');
+    assert.equal(rows.length, 1, 'Expected exactly ONE wishes registration');
+    assert.equal(rows[0].state.status, 'active'); assert.equal(rows[0].source.type, 'local');
+    assert.equal(normalize(rows[0].source.path), normalize(profile.packagePath)); assert.equal(rows[0].features.rpc, true);
+  } catch (error) { error.reply = catalog; throw error; }
+  const reply = await transport.rpc(canonicalRoot, 'inspectOperation', {
+    directory: canonicalRoot, taskId: 0, requestId: '00000000000000000000000000000000',
+  }); trace.push('rpc.inspectOperation');
+  try {
+    const error = rpcEnvelope(reply, 'rpc.invalid_input');
+    assert.equal(reply.status, 400); assert.equal(error._tag, 'RpcError');
+    assert.match(error.message, /taskId/); assert.match(error.message, /greater than or equal to 1/);
+  } catch (error) { error.reply = reply; throw error; }
+  return { passed: true, trace, identity, reply }; // TERMINAL: no subsequent health/business call.
 }
 
 // Persist OWN common-repository settings: per-invocation -c options alone do not
@@ -61,18 +138,130 @@ export async function verifyForeignRefusal(directory, activeCatalog, call) {
   assert.match(reply.data.reason, /проекту-владельцу/);
 }
 
-// Approved036 boundary: host enforces type/length, owner enforces lowercase hex.
-export async function verifyOperationFormatRefusals(directory, input, decision, call) {
-  for (const requestId of ['A'.repeat(32), 'g'.repeat(32)]) {
-    for (const [method, value] of [['inspectOperation', input], ['resolveInterrupted', decision]]) {
-      const error = await call(directory, method, { ...value, requestId }, 'unavailable');
-      assert.match(error.data.reason, /32 lowercase hex/);
+// Test-only acceptance boundary. Production schemas and RAW owner stay strict.
+export const rawInputRefusal = 'Нужны рабочая копия, номер задачи и исходный ID операции (32 lowercase hex).';
+export const rawRevisionRefusal = 'Нужны свежая проверка (revision: 64 lowercase hex), причина до 2000 символов и явное подтверждение неизвестного scope.';
+export const staleRevisionRefusal = 'Наблюдение изменилось. Повторите проверку исходного ID и подтвердите решение заново; запись не отправлялась.';
+const hexRevision = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+export function assertProbeState(state, original, events = 0) {
+  const { OperationResolutions: currentEvents, ...current } = state.task;
+  const { OperationResolutions: originalEvents, ...before } = original.task;
+  assert.deepEqual(current, before, 'OWN metadata changed outside resolution events');
+  assert.deepEqual(state.receipt, original.receipt, 'Original receipt bytes changed');
+  assert.equal((state.task.OperationResolutions ?? []).length, events, 'Unexpected resolution event count');
+}
+function assertFreshTarget(view, input, original) {
+  assert.equal(view.taskId, input.taskId); assert.equal(view.requestId, input.requestId);
+  assert.equal(view.command, original.task.LockOperations.find(op => op.requestId === input.requestId)?.command);
+  assert(hexRevision(view.revision)); assert.equal(view.canResolve, true); assert.equal(view.lastResolution, null);
+}
+function ownerRefusal(reply, reason) { const value = rpcEnvelope(reply, 'unavailable'); assert.equal(value.data.reason, reason); }
+function extraRefusal(reply, allowStale = false) {
+  if (reply.value?.type === 'rpc.invalid_input') { rpcEnvelope(reply, 'rpc.invalid_input'); return 'schema-refusal'; }
+  const value = rpcEnvelope(reply, 'unavailable');
+  assert(value.data.reason === rawInputRefusal || (allowStale && value.data.reason === staleRevisionRefusal), 'Unrecognized extra-field refusal');
+  return value.data.reason === rawInputRefusal ? 'raw-owner-refusal' : 'stale-owner-refusal';
+}
+export async function inspectExtraProbe({ input, patch, original, readState, inspect, send, record }) {
+  assert.equal(Object.keys(patch).length, 1); assert(['session', 'command', 'arbitrary'].includes(Object.keys(patch)[0]));
+  assertProbeState(await readState(), original);
+  const baseline = await inspect(); assertFreshTarget(baseline, input, original);
+  const reply = await send({ ...input, ...patch });
+  if (reply.workflowFailed) throw new DefinitiveReplyEvidenceError(reply);
+  assertProbeState(await readState(), original);
+  let mode;
+  if (reply.exit === 0) {
+    const output = rpcEnvelope(reply);
+    assert.equal(typeof baseline.checkedAt, 'string'); assert.equal(typeof output.checkedAt, 'string');
+    const { checkedAt: baselineTime, ...before } = baseline;
+    const { checkedAt: outputTime, ...after } = output;
+    assert.deepEqual(after, before, 'Extra-field inspect changed semantic output');
+    mode = 'identical-inspect-output'; // Where normalization happened remains UNKNOWN.
+  } else mode = extraRefusal(reply);
+  await record({ patch, mode, baseline, reply, originalMetadataUnchanged: true });
+  return mode;
+}
+export function createResolveProbes({ input, reason, original, negativeTotal, readState, inspect, persistIntent, send, record }) {
+  const tracking = { writeDispatched: false, positiveWriteDispatched: false, writeConfirmed: false,
+    resolveAttempts: 0, negativeCompleted: 0, negativeTotal, positiveAttempts: 0, stopped: false, attempts: [] };
+  const used = new Set();
+  function confirmAck(attempt) {
+    assert.equal(attempt.reply.exit, 0);
+    const output = attempt.reply.value?.output;
+    assert.equal(output?.state, 'confirmed', 'Uncertain positive response; original read only, never replay');
+    assert.equal(output.resolution.requestId, input.requestId); assert.equal(output.resolution.outcome, 'Unknown');
+    assert.equal(output.resolution.historicalScopeProven, false);
+    tracking.writeConfirmed = true; attempt.ackConfirmed = true;
+  }
+  async function saveAttempt(attempt) {
+    try { await record(attempt); }
+    catch { attempt.evidenceRecordFailed = true; throw new Error('Resolve evidence recording failed; STOP, no replay'); }
+  }
+  async function run(probe, positive) {
+    let attempt;
+    try {
+      assert(!tracking.stopped, 'STOP latched: no further resolve attempts');
+      assert(/^[a-z0-9-]+$/.test(probe.id) && !used.has(probe.id), 'Probe ID invalid/already consumed'); used.add(probe.id);
+      if (positive) { assert.equal(tracking.negativeCompleted, negativeTotal, 'All negative probes must finish first'); assert.equal(tracking.positiveAttempts, 0); }
+      assertProbeState(await readState(), original);
+      const fresh = await inspect(); assertFreshTarget(fresh, input, original);
+      const stale = `${fresh.revision[0] === '0' ? '1' : '0'}${fresh.revision.slice(1)}`;
+      assert(hexRevision(stale) && stale !== fresh.revision);
+      const payload = { ...input, expectedRevision: positive ? fresh.revision : stale, reason, acceptUnknownScope: true, confirmed: true, ...(positive ? {} : probe.patch) };
+      for (const key of probe.omit ?? []) delete payload[key];
+      if (!positive) {
+        if (probe.invalidRevision) assert(!hexRevision(payload.expectedRevision), 'Dedicated invalid revision must NOT be valid/fresh');
+        else assert.equal(payload.expectedRevision, stale, 'Negative resolve must use guarded stale revision');
+      }
+      attempt = { originalId: input.requestId, probeId: probe.id, type: positive ? 'positive' : 'negative', kind: probe.kind,
+        input: structuredClone(payload), freshRevision: fresh.revision, noRetry: true, state: 'Dispatching', beforeEvents: 0 };
+      await persistIntent(attempt); // CREATE_ONLY and awaited BEFORE EVERY potential mutation.
+      tracking.attempts.push(attempt); tracking.writeDispatched = true; tracking.resolveAttempts++;
+      if (positive) { tracking.positiveWriteDispatched = true; tracking.positiveAttempts++; }
+      try { attempt.reply = await send(payload); }
+      catch (error) {
+        if (error instanceof DefinitiveReplyEvidenceError) {
+          attempt.reply = error.reply;
+          if (positive) try { confirmAck(attempt); } catch { attempt.ackValidationFailed = true; }
+        }
+        throw error;
+      }
+      if (positive) {
+        rpcEnvelope(attempt.reply); confirmAck(attempt);
+        // Definitive ACK is a fact even if later CLI/health/readback is unavailable.
+        attempt.state = 'ConfirmedAckPendingReadback'; await saveAttempt(attempt);
+      } else if (probe.kind === 'schema') rpcEnvelope(attempt.reply, 'rpc.invalid_input');
+      else if (probe.kind === 'extra') attempt.refusal = extraRefusal(attempt.reply, true);
+      else ownerRefusal(attempt.reply, { 'request-format': rawInputRefusal, 'revision-format': rawRevisionRefusal, stale: staleRevisionRefusal }[probe.kind]);
+      attempt.afterState = await readState();
+      assertProbeState(attempt.afterState, original, positive ? 1 : 0);
+      if (positive) {
+        const event = attempt.afterState.task.OperationResolutions[0];
+        assert.equal(event.ownerSession, original.task.Session); assert.equal(event.requestId, input.requestId);
+        assert.equal(event.outcome, 'Unknown'); assert.equal(event.historicalScopeProven, false);
+      } else tracking.negativeCompleted++;
+      attempt.state = positive ? 'ConfirmedOneEvent' : 'ExpectedRefusalZeroEvents'; await saveAttempt(attempt);
+      return positive ? rpcEnvelope(attempt.reply) : undefined;
+    } catch (error) {
+      tracking.stopped = true;
+      if (attempt) {
+        attempt.state = attempt.ackConfirmed ? 'ConfirmedAckVerificationFailed'
+          : error instanceof DefinitiveReplyEvidenceError ? 'KnownReplyEvidenceFailed' : 'StoppedUnexpectedOrUnknown';
+        attempt.error = error.message; error.writeConfirmed = tracking.writeConfirmed;
+        if (attempt.reply) error.reply = attempt.reply;
+        // Only original OWN CLI/receipt recovery read; no RPC resubmit/new reason/ID.
+        if (!attempt.afterState) try { attempt.recoveryState = await readState(); } catch (readError) { attempt.recoveryReadError = readError.message; }
+        try { await saveAttempt(attempt); }
+        catch {
+          error.secondaryEvidenceFailed = true;
+          try { console.log(JSON.stringify({ proof: 'TEST resolve evidence failure', stopped: true,
+            evidencePersisted: false, replyReceived: !!attempt.reply, writeConfirmed: tracking.writeConfirmed })); } catch {}
+        }
+      }
+      throw error;
     }
   }
-  for (const expectedRevision of ['B'.repeat(64), 'g'.repeat(64)]) {
-    const error = await call(directory, 'resolveInterrupted', { ...decision, expectedRevision }, 'unavailable');
-    assert.match(error.data.reason, /64 lowercase hex/);
-  }
+  return { tracking, negative: probe => run(probe, false), positive: () => run({ id: 'positive', kind: 'positive' }, true) };
 }
 
 async function main() {
@@ -86,7 +275,8 @@ async function main() {
   const root = join(out, 'repo'), foreign = join(out, 'foreign'), checks = [], journal = [];
   const exec = promisify(execFile), env = { ...process.env };
   for (const key of ['BOY_SCOUT_VERIFY_SESSION', 'BOY_SCOUT_LOCK_PARENT', 'OPENCODE_SESSION_ID']) delete env[key];
-  let step = 'immutable installed release proof', server, lease, originalId, writeDispatched = false, writeConfirmed = false, cleanup;
+  let step = 'immutable installed release proof', server, transport, lease, originalId, probes, cleanup;
+  const mutationState = () => probes?.tracking ?? { writeDispatched: false, positiveWriteDispatched: false, writeConfirmed: false, resolveAttempts: 0, negativeCompleted: 0, positiveAttempts: 0, attempts: [] };
   const save = (name, value) => writeFile(join(out, name), JSON.stringify(value, null, 2));
   const json = async path => JSON.parse(await readFile(path, 'utf8'));
   const ps = text => `'${text.replaceAll("'", "''")}'`;
@@ -100,26 +290,13 @@ async function main() {
   }
   const git = async (args, cwd = root) => (await run('git', ['-c', `core.hooksPath=${join(out, 'empty-hooks')}`, '-c', 'commit.gpgsign=false', ...args], cwd)).stdout.trim();
   const cli = async (...args) => JSON.parse((await run('pwsh', ['-NoProfile', '-File', join(root, 'scripts/wishes.ps1'), ...args, '-Json'])).stdout);
-  async function service() {
-    const url = (await run('opencode', ['service', 'status'], source)).stdout.trim();
-    assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
-    if (server) assert.equal(url, server, 'Original service changed; no reconnect/restart'); else server = url;
-  }
-  async function api(method, path, body) {
-    await service();
-    const reply = await run('opencode', ['api', method, path, ...(body ? ['--data', JSON.stringify(body)] : [])], source, null);
-    await service(); // No explicit --server: normal configured authentication only.
-    assert(typeof reply.exit === 'number', 'Transport outcome unavailable; no retry');
-    return { ...reply, value: JSON.parse(reply.stdout) };
-  }
-  const location = directory => `location[directory]=${encodeURIComponent(directory)}`;
   async function call(directory, method, input, error) {
-    return rpcEnvelope(await api('post', `/api/rpc/boy-scout-wishes/${method}?${location(directory)}`, { input }), error);
+    return rpcEnvelope(await transport.rpc(directory, method, input), error);
   }
   async function activeCatalog(directory, evidenceFile = directory === root ? 'fixture-catalog.json' : 'canonical-catalog.json') {
     let rows;
     for (let i = 0; i < 12; i++) {
-      const reply = await api('get', `/api/plugin?${location(directory)}`); assert.equal(reply.exit, 0);
+      const reply = await transport.catalog(directory); assert.equal(reply.exit, 0);
       assert.equal(normalize(reply.value.location.directory), normalize(directory), 'Actual catalog location differs');
       assert(Array.isArray(reply.value.data)); rows = reply.value.data.filter(p => p.id === 'boy-scout-wishes');
       await save(evidenceFile, rows);
@@ -164,7 +341,23 @@ async function main() {
     assert(!global.plugins.some(e => typeof e === 'string' && ['-boy-scout-wishes', '-*', '-boy-scout.*'].includes(e)));
     const sourceIdentity = { head: await git(['rev-parse', 'HEAD'], source), main: await git(['rev-parse', 'main'], canonicalRoot) };
     assert.equal(await git(['rev-parse', 'main'], source), sourceIdentity.main, 'Own and canonical main differ');
+    const commonArgs = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
+    sourceIdentity.commonRepository = await realpath(await git(commonArgs, canonicalRoot));
+    assert.equal(normalize(await realpath(await git(commonArgs, source))), normalize(sourceIdentity.commonRepository), 'Source and canonical project differ');
+    for (const ancestor of ['cd2640e7663f89fbdfbedaa6692df7282a9e15b7', 'e6166fb9fe0f7844762b77f67a13b4d9936f7958', '559de56bd55e2b4176cd925bb7174c659ec5c1e4'])
+      await git(['merge-base', '--is-ancestor', ancestor, sourceIdentity.head], source);
+    const committedCli = {}; sourceIdentity.cliSnapshotHashes = {};
+    for (const file of cliSourceFiles) {
+      committedCli[file] = Buffer.from((await run('git', ['show', `${sourceIdentity.main}:${file}`], canonicalRoot)).stdout);
+      verifyCliSnapshotFile(file, committedCli[file], await readFile(join(source, file)), await readFile(join(canonicalRoot, file)));
+      sourceIdentity.cliSnapshotHashes[file] = digest(committedCli[file]);
+    }
     await save('package-proof-before.json', { release, installed: installedBefore, retained035: oldBefore, retained034: retained034Before, ownGlobalEntry: own, sourceIdentity });
+    step = 'discover existing official SDK service; no autostart';
+    transport = createInstalledTransport({ ...await loadInstalledSdk(), record: async event => {
+      journal.push({ step, transport: 'official-sdk2.2.7', ...event }); await save('journal.json', journal);
+    } });
+    server = await transport.connect();
     step = 'actual installed canonical catalog/status and foreign refusals';
     await activeCatalog(canonicalRoot);
     const status = await call(canonicalRoot, 'status', { directory: canonicalRoot });
@@ -175,15 +368,13 @@ async function main() {
     // Foreign root is NEW/OWN, not a real user's project. No native session lookup.
     await mkdir(root); await mkdir(foreign); await mkdir(join(out, 'empty-hooks')); await mkdir(join(root, 'scripts'));
     for (const dir of [root, foreign]) await initializeOwnedGitFixture(dir, join(out, 'empty-hooks'), git);
-    assert.equal(await git(['rev-parse', 'main'], source), sourceIdentity.main);
-    assert.equal(await git(['rev-parse', 'main'], canonicalRoot), sourceIdentity.main);
-    assert.equal(await git(['rev-parse', 'HEAD'], source), sourceIdentity.head, 'Source HEAD changed during run');
-    const normalized = bytes => bytes.toString('utf8').replaceAll('\r\n', '\n');
-    for (const name of ['wishes.ps1', 'workspace-lock.ps1', 'wish-lock-lifecycle.ps1', 'wish-pool-status.ps1', 'wish-pool-task.ps1']) {
-      const file = `scripts/${name}`, current = await readFile(join(source, file)), canonical = await readFile(join(canonicalRoot, file));
-      const main = (await run('git', ['show', `main:${file}`], source)).stdout;
-      assert.equal(normalized(current), normalized(canonical), `Canonical drift: ${file}`); assert.equal(normalized(current), normalized(Buffer.from(main)), `Current-main drift: ${file}`);
-      await copyFile(join(canonicalRoot, file), join(root, file));
+    // OID advances are context only. Relevant live bytes must still match the
+    // exact committed snapshot captured before host calls; never resolve main again for content.
+    await save('source-identity-at-setup.json', { captured: sourceIdentity,
+      observedHead: await git(['rev-parse', 'HEAD'], source), observedMain: await git(['rev-parse', 'main'], canonicalRoot) });
+    for (const file of cliSourceFiles) {
+      const current = await readFile(join(source, file)), canonical = await readFile(join(canonicalRoot, file));
+      await writeFile(join(root, file), verifyCliSnapshotFile(file, committedCli[file], current, canonical));
     }
     await git(['config', 'user.name', 'owned-installed-host-fixture']); await git(['config', 'user.email', 'owned-host@example.invalid']);
     await writeFile(join(root, '.gitignore'), '/.agent-work/\n/artifacts/\n/opencode.jsonc\n');
@@ -218,31 +409,37 @@ async function main() {
     assert.equal(inspect.requestId, originalId); assert.equal(inspect.taskId, 1); assert.equal(inspect.executionState, 'Unknown'); assert.equal(inspect.outcome, 'Unknown');
     assert.equal(inspect.reasonCode, 'LegacyScopeIncomplete'); assert.equal(inspect.canResolve, true); assert.equal(inspect.transitionEligible, false); assert.equal(inspect.lastResolution, null); assert.match(inspect.revision, /^[a-f0-9]{64}$/);
     step = 'actual host input/error schemas; no valid mutation';
-    for (const patch of [{ taskId: 0 }, { requestId: '../x' }, { requestId: 17 }, { requestId: 'a'.repeat(33) }, { session: 'ses_foreign' }, { command: 'NEVER' }, { arbitrary: true }]) await call(root, 'inspectOperation', { ...input, ...patch }, 'rpc.invalid_input');
-    const decision = { ...input, expectedRevision: inspect.revision, reason: 'Explicit OWN installed-host fixture decision; Unknown scope accepted', confirmed: true, acceptUnknownScope: true };
-    for (const patch of [{ reason: '' }, { reason: 'x'.repeat(2001) }, { confirmed: false }, { acceptUnknownScope: false }, { expectedRevision: 'x' }, { expectedRevision: 17 }, { expectedRevision: 'a'.repeat(65) }, { session: 'ses_foreign' }, { command: 'NEVER' }, { arbitrary: true }, { taskId: -1 }, { requestId: 'x' }]) await call(root, 'resolveInterrupted', { ...decision, ...patch }, 'rpc.invalid_input');
-    await verifyOperationFormatRefusals(root, input, decision, call);
-    const missingReason = { ...decision }; delete missingReason.reason; await call(root, 'resolveInterrupted', missingReason, 'rpc.invalid_input');
-    const mismatch = await call(root, 'inspectOperation', { ...input, directory: foreign }, 'unavailable'); assert.match(mismatch.data.reason, /Адрес RPC/);
-    // Well-typed stale revision must be refused by owner, not confused with schema failure.
-    const stale = await call(root, 'resolveInterrupted', { ...decision, expectedRevision: '0'.repeat(64) }, 'unavailable'); assert.match(stale.data.reason, /Наблюдение изменилось/);
-    checks.push('actual host rpc.invalid_input + declared unavailable envelopes');
-    assert.equal(((await cli('list', '-Id', '1'))[0].OperationResolutions ?? []).length, 0);
-    const fresh = await call(root, 'inspectOperation', input); assert.equal(fresh.canResolve, true); decision.expectedRevision = fresh.revision;
-    step = 'ONE actual host resolution of OWN inert original ID';
-    await writeFile(join(out, 'write-intent.json'), JSON.stringify({ originalId, input: decision, state: 'Dispatching', noRetry: true }, null, 2), { flag: 'wx' });
-    writeDispatched = true;
-    try {
-      const result = await call(root, 'resolveInterrupted', decision); await save('resolve-result.json', result);
-      assert.equal(result.state, 'confirmed', 'Uncertain write; inspect original only, never replay');
-      assert.equal(result.resolution.requestId, originalId); assert.equal(result.resolution.outcome, 'Unknown'); assert.equal(result.resolution.historicalScopeProven, false);
-      writeConfirmed = true;
-    } catch (error) {
-      await save('write-uncertain.json', { originalId, error: error.message, noRetry: true });
-      try { await save('uncertain-original-inspect.json', await call(root, 'inspectOperation', input)); }
-      catch (inspectError) { await save('uncertain-inspect-error.json', { error: inspectError.message }); }
-      throw error; // Even resolved readback cannot relabel uncertain transport PASS.
+    for (const patch of [{ taskId: 0 }, { requestId: '../x' }, { requestId: 17 }, { requestId: 'a'.repeat(33) }]) await call(root, 'inspectOperation', { ...input, ...patch }, 'rpc.invalid_input');
+    const originalState = { task: original, receipt };
+    const readState = async () => ({ task: (await cli('list', '-Id', '1'))[0], receipt: await readFile(receiptPath) });
+    const readFresh = () => call(root, 'inspectOperation', input);
+    const rawRpc = (method, value) => transport.rpc(root, method, value);
+    step = 'inspect extras: exact semantic equivalence or recognized strict refusal';
+    for (const patch of [{ session: 'ses_foreign' }, { command: 'NEVER' }, { arbitrary: true }])
+      await inspectExtraProbe({ input, patch, original: originalState, readState, inspect: readFresh,
+        send: value => rawRpc('inspectOperation', value), record: value => save(`inspect-extra-${Object.keys(patch)[0]}.json`, value) });
+    for (const requestId of ['A'.repeat(32), 'g'.repeat(32)]) {
+      const error = await call(root, 'inspectOperation', { ...input, requestId }, 'unavailable'); assert.equal(error.data.reason, rawInputRefusal);
     }
+    const mismatch = await call(root, 'inspectOperation', { ...input, directory: foreign }, 'unavailable'); assert.match(mismatch.data.reason, /Адрес RPC/);
+    const negatives = [
+      ...[{ reason: '' }, { reason: 'x'.repeat(2001) }, { confirmed: false }, { acceptUnknownScope: false }, { taskId: -1 }, { requestId: 'x' }].map((patch, i) => ({ id: `schema-${i}`, kind: 'schema', patch })),
+      ...['x', 17, 'a'.repeat(65)].map((expectedRevision, i) => ({ id: `revision-schema-${i}`, kind: 'schema', patch: { expectedRevision }, invalidRevision: true })),
+      { id: 'missing-reason', kind: 'schema', omit: ['reason'] },
+      ...[{ session: 'ses_foreign' }, { command: 'NEVER' }, { arbitrary: true }].map((patch, i) => ({ id: `extra-${i}`, kind: 'extra', patch })),
+      ...['A'.repeat(32), 'g'.repeat(32)].map((requestId, i) => ({ id: `id-format-${i}`, kind: 'request-format', patch: { requestId } })),
+      ...['B'.repeat(64), 'g'.repeat(64)].map((expectedRevision, i) => ({ id: `revision-format-${i}`, kind: 'revision-format', patch: { expectedRevision }, invalidRevision: true })),
+      { id: 'stale-revision', kind: 'stale' },
+    ];
+    probes = createResolveProbes({ input, reason: 'Explicit OWN installed-host fixture decision; Unknown scope accepted', original: originalState,
+      negativeTotal: negatives.length, readState, inspect: readFresh,
+      persistIntent: value => writeFile(join(out, value.type === 'positive' ? 'write-intent.json' : `resolve-intent-${value.probeId}.json`), JSON.stringify(value, null, 2), { flag: 'wx' }),
+      send: value => rawRpc('resolveInterrupted', value), record: value => save(`resolve-probe-${value.probeId}.json`, value) });
+    step = 'negative resolves: guarded stale revisions, per-call intent, zero events';
+    for (const probe of negatives) await probes.negative(probe);
+    checks.push('strict scalar/format refusals; inspect extras semantic equivalence; ALL negative resolves zero events/stale guarded');
+    step = 'ONE actual host resolution of OWN inert original ID';
+    await save('resolve-result.json', await probes.positive());
     const after = await call(root, 'inspectOperation', input); await save('inspect-after.json', after);
     assert.equal(after.canResolve, false); assert.equal(after.executionState, 'Unknown'); assert.equal(after.outcome, 'Unknown'); assert.equal(after.transitionEligible, false);
     assert.equal(after.transitionAllowed, true); assert.equal(after.transitionBasis, 'OwnerResolution'); assert.equal(after.lastResolution.decision, 'InterruptedUnknown'); assert.equal(after.lastResolution.historicalScopeProven, false);
@@ -257,7 +454,11 @@ async function main() {
     assert.deepEqual(finalStatus.tasks.find(t => t.id === 4).block.observation.pendingIds, [3]); assert.deepEqual(finalStatus.tasks.find(t => t.id === 4).block.observation.integratedIds, [2]);
     checks.push('ONE confirmed actual host→atomic CLI event; original bytes/history unchanged; Unknown not PASS');
   } catch (error) {
-    process.exitCode = 1; await save('failure.json', { step, error: error.stack, actual: error.actual, expected: error.expected, originalId, writeDispatched, writeConfirmed });
+    process.exitCode = 1;
+    console.log(JSON.stringify({ proof: 'TEST workflow failed', replyReceived: !!error.reply,
+      writeConfirmed: mutationState().writeConfirmed, evidencePersisted: false }));
+    await save('failure.json', { step, error: error.stack, receivedReply: error.reply,
+      receivedReplyIdentity: error.identity, actual: error.actual, expected: error.expected, originalId, ...mutationState() });
     console.error(`FAIL ${step}: ${error.message}; evidence=${out}`);
   } finally {
     if (lease) {
@@ -276,7 +477,7 @@ async function main() {
       const currentSource = {}; for (const f of packagedFiles) currentSource[f] = await readFile(join(source, 'opencode/plugins/wishes', f));
       assert.equal(fingerprint(currentSource, { repositoryRoot: canonicalRoot }), targetFingerprint, 'Final packaged source drift');
     } catch (error) { process.exitCode = 1; await save('immutable-package-drift.json', { error: error.message }); }
-    await save('result.json', { passed: process.exitCode !== 1, step, server, originalId, checks, writeDispatched, writeConfirmed, actualHostRpc: true, ui: 'Human-waived; UNVERIFIED, not PASS', globalInstallPerformedByRunner: false, configCleanup: cleanup ?? 'NotPublished', nativeSessionsCreated: 0, retryAllowed: false });
+    await save('result.json', { passed: process.exitCode !== 1, step, server, originalId, checks, ...mutationState(), dispatchMeaning: 'Adapter attempts, conservatively potential mutation; journal proves actual RPC dispatch. Positive tracked separately.', actualHostRpc: true, ui: 'Human-waived; UNVERIFIED, not PASS', globalInstallPerformedByRunner: false, configCleanup: cleanup ?? 'NotPublished', nativeSessionsCreated: 0, retryAllowed: false });
     console.log(`Installed host proof saved: ${out}; passed=${process.exitCode !== 1}`);
   }
 }

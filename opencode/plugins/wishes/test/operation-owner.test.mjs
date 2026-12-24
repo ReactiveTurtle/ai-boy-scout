@@ -92,6 +92,14 @@ test('stale revision, resolved history, live/reused/access proof deny before wri
   await assert.rejects(f.owner.resolveInterrupted(f.decision), /нерешённый LegacyScopeIncomplete/);
   assert.equal(f.writes, 0);
 });
+test('RAW owner rejects EACH session/command/arbitrary extra for BOTH methods before ANY subprocess', async t => {
+  const f = await fixture(t);
+  for (const patch of [{ session: 'ses_foreign' }, { command: 'NEVER' }, { arbitrary: true }]) {
+    await assert.rejects(f.owner.inspectOperation({ ...f.input, ...patch }), /Нужны рабочая копия/);
+    await assert.rejects(f.owner.resolveInterrupted({ ...f.decision, ...patch }), /Нужны рабочая копия/);
+  }
+  assert.equal(f.calls.length, 0); assert.equal(f.writes, 0);
+});
 test('invalid ID/revision types, coercible values and nonlowercase hex deny BEFORE ANY subprocess', async t => {
   const f = await fixture(t);
   const bad = size => [undefined, null, 17, {}, [ 'a'.repeat(size) ], new String('a'.repeat(size)),
