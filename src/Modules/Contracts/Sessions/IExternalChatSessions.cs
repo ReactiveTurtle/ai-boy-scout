@@ -7,7 +7,7 @@ namespace ModuleContracts.Sessions;
 /// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
 public interface IExternalChatSessions
 {
-    /// <summary>Read-only preparation for ONE separately approved child attempt of known NotSent with zero native steps. Never creates an intent.</summary>
+    /// <summary>Read-only preparation for ONE separately approved child of known NotSent, with every original step integrity-checked NotSent. Never creates an intent.</summary>
     Task<ExternalInputWakeRetryCheck> CheckInputWakeRetryAsync(string consumer, Guid projectId, Guid linkId, string inputId, CancellationToken token) =>
         Task.FromException<ExternalInputWakeRetryCheck>(new NotSupportedException("external-chat-input-wake-retry-v1 is not supported by this host."));
     /// <summary>ONE addressed child attempt; preserves the original NotSent. Audit reference is not authorization. Unknown/partial effects never admitted.</summary>

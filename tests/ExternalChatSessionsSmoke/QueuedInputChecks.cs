@@ -276,15 +276,44 @@ internal static class QueuedInputChecks
                 try { await Sql($"UPDATE external_input_wake_retries SET {column} WHERE InputId='{id}'"); } catch (SqliteException) { rejected = true; }
                 Check(rejected && childJournal == await Journal(), "SQLite protects child original binding/approval/outcome: " + column);
             }
-            // Even a NotSent with an original native step record is outside this narrow retry contract.
+            // A durable, terminal NotSent STEP is not a submission. Preserve it and the parent,
+            // and allow the SAME one explicitly approved child; never reinterpret an uncertain step.
             await NewTarget(); id = Seed(delivery: "steer"); view = await Read(); priorPatches = patches;
             context.AfterIdle = () => context.AfterIdle = () => context.Idle = false;
             Check((await Wake(id, view.Revision)).State == "NotSent" && patches == priorPatches, "Fixture has original NotSent after durable step, before native request");
             context.Idle = true;
-            Check((await RetryCheck(id)) is { Ready: false, Code: "OriginalHasNativeSteps" }, "A native step record forbids child retry even when parent says NotSent");
-            foreach (var failure in new[] { "queue", "steer", "pre-submit" })
+            var originalStepBytes = await Sql($"SELECT * FROM external_input_wake_steps WHERE InputId='{id}'");
+            originalBytes = await Sql($"SELECT * FROM external_input_wakes WHERE InputId='{id}'");
+            preparation = await RetryCheck(id);
+            Check(preparation is { Ready: true, Code: "PreparedReadOnly" }, "Integrity-checked original NotSent steps qualify without deletion or outcome rewriting");
+            var withUnsubmittedStep = await Retry(id, preparation);
+            Check(withUnsubmittedStep.Original.State == "NotSent" && withUnsubmittedStep.Attempt.State == "Accepted" && patches == priorPatches + 2 &&
+                originalBytes == await Sql($"SELECT * FROM external_input_wakes WHERE InputId='{id}'") && originalStepBytes == await Sql($"SELECT * FROM external_input_wake_steps WHERE InputId='{id}'"),
+                "Child accepts original unsubmitted step scope while preserving every original row/step column");
+            savedRetryRoutes.Add((route + "/" + id + "/wake/retry", preparation, "Accepted"));
+            foreach (var originalPhase in new[] { "Unknown", "Submitting", "Accepted", "Queued", "CorruptNotSent" })
             {
                 await NewTarget(); id = Seed(delivery: "steer"); view = await Read(); context.Idle = false;
+                await Wake(id, view.Revision); context.Idle = true; priorPatches = patches;
+                var fingerprintJson = await Sql($"SELECT Fingerprint FROM external_input_wakes WHERE InputId='{id}'");
+                var parentFingerprint = JsonNode.Parse(fingerprintJson)![0]!.GetValue<string>();
+                var stepFingerprint = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[] { parentFingerprint, nativeSession, id, "0", "queue", view.Revision }))));
+                var now = DateTimeOffset.UtcNow.ToString("O");
+                var phase = originalPhase == "CorruptNotSent" ? "NotSent" : originalPhase;
+                if (originalPhase == "CorruptNotSent") stepFingerprint = new string('0',64);
+                // Deliberately inconsistent records in this OWN private corruption fixture only.
+                await Sql($"INSERT INTO external_input_wake_steps (SessionId,InputId,Step,Delivery,Revision,Fingerprint,Phase,CreatedAt,UpdatedAt) VALUES ('{nativeSession}','{id}',0,'queue','{view.Revision}','{stepFingerprint}','{phase}','{now}','{now}')");
+                var unchanged = await Journal();
+                Check((await RetryCheck(id)) is { Ready: false, Code: "OriginalHasSubmittedOrUnknownSteps" } && patches == priorPatches && unchanged == await Journal(),
+                    "Parent NotSent alone never admits submitted/unknown/corrupt original step: " + originalPhase);
+                var invalidOriginal = await client.GetFromJsonAsync<ExternalInputWake>(route + "/" + id + "/wake", token);
+                Check(invalidOriginal is { State: "Unknown", Code: "JournalIntegrityUnknown" }, "Contradictory original step is exposed as Unknown, never clean NotSent: " + originalPhase);
+            }
+            foreach (var failure in new[] { "queue", "steer", "pre-submit" })
+            {
+                await NewTarget(); id = Seed(delivery: "steer"); view = await Read();
+                if (failure == "queue") context.AfterIdle = () => context.AfterIdle = () => context.Idle = false;
+                else context.Idle = false;
                 await Wake(id, view.Revision); context.Idle = true; preparation = await RetryCheck(id); priorPatches = patches;
                 originalBytes = await Sql($"SELECT * FROM external_input_wakes WHERE InputId='{id}'");
                 if (failure == "pre-submit") context.AfterIdle = () => context.AfterIdle = () => context.Idle = false;

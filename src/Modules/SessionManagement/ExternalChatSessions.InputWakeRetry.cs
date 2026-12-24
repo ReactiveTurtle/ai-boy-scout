@@ -46,8 +46,11 @@ internal sealed partial class ExternalChatSessions
             ?? throw new InputWakeRejected("OriginalNotSentMissing");
         AssertWakeAddress(original, link);
         if (!ValidInputWake(original) || original.Phase != "NotSent") throw new InputWakeRejected("OriginalNotKnownNotSent");
-        if (await db.ExternalInputWakeSteps.AnyAsync(r => r.SessionId == link.SessionId && r.InputId == inputId, token))
-            throw new InputWakeRejected("OriginalHasNativeSteps");
+        var steps = await db.ExternalInputWakeSteps.AsNoTracking().Where(r => r.SessionId == link.SessionId && r.InputId == inputId).OrderBy(r => r.Step).Take(3).ToListAsync(token);
+        // A durable intent is not a native effect. Only terminal, integrity-checked NotSent
+        // step receipts qualify; submitted, unknown, corrupt and over-budget scopes never do.
+        if (!ValidInputWakeSteps(original, steps) || steps.Any(r => r.Phase != "NotSent"))
+            throw new InputWakeRejected("OriginalHasSubmittedOrUnknownSteps");
         return original;
     }
     private static async Task DemandWakeWorkflowIdle(AsyncServiceScope scope, Guid projectId, string directory, CancellationToken token)

@@ -4,6 +4,8 @@
 до native mutation. Подготовка child retry вернула OriginalHasNativeSteps:
 есть служебные step-записи с NotSent, поэтому согласованное условие «ноль записей»
 не выполнено. Child intent/POST не создавались; №22 ещё не восстановлена.
+Пользователь отдельно согласовал учитывать достоверные NotSent steps; это уточнение
+пока только в source, не в установленном owner.
 Владелец — SessionManagement;
 существующий DevelopmentChat предоставляет только caller-bound HTTP-вход. Это
 ограниченный операторский backend-путь, не новый UI, watchdog или второй Inbox.
@@ -192,14 +194,15 @@ snapshot/revision; отказов диагностического preflight в 
 потерян старым generic catch; новая диагностика не восстанавливает его задним числом.
 Новых wake POST после исходного NotSent не выполнялось.
 
-### Один адресный retry — установлен1.3.9, только при нуле original steps
+### Один адресный retry —1.3.9 и уточнение original NotSent steps
 
-Пользователь явно выбрал «Да, добавить один повтор». Согласован узкий операторский
-путь одного повторного wake после **подтверждённого NotSent
-без native step-записей**. Это новый owner-контракт, а не новый GUID для обхода:
+Пользователь явно выбрал «Да, добавить один повтор», затем адресно уточнил
+«Да, учитывать NotSent steps». Согласован узкий операторский путь одного повторного
+wake, если **parent и все original steps достоверны и NotSent**; отсутствие steps
+также допустимо. Это owner-контракт, а не новый GUID для обхода:
 исходная receipt остаётся неизменной/доступной по прежнему GET; отдельный дочерний
 журнал ссылается на неё и адресное решение человека. Owner заново проверяет исходные
-session/link/input/fingerprint, integrity/отсутствие steps, Idle/clear/fresh snapshot;
+session/link/input/fingerprint, integrity parent/каждого step, Idle/clear/fresh snapshot;
 Unknown, Submitting, Queued, иной владелец или частичный эффект не допускаются.
 Сначала read-only подготовка, затем одна разрешённая новая попытка по supported API;
 не расширять5с окно и не ослаблять проверки. Причина будущего отказа должна иметь
@@ -224,7 +227,10 @@ HTTP1.3.9 относительно `/external/links/{linkId}/queued-inputs/{inpu
 Original NotSent/GET и original step-таблица не обновляются. Единственный дочерний
 журнал `external_input_wake_retries` и его `external_input_wake_retry_steps` используют
 тот же native SessionId/InputId как ключ, FK на parent, immutable human audit/binding
-и отдельные step receipts; у исходного запроса native steps должны **отсутствовать**.
+и отдельные step receipts; original steps проверяются bounded owner-чтением:
+допустимы только достоверные immutable NotSent, включая нулевое количество.
+Accepted/Submitting/Unknown/Queued, corrupt/противоречивые и over-budget steps
+не считаются отсутствием native effects и не допускают child.
 Unknown, Submitting, Queued, partial effects и наличие второго child запрещают новый
 запуск. Дубликат с теми же условиями возвращает исходный child; другой approval или
 binding не заменяет запись. Перед child intent — read-only подготовка, после него —
@@ -280,9 +286,25 @@ NotSent GET проходит owner-проверку original steps: все им�
 retry-контракта было строже — **ноль любых step-записей**. Не удалять/переписывать её
 и не выдавать сохранённый NotSent за выполнение. №22 ещё не восстановлена.
 
-Следующий минимальный вариант (не разрешён этим текстом): допустить один child при
+Затем пользователь явно выбрал «Да, учитывать NotSent steps»: разрешено уточнение —
+допустить ту же одну ещё не созданную попытку, если parent NotSent и
+**все** original steps достоверны и immutable NotSent. Это не удаление step-записей,
+не второй child и не расширение Unknown recovery. Изменения локализованы в owner
+eligibility/общем fence и dedicated regression; API/DTO/DevelopmentChat1.3.9 не меняются.
+Source обновлён, но до отдельного штатного host-only обновления это ещё не installed
+поддержка: исходный1.3.9 marker/старый Ready ответа её не подтверждает.
+
+Сохранённая прежняя формулировка минимального варианта: допустить один child при
 parent NotSent и **всех** достоверных immutable steps NotSent, вместо требования
 нулевого количества. Unknown/Submitting/Accepted/Queued/частичные эффекты и второй
 child остаются запрещены; original journal/steps не меняются, все свежие guards и5с
-окно сохраняются. Нужны адресное уточнение согласия, тесты, штатное host-only
-обновление и затем та же одна ещё не созданная попытка, не дополнительный child.
+окно сохраняются. После тестов — штатное host-only обновление и затем та же одна
+ещё не созданная попытка, не дополнительный child.
+
+Уточнение проверено:222 assertions PASS, включая child после integrity-checked
+original NotSent step с полной неизменностью parent/steps и negative parent-NotSent
++ step Unknown/Submitting/Accepted/Queued/corrupt cases. Cold restart сохраняет обе
+истории; общий fence блокирует Unknown child даже при original NotSent steps.
+Существующий1.3.9 consumer — continuation2.2.7/public по294 PASS на отдельных mutable
+копиях, original verify `472264a025dc46bb82d725652702e612`.
+Evidence: `artifacts/external-chat/queued-input-4e76b678ab0048b4ace8bb08a6ef7e7f`.
