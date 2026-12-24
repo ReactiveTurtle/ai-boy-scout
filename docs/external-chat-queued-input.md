@@ -1,6 +1,8 @@
 # Адресное продолжение ожидающего ввода
 
-Статус: source, ещё не установлен и не применён к №22. Владелец — SessionManagement;
+Статус: host и DevelopmentChat1.3.8 установлены; чтение реального pending №22
+проверено. Wake №22 ещё не выполнялся: её input уже `steer`, этот случай не поддержан
+текущим queue-only контрактом. Владелец — SessionManagement;
 существующий DevelopmentChat предоставляет только caller-bound HTTP-вход. Это
 ограниченный операторский backend-путь, не новый UI, watchdog или второй Inbox.
 Общий контракт и необходимое локальное обновление отдельно согласованы человеком.
@@ -81,3 +83,35 @@ host disabled guard: фактический отказ — 403 до native, не
 включая migration upgrade со старыми populated rows, неизменность original sends/
 links/bindings, concurrency и Unknown. Legacy owner-resolution suite также PASS.
 Original verification `08c9bd21e71a4ab583f68dbe04bec31a`; production-пакет не менялся.
+
+## Локальная поставка и фактическая граница — 24Dec2026
+
+Исходники владельца boy-scout: feature `cbe6e0ab2f3cbda1d3e75c104a17334a74ae7145`,
+PS5-compatible wrapper `8887eea57baf9175e57080f155d6eb3beab161ce`, локально в main.
+Host-only обновление `169e50a27eea4dcf83176b6cce41184f` и build-child
+`fc4566c47bd74d9bb7e4d0719dcad987` — Completed/0, lease Free, API health ok.
+Scoped update прежнего global isolated DevelopmentChat1.3.7 →1.3.8:
+`fd11606d-534d-41c4-a668-5669ac2925e1`, повторный Status — Succeeded/Completed,
+runtime Running1.3.8. Original1.3.7 baseline:20 managed файлов совпали побайтно;
+UI JS новой версии идентичен прежнему. Новых IDs/ownership/активаций не было,
+OpenCode/dispatcher/workers не перезапускались; push не выполнялся.
+
+Установленный `GET queued-inputs` исходной №22 подтвердил один synthetic input
+`msg_2a802f408002JSL6nQlojiK5t0`, `delivery=steer`, полный fingerprint
+`8068A6C58997ACAB99509131D865642E5F69A8207C865356BE25BF72EF8A1AAB`.
+Это уведомление об отмене shell `sh_2a802f3da001rcTymeP9gs75RU` при рестарте,
+не новый человеческий prompt и не прежний ResumeDelivery. Свежо в16:27Z:
+Idle, questions/permissions false, исходные ID/fingerprint/revision неизменны.
+POST wake не вызывался; этот результат не означает восстановление работы №22.
+
+Публичный OpenCode dev source, прочитанный24Dec2026, показывает:
+`session/session.ts:steerInbox` вызывает `mutatePending` и лишь затем `execution.poke`;
+`session/inbox.ts:publishMutation/projectDeliveryChanged` пропускает изменение
+delivery только с противоположного значения, иначе возвращает LifecycleConflict.
+Поэтому повторный PATCH steer→steer нельзя считать поддержанным пробуждением;
+тождественность dev source установленному2.2.7 не доказана. Не ослаблять guard
+на основании одного описания «Steering wakes session execution» и не менять fixture
+на фиктивный успешный same-delivery PATCH. Альтернативный interrupt/resume способен
+остановить конкурентно стартовавший agent и не входит в разрешение «без остановки».
+Двухфазное адресное steer→queue→steer требует отдельного решения и журнала обоих
+шагов; сейчас не реализовано и не применялось. Original receipts/history сохраняются.
