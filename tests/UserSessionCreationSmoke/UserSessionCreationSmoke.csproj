@@ -3,6 +3,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../src/Modules/SessionManagement/SessionManagement.csproj" />
+    <ProjectReference Include="../../src/Modules/GitWorkspaces/GitWorkspaces.csproj" />
     <ProjectReference Include="../../src/Plugins/Host/TodoGraph.Plugins.Host.csproj" />
     <ProjectReference Include="../../src/TodoGraph.Api/TodoGraph.Api.csproj" />
   </ItemGroup>

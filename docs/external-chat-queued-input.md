@@ -376,3 +376,51 @@ ownership/disabled/Idle/questions/permissions, не менять5с окно. З
 host-only обновление и read-only операционная проверка. UI/API/DevelopmentChat1.3.9,
 parent/child/steps и лимит одного child остаются прежними. Новая доставка №22
 не входит в это предложение: для неё пока нет согласованного owner-контракта.
+
+### ITR-007 — согласованное ускорение host admission
+
+Пользователь адресно выбрал «Да, ускорить host-проверку». Реализован минимальный
+source-срез `UserChatContext.DemandAsync`: existing fresh identity-reader для linked
+worktree; прежний summary-путь для main и случаев, где identity не подтверждает
+адрес (включая ранее поддержанный unborn HEAD). Ready принимается только для того же
+нормализованного directory. После **любого** пути остаются прежние проверки
+доступности плагина и неизменности repository; нет кэша допуска. Не меняются SDK/DTO,
+workflow/native guards, пятисекундный лимит, parent/child journals или число попыток.
+Владелец — host: обязательную общую границу нельзя реализовать в optional-плагине;
+DevelopmentChat1.3.9/API/UI не меняются, новые зависимости не добавляются.
+
+Адресная регрессия — `tests/UserSessionCreationSmoke --admission`: настоящий
+UserChatContext, scripted guards и private Git fixtures. Тест должен подтвердить
+no-status/diff/fetch/branch-inventory trace для dirty linked, fresh повторные чтения,
+сохранение main/detached/unborn, отказ на missing/prunable/foreign/replaced/nonroot,
+изменение disabled/repository во время чтения, cancellation и сохранность user files,
+index/config. Дополнительно — прежние wake222 и private HTTP/SQLite user-create.
+Поставка и read-only операционный результат записываются после фактической проверки;
+новая доставка №22 этим решением не разрешена.
+
+Адресные проверки source выполнены:28 admission assertions PASS, включая настоящий
+dirty/detached/unborn/main Git и защитные отказы;222 wake assertions PASS без изменения
+лимита child/журналов. Original verify `6a39d4fb0afe4e13b9fb6381fa18c239`;
+evidence `artifacts/user-chat-admission/238a3d75743a48999f73c9c30d6b730e` и
+`artifacts/external-chat/queued-input-892cdd3ea38f47dcaace50e9f3f31572`.
+Два первоначальных compile отказа нового теста (явная ссылка на existing GitWorkspaces
+project и Span/await) исправлены, не считаются runtime PASS. Последующий private
+user-create остановился до запуска host на отсутствующем wwwroot: fixture теперь
+подключает static UI только в явно выбранном `--browser`, HTTP-only не требует UI
+сборки. Это изменение test harness, не продукта или пользовательского UI.
+
+Расширенный user-create suite **не прошёл**: при восстановлении private pending-create
+после restart получил Waiting вместо Completed (`db6f213fbbb646b58e15f93eee74a27c`).
+Контроль с прежним summary-only UserChatContext воспроизвёл тот же отказ
+(`ef805e0250e2428f93ff325664d1bfda`, control также не PASS). Own fixtureDB сохранила
+Error о недоступности плагина после restart. Связь со startup ordering owner worker /
+isolated plugin требует отдельного исследования, не заявлена доказанной причиной.
+Случай вне изменения linked admission: `BSR-bdd107f2877a418b241b07cdfb8abe56`.
+Текущий patch не меняет этот lifecycle, не ослабляет assertion или disabled guard.
+
+Before-install read-only проверка №22:4593/4995/5244мс на прежнем host. Snapshot
+остался Idle/single steer с прежними ID/revision/fingerprint; оба parent/child receipt
+неизменны, API health ok, DevelopmentChat1.3.9. Evidence внешнего runner:
+`queue-correction-release/admission-installed-before.json`. Он запускался после
+отрицательного baseline-control; wrapper сохранил exit1 этого control, хотя три GET
+завершились успешно. Это свидетельство чтения, не успешный общий regression run.
