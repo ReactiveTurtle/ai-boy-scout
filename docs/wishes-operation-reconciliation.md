@@ -59,6 +59,28 @@ blocked fixture; отказ сохранён. После read-only подтве�
 CLI сохраняет независимую проверку фактической ветки для обоих видов owner decision;
 старые legacy fingerprints и RPC resolution schema не расширялись новым событием.
 
+Операционное применение 24Dec2026: source `e0726b709c559992e4c0d9e62e35f5aeec2fa396`
+FF-интегрирован в canonical main; capability проверена у действующего CLI.
+После адресного согласия «Да, выполнить этот план» в родительской сессии
+`ses_d7699eeb4ffebNKe1NGMefsJPs` применён recover-terminal-callback только к:
+
+- №41 `4c6314e8efdd47c1acdd00a78789c9f6`: Completed/0, decision 15:16:45Z;
+- №16 `3103f4ca9ce749d1ab2f49e074ca5c53`: Failed/1, decision 15:16:53Z.
+
+Свежие native facts обеих исходных сессий — Idle/no-pending; owner повторно проверил
+terminal identity, Absent/Free, отсутствие обнаруженных потомков и original revision.
+После записи проверены неизменные receipt SHA256, LockOperations, история и статус;
+inspect подтвердил `transitionAllowed=true / transitionEligible=false`,
+`TerminalCallbackOwnerDecision / historicalScopeProven=false`. Это не PASS прежней
+команды и не доказательство полного исторического scope. Старое отдельное решение
+№16 `f8be441f0bdf4f11b62809f448d67f9a` свежо подтверждено и не повторялось; Unknown
+сохранён. Обе задачи штатно переведены в blocked до done43, освобождены слоты без
+остановки исполнителей. №43 оформлена той же сессией через owner claim; второго
+исполнителя не создавали. На этом этапе диспетчер остаётся намеренно Paused:
+его Start и фактическое продолжение проверяются отдельно, не считаются выполненными.
+Пакеты TodoGraph/OpenCode не устанавливались, push не выполнялся. №22 pending input
+не является terminal callback и этой доработкой не исправляется.
+
 [Proposed, не согласовано: предложение workspace custody](wishes-custody-contract-proposal.md).
 
 ## Статус первого среза
