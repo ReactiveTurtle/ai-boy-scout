@@ -40,12 +40,17 @@ internal static class QueuedInputChecks
         var inputs = new JsonArray(); var forms = new JsonArray(); var permissions = new JsonArray();
         var patches = 0; var forbidden = 0; var count = 0; var serial = 0; var loseAck = false; var delayPatch = false;
         string? loseDelivery = null; Action? afterQueue = null; var deliveries = new List<string>();
+        var delayedRead = false; var diagnosticLogs = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var nativeBuilder = WebApplication.CreateBuilder(); nativeBuilder.WebHost.UseUrls("http://127.0.0.1:0"); nativeBuilder.Logging.ClearProviders();
         await using var native = nativeBuilder.Build();
         native.MapGet("/openapi.json", () => Results.Json(schema));
         native.MapGet("/api/session/{sid}", () => Results.Json(new JsonObject { ["data"] = identity.DeepClone() }));
         native.MapGet("/api/session/{sid}/message", () => Results.Json(prefix));
-        native.MapGet("/api/session/{sid}/{suffix}", (string suffix) => Results.Json(new JsonObject { ["data"] = (suffix switch { "inbox" => inputs, "form" => forms, "permission" => permissions, _ => throw new Exception("Unexpected read") }).DeepClone() }));
+        native.MapGet("/api/session/{sid}/{suffix}", async (string suffix) =>
+        {
+            if (delayedRead && suffix == "inbox") await Task.Delay(2600, token);
+            return Results.Json(new JsonObject { ["data"] = (suffix switch { "inbox" => inputs, "form" => forms, "permission" => permissions, _ => throw new Exception("Unexpected read") }).DeepClone() });
+        });
         native.MapMethods("/api/session/{sid}/inbox/{id}", ["PATCH"], async (string sid, string id, HttpContext http) =>
         {
             patches++;
@@ -69,6 +74,7 @@ internal static class QueuedInputChecks
         WebApplication Build()
         {
             var b = WebApplication.CreateBuilder(); b.WebHost.UseUrls("http://127.0.0.1:0"); b.Logging.ClearProviders();
+            b.Logging.AddProvider(new DiagnosticCapture(diagnosticLogs));
             b.Services.AddSessionManagement(dbPath); b.Services.AddSingleton<IExternalSessionBackend>(backend);
             b.Services.AddSingleton<IUserChatContext>(context); b.Services.AddSingleton<IPluginProjectContext>(context); b.Services.AddSingleton<IPluginProjectSettings>(context);
             b.Services.AddSingleton<IInboxChoiceRequests>(inbox); b.Services.AddSingleton<IInboxNativePermissions>(inbox); b.Services.AddSingleton<IDevelopmentDialog>(new DialogFixture());
@@ -155,6 +161,12 @@ internal static class QueuedInputChecks
         {
             var id = Seed(); var view = await Read();
             Check(view.Contract == "external-chat-queued-input-v1" && view.Items.Count == 1 && view.Items[0] is { Kind: "synthetic", PreviewTruncated: true, Preview.Length: 1000 } && patches == 0, "Bounded actual synthetic inspection without writes");
+            var beforeDiagnostic = await Journal(); delayedRead = true;
+            var delayed = await Read(); delayedRead = false;
+            Check(delayed.Revision == view.Revision && patches == 0 && beforeDiagnostic == await Journal(), "Slow preflight diagnosis reads unchanged original snapshot without journal/mutation");
+            Check(diagnosticLogs.Any(log => log.Contains("ObservationExpired", StringComparison.Ordinal)) && diagnosticLogs.All(log => !log.Contains("Original tool completion", StringComparison.Ordinal)), "Read-only elapsed-window diagnosis logs stable reason, never input payload");
+            context.Idle = false; var busyRead = await Read(); context.Idle = true;
+            Check(busyRead.Revision == view.Revision && diagnosticLogs.Any(log => log.Contains("WorkflowNotIdle", StringComparison.Ordinal)) && patches == 0 && beforeDiagnostic == await Journal(), "Busy-workflow diagnosis keeps inspection available and original journal unchanged");
             var before = inputs.ToJsonString(); delayPatch = true;
             var both = await Task.WhenAll(Wake(id, view.Revision), Wake(id, view.Revision)); delayPatch = false;
             Check(both.All(r => r.State == "Accepted") && patches == 1 && backend.Sends == 0 && forbidden == 0 && inputs[0]!["payload"]!.ToJsonString() == JsonNode.Parse(before)![0]!["payload"]!.ToJsonString(), "Concurrent original wake emits exactly one PATCH, no prompt/body change");
@@ -269,6 +281,17 @@ internal static class QueuedInputChecks
         public Task<IRegisteredChatConnection> ConnectChatAsync(Guid id, CancellationToken token) => throw new Exception("No registered chat/service start");
         public HttpMessageHandler CreateProtocolHandler() => throw new Exception("No service lifecycle");
         public Task<INativeSessionConnection> ConnectAsync(CancellationToken token) => Task.FromResult<INativeSessionConnection>(new Connection(address));
+    }
+    private sealed class DiagnosticCapture(System.Collections.Concurrent.ConcurrentQueue<string> output) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new DiagnosticLogger(categoryName == "SessionManagement.InputWake" ? output : null);
+        public void Dispose() { }
+        private sealed class DiagnosticLogger(System.Collections.Concurrent.ConcurrentQueue<string>? output) : ILogger
+        {
+            public bool IsEnabled(LogLevel logLevel) => output is not null;
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => output?.Enqueue(formatter(state, exception));
+        }
     }
     private sealed class Connection(Uri address) : INativeSessionConnection
     {

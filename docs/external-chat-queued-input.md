@@ -154,3 +154,27 @@ Source-проверка двухфазной версии:144 assertions PASS, �
 `artifacts/external-chat/queued-input-597dcc5f558144199e9f83cd05b66027`.
 Public DTO/DevelopmentChat endpoint/UI не меняются: требуется host-only обновление,
 не повторное обновление уже установленного пакета1.3.8.
+
+## Реальная попытка №22 — остановлена до native mutation
+
+Host source `61a2e99b4267c6b02b6465cf40bf17429d660814` установлен штатным update
+`ef6827d59b0e4164bcc1d7190bfedbab`, child `3864948850874e42b3b8ee88ee53a958`:
+Completed/0, оба lease Free; installed SessionManagement/ModuleContracts DLL совпали
+со staging, API health ok, прежний DevelopmentChat1.3.8 сохранён.
+После свежих owner/session/input/fingerprint проверок выполнен **один** wake POST
+исходного `msg_2a802f408002JSL6nQlojiK5t0` с прежней revision. Результат18:39:53Z
+по исходному журналу: `NotSent / PreSubmitUnconfirmed`. Native mutation не началась;
+последующий pure GET подтвердил тот же receipt и неизменный исходный steer input.
+Это не успешное пробуждение и не завершение №22. Команда проверки не повторялась.
+
+Текущий общий код отказа не сохраняет конкретное неуспешное предусловие. Для
+диагностики чтение `GET queued-inputs` дополнено owner-log `SessionManagement.InputWake`:
+проверяются те же snapshot/Idle/clear input/workflow-idle условия без mutation или
+создания intent; при отказе фиксируются только стабильный код и длительность,
+не текст input. Чтение при busy workflow остаётся доступным. Исторический NotSent
+этой диагностикой не переписывается; новая отправка после него не разрешена старым
+согласием автоматически. Адресный recovery/retry для known NotSent сейчас отсутствует.
+Диагностический private прогон —147 assertions PASS, включая искусственно задержанное
+чтение >5с, фиксированный `ObservationExpired` без input payload в логах, сохранение
+журнала и доступность чтения при `WorkflowNotIdle`. Original verify
+`e3866cc6e96f4d53bf3cd8e6b64f8c18`; это не повтор реального wake.

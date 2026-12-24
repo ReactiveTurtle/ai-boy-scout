@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ModuleContracts.Plugins;
 using ModuleContracts.Sessions;
 using ModuleContracts.Sessions.Transport;
@@ -77,7 +78,18 @@ internal sealed partial class ExternalChatSessions
         if (!lease.IsAcquired) throw new InvalidOperationException("Очередь чтения заполнена. Повторите чтение, не отправку.");
         await using var scope = scopes.CreateAsyncScope(); var link = await FindLink(scope, consumer, projectId, linkId, token);
         await using var plan = await backend.PrepareQueuedInputAsync(link.SessionId, token);
-        var (view, _, _) = await InputSnapshot(scope, link, plan, token); return view;
+        var observed = DateTimeOffset.UtcNow; var clock = Stopwatch.StartNew();
+        var (view, sources, _) = await InputSnapshot(scope, link, plan, token);
+        var snapshotElapsed = clock.Elapsed.TotalMilliseconds;
+        // Read-only diagnosis of the SAME preconditions; never creates/reopens a wake intent.
+        // Keep the inspection available even when a workflow is busy. No payload or prompt is logged.
+        var diagnostic = !ClearWakeInput(view, sources, view.Items.Count == 1 ? view.Items[0].Id : "") ? "InputNotClear" :
+            !FreshWindow(observed, clock) ? "ObservationExpired" : "Clear";
+        try { await scope.ServiceProvider.GetRequiredService<IPluginProjectContext>().DemandIdleAsync(projectId, link.Directory, token); }
+        catch (InvalidOperationException) { diagnostic = "WorkflowNotIdle"; }
+        if (diagnostic != "Clear") scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("SessionManagement.InputWake").LogWarning(
+            "Read-only wake preflight {LinkId}: {Code}; snapshotElapsedMs={SnapshotElapsedMs}. No mutation or intent was submitted.", linkId, diagnostic, snapshotElapsed);
+        return view;
     }
     private async Task<(ExternalQueuedInputs View, ExternalSessionWorkTurnSources Sources, string QueuedRevision)> InputSnapshot(AsyncServiceScope scope, StoredExternalChat link, IExternalQueuedInputPlan plan, CancellationToken token)
     {
