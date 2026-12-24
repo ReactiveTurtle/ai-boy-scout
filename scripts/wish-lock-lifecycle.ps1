@@ -80,9 +80,9 @@ function Test-WorkspaceClosedWishBinding($Task,[string]$Root,[string]$Canonical)
     if ($Task.Status -cne 'done' -or $Task.Commit -cnotmatch '^[a-f0-9]{40,64}$' -or $Task.Block -or $Task.WaitReturnState -or
         ($Task.ResumeDelivery -and $Task.ResumeDelivery.state -cne 'Sent') -or
         @($Task.LockOperations | Where-Object { $_ -and $_.phase -cnotin @('Completed','Failed') }).Count) { return $false }
-    $current=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Root))
+    $current=[IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
     if ([string]::IsNullOrWhiteSpace($Task.Worktree)) { return $false }
-    $original=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Task.Worktree))
+    $original=[IO.Path]::GetFullPath($Task.Worktree).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
     if ($current.Equals($original,[StringComparison]::OrdinalIgnoreCase) -or $current.StartsWith($original+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { return $false }
     $branch=& git -C $Root branch --show-current 2>$null
     if ($LASTEXITCODE -ne 0 -or !$branch -or $branch.StartsWith('wishes/',[StringComparison]::Ordinal)) { return $false }

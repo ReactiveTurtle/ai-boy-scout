@@ -16,6 +16,11 @@ waiting/blocked/deferred/cancelled/review/new не превращаются в �
 в завершённую задачу. Это не новое поручение, согласие на команды или право обхода
 незавершённых состояний; текущая ручная работа должна быть отдельно разрешена.
 Own CLI/Git/wrapper регрессия — `tests/wishes-closed-session-smoke.ps1` под invoke-verify.
+Проверены оба реальных entrypoint: pwsh7 и Windows PowerShell5, 20 assertions PASS;
+последующая callback suite — 45 PASS. Первый host-update отказал до admission/body
+(`Created`, original `b3a33f52f825455081cde847693d48d1`) из-за отсутствовавшего в
+.NET Framework `TrimEndingDirectorySeparator`; используется совместимый TrimEnd.
+Исходная receipt сохранена, API не останавливался; отказ не считается обновлением.
 
 ## Потерянная завершающая запись — source №43
 

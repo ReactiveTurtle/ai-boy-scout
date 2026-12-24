@@ -31,6 +31,24 @@ try {
 }finally{$op.stream.Dispose()}
 $cliRow=& $cli list -Id 1|ConvertTo-Json -Depth 24 -Compress
 Check ($cliRow -ceq $before) 'Historical done task/history changed.'
+$ps5=Join-Path $proof 'closed-ps5.ps1'
+@'
+param($Repo)
+$ErrorActionPreference='Stop'
+. "$Repo/scripts/workspace-lock.ps1"
+. "$Repo/scripts/wish-lock-lifecycle.ps1"
+$context=New-WorkspaceOperation $Repo "$Repo/artifacts/build-test.lock" ses_closed 'owned Windows PowerShell5 manual control'
+try {
+    if ($context.wish -or $PSVersionTable.PSVersion.Major -ne 5) { throw 'Wrong historical binding/runtime' }
+    Update-WorkspaceOperation $context Queued @{position=1;queuedCount=1} $null
+    Update-WorkspaceOperation $context Executing $null $null
+    Close-WorkspaceOperation $context 0
+}finally{$context.stream.Dispose()}
+'@|Set-Content $ps5
+& powershell.exe -NoProfile -File $ps5 -Repo $repo
+Check ($LASTEXITCODE -eq 0) 'Actual Windows PowerShell5 wrapper admission failed.'
+$cliRow=& $cli list -Id 1|ConvertTo-Json -Depth 24 -Compress
+Check ($cliRow -ceq $before) 'Windows PowerShell5 rewrote historical done assignment.'
 foreach($state in @('active','waiting','blocked','deferred','cancelled','review','new')){
  $copy=$row|ConvertTo-Json -Depth 24|ConvertFrom-Json;$copy.Status=$state
  Check (!(Test-WorkspaceClosedWishBinding $copy $repo $repo)) "Non-done state bypassed: $state"
