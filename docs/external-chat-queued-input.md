@@ -1,9 +1,10 @@
 # Адресное продолжение ожидающего ввода
 
-Статус: двухфазный host и DevelopmentChat1.3.8 установлены; реальное чтение №22
-проверено. Её первый wake остановлен с NotSent до native mutation. Отдельно согласован
-и source-проверен один child retry (DevelopmentChat1.3.9); он ещё не установлен
-и к №22 не применялся. Владелец — SessionManagement;
+Статус: host и DevelopmentChat1.3.9 установлены. Первый wake №22 остановлен с NotSent
+до native mutation. Подготовка child retry вернула OriginalHasNativeSteps:
+есть служебные step-записи с NotSent, поэтому согласованное условие «ноль записей»
+не выполнено. Child intent/POST не создавались; №22 ещё не восстановлена.
+Владелец — SessionManagement;
 существующий DevelopmentChat предоставляет только caller-bound HTTP-вход. Это
 ограниченный операторский backend-путь, не новый UI, watchdog или второй Inbox.
 Общий контракт и необходимое локальное обновление отдельно согласованы человеком.
@@ -174,7 +175,7 @@ Completed/0, оба lease Free; installed SessionManagement/ModuleContracts DLL 
 создания intent; при отказе фиксируются только стабильный код и длительность,
 не текст input. Чтение при busy workflow остаётся доступным. Исторический NotSent
 этой диагностикой не переписывается; новая отправка после него не разрешена старым
-согласием автоматически. Адресный recovery/retry для known NotSent сейчас отсутствует.
+согласием автоматически. На этом этапе адресный retry для known NotSent ещё отсутствовал.
 Диагностический private прогон —147 assertions PASS, включая искусственно задержанное
 чтение >5с, фиксированный `ObservationExpired` без input payload в логах, сохранение
 журнала и доступность чтения при `WorkflowNotIdle`. Original verify
@@ -191,7 +192,7 @@ snapshot/revision; отказов диагностического preflight в 
 потерян старым generic catch; новая диагностика не восстанавливает его задним числом.
 Новых wake POST после исходного NotSent не выполнялось.
 
-### Один адресный retry — согласованный source-контракт, ещё не установлен
+### Один адресный retry — установлен1.3.9, только при нуле original steps
 
 Пользователь явно выбрал «Да, добавить один повтор». Согласован узкий операторский
 путь одного повторного wake после **подтверждённого NotSent
@@ -208,7 +209,7 @@ Unknown, Submitting, Queued, иной владелец или частичный
 по штатным путям, без OpenCode/dispatcher/workers restart и push. Решение относится
 только к исходному уведомлению №22; другим input/задачам права автоматически не даёт.
 
-HTTP1.3.9 source относительно `/external/links/{linkId}/queued-inputs/{inputId}/wake`:
+HTTP1.3.9 относительно `/external/links/{linkId}/queued-inputs/{inputId}/wake`:
 
 - `GET /retry-check`: read-only `external-chat-input-wake-retry-v1`, ExpectedOriginal,
   ExpectedRevision, Ready/Code. Подготовка ≤25с без создания intent/native mutation;
@@ -245,3 +246,43 @@ SQLite immutable child, отказы для original step/Unknown/partial, child
 `artifacts/external-chat/queued-input-4c0fd7f950ab4947ba70140724096956`.
 Предыдущий compile failure CS9107 в новом exception исправлен стандартным
 конструктором; не считается runtime прогоном. UI JS1.3.9 побайтно совпадает с1.3.8.
+
+## Поставка1.3.9 и реальный отказ подготовки №22
+
+Owner source `5b0df69fe9f6fab8489bc6457af2627140a0d686` локально в main. Host update
+`1717887e5cc94a2e91ca738045da4b2d`/child `fa1b0136425948ba82123ed83435ab09` завершился
+Completed/0, lease Free, health ok, installed DLL совпали со staging. Shell получил
+cancelled при внешнем рестарте OpenCode, но исходные receipts подтвердили реальное
+успешное завершение; обновление **не повторялось**.
+Scoped DevelopmentChat1.3.8 →1.3.9 `0a93c17a-5eac-4d52-ad6e-96beadc76541` —
+Succeeded/Completed/Running1.3.9; Status и catalog подтверждены, все20 managed файлов
+совпали с проверенным новым пакетом. API health ok; UI не изменён. Агент OpenCode/
+dispatcher/workers не перезапускал, original receipts/history не правил, push не делал.
+
+При preflight установки обнаружена собственная ошибка запуска регрессии: в lifecycle
+fixture передан original1.3.8 output вместо mutable копии, её manifest изменён до1.3.20.
+Он сохранён как evidence, не использован как baseline.19 файлов остались прежними;
+original manifest восстановлен в **отдельной** baseline-копии из неизменённого source
+manifest1.3.9 обратным единственным изменением version, с проверкой JSON против Git
+`cbe6e0a` и сохранением исходных checkout/patch EOL. Git-normalized LF-only кандидат
+не совпал побайтно и был отклонён, не использовался. Все20 восстановленных файлов
+побайтно совпали с installed1.3.8; installed bytes для построения не копировались.
+Provenance: `artifacts/queued-input-1.3.8-baseline-restored-r2/restore-provenance.json`.
+Public294 повторно PASS с точным1.3.8 на **другой mutable копии**, verify
+`d016fd706bf34f3bb8d500b9d093f501`; чистая baseline осталась неизменной.
+
+Реальный `GET wake/retry-check` №22 в20:00:51Z вернул
+`Ready=false / OriginalHasNativeSteps`; child intent/POST не создавались. Pure original
+GET по-прежнему NotSent/PreSubmitUnconfirmed с теми же ID/revision/observedAt. Успешный
+NotSent GET проходит owner-проверку original steps: все имеющиеся записи достоверны
+и имеют NotSent; Unknown/Accepted/Submitting или corrupt step дали бы Unknown.
+Таким образом, есть учётная запись неотправленного шага, но условие согласованного
+retry-контракта было строже — **ноль любых step-записей**. Не удалять/переписывать её
+и не выдавать сохранённый NotSent за выполнение. №22 ещё не восстановлена.
+
+Следующий минимальный вариант (не разрешён этим текстом): допустить один child при
+parent NotSent и **всех** достоверных immutable steps NotSent, вместо требования
+нулевого количества. Unknown/Submitting/Accepted/Queued/частичные эффекты и второй
+child остаются запрещены; original journal/steps не меняются, все свежие guards и5с
+окно сохраняются. Нужны адресное уточнение согласия, тесты, штатное host-only
+обновление и затем та же одна ещё не созданная попытка, не дополнительный child.
