@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { ownedConfig } from './runtime-safety.mjs';
-import { loadInstalledSdk, createInstalledTransport, DefinitiveReplyEvidenceError, validateManagedDiscoveryPolicy } from './installed-sdk-transport.mjs';
+import { loadInstalledSdk, createInstalledTransport, DefinitiveReplyEvidenceError, validateManagedDiscoveryPolicy, expectedManagedURL, managedSecurityContext } from './installed-sdk-transport.mjs';
 
 export const canonicalRoot = 'D:/Projects/boy-scout';
 export const store = 'C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/wishes';
@@ -39,8 +39,8 @@ export function validateRelease(release) {
   assert.equal(release.fingerprint, targetFingerprint); assert.equal(release.packagePath, targetPath);
   assert.equal(release.repositoryRoot, canonicalRoot); assert(Number.isFinite(Date.parse(release.installedAt)));
 }
-// Addressed READONLY test targets only. Broad036 fixture/release constants above
-// remain unchanged; never infer a target from config/catalog or accept any path.
+// Fixed addressed test targets shared by readonly/full probes. Historical036
+// constants/validator stay unchanged; never infer a target from catalog/config.
 export const readonlyTargets = Object.freeze({
   '036': Object.freeze({ id: 'boy-scout-wishes', version: '0.3.6', packagePath: targetPath,
     fingerprint: targetFingerprint, repositoryRoot: canonicalRoot }),
@@ -58,6 +58,71 @@ export function validateReadonlyRelease(release, selector = '036') {
     assert.equal(release[key], profile[key], `Readonly release ${key} differs from explicit target`);
   assert(Number.isFinite(Date.parse(release.installedAt)), 'Readonly release installedAt invalid');
   return profile;
+}
+export const fullBoundaryArgument = '--acknowledge-discovery-before-origin-check-and-redirects';
+export function fullTargetOptions(args) {
+  assert(args.length === 3 || args.length === 4, 'Arguments: NEW output, release JSON, explicit boundary acknowledgement, optional --target=036|038');
+  assert.equal(args[2], fullBoundaryArgument, 'Explicit discovery/redirect acknowledgement required');
+  const target = args.length === 3 ? '036' : /^--target=(036|038)$/.exec(args[3])?.[1];
+  const profile = readonlyTarget(target ?? null);
+  if (target === '038') assert.equal(normalize(args[1]), normalize(join(profile.packagePath, 'release.json')), 'FULL038 requires original installed release.json');
+  const policy = { mode: 'official-managed-discovery', expectedURL: expectedManagedURL,
+    securityContext: managedSecurityContext, acknowledgeDiscoveryBeforeOriginCheck: true };
+  validateManagedDiscoveryPolicy(policy);
+  return { target, profile, policy };
+}
+export function validateFullArtifact(release, pkg, deployment, buffers, target) {
+  const profile = validateReadonlyRelease(release, target);
+  assert.equal(pkg.name, profile.id); assert.equal(pkg.version, profile.version); assert.equal(pkg.type, 'module');
+  assert.deepEqual(pkg.exports, { '.': './src/index.mjs', './rpc': './src/rpc.mjs', './tui': './src/tui.tsx', './gui-experimental': './dist/gui-experimental.cjs' });
+  assert.deepEqual(deployment, { repositoryRoot: profile.repositoryRoot });
+  const plugin = JSON.parse(buffers['plugin.json'].toString('utf8'));
+  assert.equal(plugin.id, profile.id); assert.equal(plugin.version, profile.version);
+  assert.equal(fingerprint(buffers, deployment), profile.fingerprint, 'Exact installed target fingerprint required');
+  return profile;
+}
+export function validateFullGlobal(global, target) {
+  const profile = readonlyTarget(target);
+  const own = global.plugins.filter(e => typeof e === 'object' && e?.options?.boyScoutWishes === true);
+  assert.deepEqual(own, [{ package: profile.packagePath, options: { repositoryRoot: canonicalRoot, boyScoutWishes: true } }]);
+  const references = global.plugins.filter(e => (typeof e === 'string' ? e : e?.package)?.replaceAll('\\', '/').includes('/boy-scout-opencode/wishes/'));
+  assert.equal(references.length, 1, 'Duplicate wishes package reference');
+  assert(!global.plugins.some(e => typeof e === 'string' && ['-boy-scout-wishes', '-*', '-boy-scout.*'].includes(e)));
+  return own; // Never persist unrelated global settings/secrets.
+}
+export function fullCatalogRows(catalog, directory, target) {
+  const profile = readonlyTarget(target);
+  assert.equal(normalize(catalog.location.directory), normalize(directory), 'Actual catalog location differs');
+  assert(Array.isArray(catalog.data)); const rows = catalog.data.filter(p => p.id === profile.id);
+  assert(rows.length <= 1, 'Duplicate plugin ID; STOP, no disable/new-ID/source fallback');
+  if (rows.length) {
+    assert.equal(rows[0].source.type, 'local');
+    assert.equal(normalize(rows[0].source.path), normalize(profile.packagePath), 'Wrong actual catalog source');
+    assert.notEqual(rows[0].state.status, 'failed');
+    if (rows[0].state.status === 'active') assert.equal(rows[0].features.rpc, true);
+  }
+  return rows;
+}
+export function fullSourceProvenance(target, working, installed, reviewed036) {
+  const profile = readonlyTarget(target), deployment = { repositoryRoot: canonicalRoot };
+  assert.equal(fingerprint(installed, deployment), profile.fingerprint);
+  assert.equal(fingerprint(reviewed036, deployment), targetFingerprint, 'Reviewed retained036 baseline drift');
+  const workingFingerprint = fingerprint(working, deployment);
+  if (target === '036') {
+    assert.equal(workingFingerprint, targetFingerprint, 'Historical036 requires strict full working-source identity');
+    for (const file of packagedFiles) assert.equal(digest(working[file]), digest(installed[file]));
+  }
+  const core = {};
+  for (const file of ['src/rpc.mjs', 'src/owner.mjs', 'src/index.mjs']) {
+    const normalizeEol = bytes => bytes.toString('utf8').replaceAll('\r\n', '\n');
+    assert.equal(normalizeEol(installed[file]), normalizeEol(reviewed036[file]), `Semantic installed core drift: ${file}; independent security review required`);
+    core[file] = digest(normalizeEol(installed[file]));
+  }
+  return { target, installedFingerprint: profile.fingerprint, workingFingerprint,
+    workingEqualsInstalled: workingFingerprint === profile.fingerprint,
+    mode: target === '036' ? 'strict-working-source036' : 'exact-installed038-artifact-reviewed036-core',
+    reviewed036Fingerprint: targetFingerprint, normalizedCoreHashes: core,
+    workingHashes: Object.fromEntries(packagedFiles.map(file => [file, digest(working[file])])) };
 }
 export function rpcEnvelope(result, expectedError) {
   if (result.workflowFailed) throw new DefinitiveReplyEvidenceError(result);
@@ -146,6 +211,16 @@ const hexRevision = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(
 export function assertProbeState(state, original, events = 0) {
   const { OperationResolutions: currentEvents, ...current } = state.task;
   const { OperationResolutions: originalEvents, ...before } = original.task;
+  // Current canonical list adds a derived fingerprint of the entire task file.
+  // ONLY the one expected event may change that fingerprint, not its semantics
+  // or any durable original metadata. Negatives retain exact projection equality.
+  if (events === 1 && (current.HistoryContinuity || before.HistoryContinuity)) {
+    for (const task of [current, before]) {
+      assert(hexRevision(task.HistoryContinuity?.revision), 'Canonical history projection revision invalid');
+      const { revision, ...continuity } = task.HistoryContinuity;
+      task.HistoryContinuity = continuity;
+    }
+  }
   assert.deepEqual(current, before, 'OWN metadata changed outside resolution events');
   assert.deepEqual(state.receipt, original.receipt, 'Original receipt bytes changed');
   assert.equal((state.task.OperationResolutions ?? []).length, events, 'Unexpected resolution event count');
@@ -264,13 +339,24 @@ export function createResolveProbes({ input, reason, original, negativeTotal, re
   return { tracking, negative: probe => run(probe, false), positive: () => run({ id: 'positive', kind: 'positive' }, true) };
 }
 
+export function fullNegativeProbes() {
+  return [
+    ...[{ reason: '' }, { reason: 'x'.repeat(2001) }, { confirmed: false }, { acceptUnknownScope: false }, { taskId: -1 }, { requestId: 'x' }].map((patch, i) => ({ id: `schema-${i}`, kind: 'schema', patch })),
+    ...['x', 17, 'a'.repeat(65)].map((expectedRevision, i) => ({ id: `revision-schema-${i}`, kind: 'schema', patch: { expectedRevision }, invalidRevision: true })),
+    { id: 'missing-reason', kind: 'schema', omit: ['reason'] },
+    ...[{ session: 'ses_foreign' }, { command: 'NEVER' }, { arbitrary: true }].map((patch, i) => ({ id: `extra-${i}`, kind: 'extra', patch })),
+    ...['A'.repeat(32), 'g'.repeat(32)].map((requestId, i) => ({ id: `id-format-${i}`, kind: 'request-format', patch: { requestId } })),
+    ...['B'.repeat(64), 'g'.repeat(64)].map((expectedRevision, i) => ({ id: `revision-format-${i}`, kind: 'revision-format', patch: { expectedRevision }, invalidRevision: true })),
+    { id: 'stale-revision', kind: 'stale' },
+  ];
+}
 async function main() {
   assert(process.env.BOY_SCOUT_VERIFY_SESSION, 'Use invoke-verify.ps1');
-  assert.equal(process.argv.length, 4, 'Arguments: NEW output directory, installer release JSON file');
+  const { target, profile, policy } = fullTargetOptions(process.argv.slice(2)); // BEFORE SDK/fixture writes.
   const source = fileURLToPath(new URL('../../', import.meta.url));
   const out = resolve(process.argv[2]), releaseFile = resolve(process.argv[3]);
   assert.equal(normalize(resolve(out, '..')), normalize(join(source, 'artifacts')), 'Output must be a new direct child of own artifacts');
-  const release = JSON.parse(await readFile(releaseFile, 'utf8')); validateRelease(release);
+  const release = JSON.parse(await readFile(releaseFile, 'utf8')); validateReadonlyRelease(release, target);
   await mkdir(out); // CREATE_ONLY: existing/unknown run never replayed under this path.
   const root = join(out, 'repo'), foreign = join(out, 'foreign'), checks = [], journal = [];
   const exec = promisify(execFile), env = { ...process.env };
@@ -297,14 +383,13 @@ async function main() {
     let rows;
     for (let i = 0; i < 12; i++) {
       const reply = await transport.catalog(directory); assert.equal(reply.exit, 0);
-      assert.equal(normalize(reply.value.location.directory), normalize(directory), 'Actual catalog location differs');
-      assert(Array.isArray(reply.value.data)); rows = reply.value.data.filter(p => p.id === 'boy-scout-wishes');
+      if (reply.workflowFailed) throw new DefinitiveReplyEvidenceError(reply);
+      rows = fullCatalogRows(reply.value, directory, target);
       await save(evidenceFile, rows);
       assert(rows.length <= 1, 'Duplicate plugin ID; STOP, no disable/new-ID/source fallback');
       if (rows.length === 1) {
         assert.equal(rows[0].source.type, 'local');
-        assert.equal(normalize(rows[0].source.path), normalize(targetPath), 'Wrong actual catalog source');
-        if (rows[0].state.status === 'active') { assert(rows[0].features.rpc); return rows[0]; }
+        if (rows[0].state.status === 'active') return rows[0];
         assert.notEqual(rows[0].state.status, 'failed', JSON.stringify(rows[0].state));
       }
       await pause(500); // Bounded READ-only config/catalog readiness, never POST retry.
@@ -323,24 +408,28 @@ async function main() {
     for (const file of packagedFiles) buffers[file] = await readFile(join(path, file));
     assert.equal(JSON.parse(buffers['plugin.json']).version, version); assert.equal(JSON.parse(buffers['plugin.json']).id, 'boy-scout-wishes');
     assert.equal(fingerprint(buffers, deployment), expected);
+    if (normalize(path) === normalize(profile.packagePath)) validateFullArtifact(meta, pkg, deployment, buffers, target);
     return { meta, deployment, hashes: Object.fromEntries(Object.entries(buffers).map(([f, b]) => [f, digest(b)])), metadataHashes: await Promise.all(['release.json', 'package.json', 'deployment.json'].map(async f => [f, digest(await readFile(join(path, f)))])) };
   }
-  let oldBefore, retained034Before, installedBefore;
+  const payload = async path => {
+    const buffers = {}; for (const file of packagedFiles) buffers[file] = await readFile(join(path, file)); return buffers;
+  };
+  let oldBefore, retained034Before, retained036Before, installedBefore, provenance;
   try {
-    installedBefore = await packageProof(targetPath, '0.3.6', targetFingerprint); assert.deepEqual(installedBefore.meta, release);
+    await writeFile(join(out, 'start-intent.json'), JSON.stringify({ target, profile, policy,
+      intendedNegativeResolves: 18, intendedPositiveDecisions: 1,
+      fixture: 'NEW OWN only; synthetic queue sessions; inert command NEVER EXECUTED', retryAllowed: false }, null, 2), { flag: 'wx' });
+    installedBefore = await packageProof(profile.packagePath, profile.version, profile.fingerprint); assert.deepEqual(installedBefore.meta, release);
+    retained036Before = await packageProof(targetPath, '0.3.6', targetFingerprint);
     oldBefore = await packageProof(oldPath, '0.3.5', oldFingerprint);
     retained034Before = await packageProof(retained034Path, '0.3.4', retained034Fingerprint);
     const sourceBuffers = {}; for (const f of packagedFiles) sourceBuffers[f] = await readFile(join(source, 'opencode/plugins/wishes', f));
-    assert.equal(fingerprint(sourceBuffers, { repositoryRoot: canonicalRoot }), targetFingerprint);
-    for (const f of packagedFiles) assert.equal(digest(sourceBuffers[f]), installedBefore.hashes[f]);
+    provenance = fullSourceProvenance(target, sourceBuffers, await payload(profile.packagePath), await payload(targetPath));
     const global = JSON.parse(await readFile('C:/Users/denis.aktuganov/.config/opencode/opencode.jsonc', 'utf8'));
-    const own = global.plugins.filter(e => typeof e === 'object' && e?.options?.boyScoutWishes === true);
-    assert.deepEqual(own, [{ package: targetPath, options: { repositoryRoot: canonicalRoot, boyScoutWishes: true } }]);
-    const references = global.plugins.filter(e => (typeof e === 'string' ? e : e?.package)?.replaceAll('\\', '/').includes('/boy-scout-opencode/wishes/'));
-    assert.equal(references.length, 1, 'Duplicate wishes package reference');
-    assert(!global.plugins.some(e => typeof e === 'string' && ['-boy-scout-wishes', '-*', '-boy-scout.*'].includes(e)));
+    const own = validateFullGlobal(global, target);
     const sourceIdentity = { head: await git(['rev-parse', 'HEAD'], source), main: await git(['rev-parse', 'main'], canonicalRoot) };
-    assert.equal(await git(['rev-parse', 'main'], source), sourceIdentity.main, 'Own and canonical main differ');
+    // Relevant committed CLI bytes are pinned below; unrelated ref movement is
+    // context, never a whole-main OID gate.
     const commonArgs = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
     sourceIdentity.commonRepository = await realpath(await git(commonArgs, canonicalRoot));
     assert.equal(normalize(await realpath(await git(commonArgs, source))), normalize(sourceIdentity.commonRepository), 'Source and canonical project differ');
@@ -352,19 +441,19 @@ async function main() {
       verifyCliSnapshotFile(file, committedCli[file], await readFile(join(source, file)), await readFile(join(canonicalRoot, file)));
       sourceIdentity.cliSnapshotHashes[file] = digest(committedCli[file]);
     }
-    await save('package-proof-before.json', { release, installed: installedBefore, retained035: oldBefore, retained034: retained034Before, ownGlobalEntry: own, sourceIdentity });
+    await save('package-proof-before.json', { target, release, provenance, installed: installedBefore, retained036: retained036Before, retained035: oldBefore, retained034: retained034Before, ownGlobalEntry: own, sourceIdentity });
     step = 'discover existing official SDK service; no autostart';
     transport = createInstalledTransport({ ...await loadInstalledSdk(), record: async event => {
       journal.push({ step, transport: 'official-sdk2.2.7', ...event }); await save('journal.json', journal);
     } });
-    server = await transport.connect();
+    server = await transport.connect(policy);
     step = 'actual installed canonical catalog/status and foreign refusals';
     await activeCatalog(canonicalRoot);
     const status = await call(canonicalRoot, 'status', { directory: canonicalRoot });
     assert.equal(status.contract, 'wish-queue-status-v1'); assert.equal(status.capabilities.dependencyObservation, 'wish-dependencies-v1');
     assert.equal(status.capabilities.operationResolution, 'workspace-interruption-resolution-v1');
     assert.equal(status.capabilities.operationReconciliation, 'workspace-reconciliation-v1');
-    await save('canonical-status.json', status); checks.push('installed036 fingerprint/catalog/status both22+29');
+    await save('canonical-status.json', status); checks.push(`installed${target} fingerprint/catalog/status both22+29`);
     // Foreign root is NEW/OWN, not a real user's project. No native session lookup.
     await mkdir(root); await mkdir(foreign); await mkdir(join(out, 'empty-hooks')); await mkdir(join(root, 'scripts'));
     for (const dir of [root, foreign]) await initializeOwnedGitFixture(dir, join(out, 'empty-hooks'), git);
@@ -393,7 +482,7 @@ async function main() {
     const receipt = await readFile(receiptPath); await writeFile(join(out, 'original-receipt-before.json'), receipt);
     await save('original-task-before.json', original);
     step = 'same installed source with OWN per-location options; fail closed if dedupe/override unsupported';
-    lease = ownedConfig(join(root, 'opencode.jsonc'), JSON.stringify({ plugins: [{ package: targetPath, options: { repositoryRoot: root } }] }, null, 2));
+    lease = ownedConfig(join(root, 'opencode.jsonc'), JSON.stringify({ plugins: [{ package: profile.packagePath, options: { repositoryRoot: root } }] }, null, 2));
     await save('config-publication.json', await lease.publish());
     await activeCatalog(root);
     const fixtureStatus = await call(root, 'status', { directory: root });
@@ -422,15 +511,7 @@ async function main() {
       const error = await call(root, 'inspectOperation', { ...input, requestId }, 'unavailable'); assert.equal(error.data.reason, rawInputRefusal);
     }
     const mismatch = await call(root, 'inspectOperation', { ...input, directory: foreign }, 'unavailable'); assert.match(mismatch.data.reason, /Адрес RPC/);
-    const negatives = [
-      ...[{ reason: '' }, { reason: 'x'.repeat(2001) }, { confirmed: false }, { acceptUnknownScope: false }, { taskId: -1 }, { requestId: 'x' }].map((patch, i) => ({ id: `schema-${i}`, kind: 'schema', patch })),
-      ...['x', 17, 'a'.repeat(65)].map((expectedRevision, i) => ({ id: `revision-schema-${i}`, kind: 'schema', patch: { expectedRevision }, invalidRevision: true })),
-      { id: 'missing-reason', kind: 'schema', omit: ['reason'] },
-      ...[{ session: 'ses_foreign' }, { command: 'NEVER' }, { arbitrary: true }].map((patch, i) => ({ id: `extra-${i}`, kind: 'extra', patch })),
-      ...['A'.repeat(32), 'g'.repeat(32)].map((requestId, i) => ({ id: `id-format-${i}`, kind: 'request-format', patch: { requestId } })),
-      ...['B'.repeat(64), 'g'.repeat(64)].map((expectedRevision, i) => ({ id: `revision-format-${i}`, kind: 'revision-format', patch: { expectedRevision }, invalidRevision: true })),
-      { id: 'stale-revision', kind: 'stale' },
-    ];
+    const negatives = fullNegativeProbes(); assert.equal(negatives.length, 18);
     probes = createResolveProbes({ input, reason: 'Explicit OWN installed-host fixture decision; Unknown scope accepted', original: originalState,
       negativeTotal: negatives.length, readState, inspect: readFresh,
       persistIntent: value => writeFile(join(out, value.type === 'positive' ? 'write-intent.json' : `resolve-intent-${value.probeId}.json`), JSON.stringify(value, null, 2), { flag: 'wx' }),
@@ -473,11 +554,12 @@ async function main() {
     try {
       if (retained034Before) assert.deepEqual(await packageProof(retained034Path, '0.3.4', retained034Fingerprint), retained034Before);
       if (oldBefore) assert.deepEqual(await packageProof(oldPath, '0.3.5', oldFingerprint), oldBefore);
-      if (installedBefore) assert.deepEqual(await packageProof(targetPath, '0.3.6', targetFingerprint), installedBefore);
+      if (retained036Before) assert.deepEqual(await packageProof(targetPath, '0.3.6', targetFingerprint), retained036Before);
+      if (installedBefore) assert.deepEqual(await packageProof(profile.packagePath, profile.version, profile.fingerprint), installedBefore);
       const currentSource = {}; for (const f of packagedFiles) currentSource[f] = await readFile(join(source, 'opencode/plugins/wishes', f));
-      assert.equal(fingerprint(currentSource, { repositoryRoot: canonicalRoot }), targetFingerprint, 'Final packaged source drift');
+      if (provenance) assert.deepEqual(fullSourceProvenance(target, currentSource, await payload(profile.packagePath), await payload(targetPath)), provenance, 'Final source/artifact provenance drift');
     } catch (error) { process.exitCode = 1; await save('immutable-package-drift.json', { error: error.message }); }
-    await save('result.json', { passed: process.exitCode !== 1, step, server, originalId, checks, ...mutationState(), dispatchMeaning: 'Adapter attempts, conservatively potential mutation; journal proves actual RPC dispatch. Positive tracked separately.', actualHostRpc: true, ui: 'Human-waived; UNVERIFIED, not PASS', globalInstallPerformedByRunner: false, configCleanup: cleanup ?? 'NotPublished', nativeSessionsCreated: 0, retryAllowed: false });
+    await save('result.json', { passed: process.exitCode !== 1, target, profile, provenance, policy, step, server, originalId, checks, ...mutationState(), dispatchMeaning: 'Adapter attempts, conservatively potential mutation; journal proves actual RPC dispatch. Positive tracked separately.', actualHostRpc: true, ui: 'Human-waived; UNVERIFIED, not PASS', globalInstallPerformedByRunner: false, configCleanup: cleanup ?? 'NotPublished', nativeSessionsCreated: 0, retryAllowed: false });
     console.log(`Installed host proof saved: ${out}; passed=${process.exitCode !== 1}`);
   }
 }

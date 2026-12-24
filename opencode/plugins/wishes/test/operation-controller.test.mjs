@@ -27,6 +27,10 @@ async function fixture(t) {
 const writes = f => f.calls.filter(item => item.method === 'resolveInterrupted');
 test('selection/inspect/cancel never writes; explicit exact target, reason and informed confirmation send once', async t => {
   const f = await fixture(t), c = f.controller;
+  const index = c.rows().findIndex(task => task.id === 42);
+  assert(index >= 0);
+  c.choose(index);
+  assert.equal(c.selected().id, 42);
   assert.equal(writes(f).length, 0);
   await c.inspectOperation(requestId); assert.equal(writes(f).length, 0);
   f.confirm = false; await c.resolveInterrupted(requestId, f.dialog);

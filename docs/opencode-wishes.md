@@ -1,5 +1,71 @@
 # Очередь задач в OpenCode
 
+## Операции Unknown — №29: установленный host 0.3.8
+
+Существующий `boy-scout-wishes` предоставляет inspect исходной операции и отдельное
+адресное решение `InterruptedUnknown`. Перед использованием — свежие capability,
+owner/identity и guards, исходный request ID и контракт
+[сверки операций](wishes-operation-reconciliation.md). Историческое решение владельца
+не доказывает quiescence или успех исходной команды: `transitionEligible=false`
+может сосуществовать с `transitionAllowed=true` / `OwnerResolution` и
+`historicalScopeProven=false`. Для записи нужно отдельное явное решение человека;
+после неизвестного ответа проверяют исходный ID, не повторяют POST или команду.
+Ранее принятые решения по №16/21/24 не воспроизводить.
+
+Raw owner до CLI принимает только предусмотренные ключи: для inspect `directory`,
+`taskId`, `requestId`, для resolve дополнительно `expectedRevision`, `reason`,
+`acceptUnknownScope`, `confirmed`. ID — 32 lowercase hex, revision — 64 lowercase
+hex. Host schema проверяет типы и длины, но не hex pattern: в проверенном host
+неверный тип/длина дают `rpc.invalid_input`, а nonhex правильной длины — отказ
+owner. Дополнительные поля inspect в данном прогоне либо отклоняются, либо дают
+полностью тот же смысл результата кроме `checkedAt`; где именно произошла
+нормализация, не установлено. Это не доказательство wire-level strict rejection.
+
+Actual FULL038: `artifacts/wish29-full038-runtime-01/result.json`, журнал
+`artifacts/wish29-full038-runtime-01/journal.json`, независимая сводка
+`artifacts/wish29-full038-runtime-01-review.md` и
+`artifacts/wish29-full038-runtime-01-negative-proof.json`; original receipt
+`artifacts/wish29-full038-runtime-01-terminal-receipt.json` — request
+`a453582f41304b41b56fcbdcc47375f6`, Completed/0. Все 18 негативных resolve
+имели сохранённый до RPC intent и ноль событий; кроме специально неверных revision
+использовалась заведомо устаревшая revision. Задача и receipt не изменились.
+Ровно одно положительное решение — на собственной инертной fixture-операции
+`84ef910a429741b9ba716b1d9758261a`, с canonical owner session; original command
+не выполнялась, History и receipt сохранены, outcome остаётся Unknown. OWN config
+lease удалён; GLOBAL и 87 проверенных input hashes не изменились.
+
+Проверен установленный immutable 0.3.8 с fingerprint
+`c0c429d5f3a81088dbcce9a7a6612d06eb32843ebba9411a42231eb45e8ea678`;
+его owner/RPC/index совпали с проверенным 0.3.6 после только CRLF-нормализации.
+Рабочий source fingerprint `b05d64a9c659bfe9ca9af8eaeb90de78087850e68587e6f38183284317043927`
+не равен установленному: выпуск всех его байтов как 0.3.8 не утверждается.
+Установки или рестарта в этом прогоне не было; старые 0.3.6/0.3.5/0.3.4 сохранены.
+UI для этого среза человеком исключён из gate и остаётся **непроверенным**;
+применение во всех остальных клиентах также не подтверждено.
+
+Сохраняемый FULL runner имеет default target `036`, `--target=038` выбирается явно.
+Пример ниже — **историческая точная команда**, не инструкция повторить принятое
+решение или автоматическая диагностика. Новый полный прогон создаёт OWN fixture и
+записывает одно решение: нужны новое адресное разрешение человека, новый output и
+свежая проверка владельца, baseline, guards и service identity. Не запускать его
+как продолжение этого прогона и не выполнять npm setup ради него.
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId wish29-independent-verify-91b7e6ac -Command 'node tests/OpenCodeWishes/operations-installed-rpc.mjs artifacts/wish29-full038-runtime-01 C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/wishes/0.3.8-c0c429d5f3a81088/release.json --acknowledge-discovery-before-origin-check-and-redirects --target=038; if ($LASTEXITCODE -ne 0) { throw "FULL038 host proof failed; STOP, no replay" }'
+```
+
+Runner использует существующий официальный SDK 2.2.7 и публичный `Service.discover`,
+не `ensure` и не запуск сервиса. В этом разрешённом прогоне managed discovery мог
+выполнить health до проверки origin и следовать redirects; это не гарантия origin
+до health и не разрешение другим агентам. Явное подтверждение этой границы обязательно;
+URL `http://127.0.0.1:28894`, PID 220636 и версия 2.2.7 закреплены как identity
+именно этого прогона, не постоянные значения. Не логировать секреты, не повторять
+POST. Snapshot пяти committed CLI файлов сверяется с source и canonical до копирования;
+сохраняются ancestor/common-Git и прочие owner guards. Перед каждым resolve нужен
+durable intent; при неопределённости или ошибке включается STOP без повтора, известный
+ACK сохраняется отдельно от Unknown. Прежняя unidentified offline-попытка без ID
+остаётся Unknown и не переименовывается в результат этого прогона.
+
 ## Done в основном списке последними — №26 (0.3.8)
 
 Владелец — тот же проектный OpenCode `boy-scout-wishes`; TodoGraph и dispatcher

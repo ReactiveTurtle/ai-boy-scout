@@ -11,8 +11,101 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { packagedFiles, cliSourceFiles, verifyCliSnapshotFile, fingerprint, canonicalRoot, targetFingerprint, targetPath, oldPath, oldFingerprint, retained034Path, retained034Fingerprint, validateRelease, readonlyTargets, readonlyTarget, validateReadonlyRelease, rpcEnvelope, initializeOwnedGitFixture, verifyForeignRefusal, inspectExtraProbe, createResolveProbes, rawInputRefusal, rawRevisionRefusal, staleRevisionRefusal, narrowAllowedOperations, narrowInvalidTaskProbe } from './operations-installed-rpc.mjs';
 import { loadInstalledSdk, createInstalledTransport, DefinitiveReplyEvidenceError, expectedManagedURL, managedSecurityContext } from './installed-sdk-transport.mjs';
+import { fullBoundaryArgument, fullTargetOptions, validateFullArtifact, validateFullGlobal,
+  fullCatalogRows, fullSourceProvenance, fullNegativeProbes, assertProbeState } from './operations-installed-rpc.mjs';
 
 const release = () => ({ id: 'boy-scout-wishes', version: '0.3.6', fingerprint: targetFingerprint, packagePath: targetPath, repositoryRoot: canonicalRoot, installedAt: '2026-12-21T12:00:00Z' });
+test('FULL038 explicit selector/original release and managed boundary validated before SDK;036 stays default', () => {
+  const file = join(readonlyTarget('038').packagePath, 'release.json');
+  const selected = fullTargetOptions(['NEW', file, fullBoundaryArgument, '--target=038']);
+  assert.equal(selected.target, '038'); assert.deepEqual(selected.policy, managedPolicy());
+  assert.equal(fullTargetOptions(['NEW', 'historical036.json', fullBoundaryArgument]).target, '036');
+  for (const args of [[], ['NEW', file], ['NEW', file, 'wrong'], ['NEW', file, fullBoundaryArgument, '--target=039'],
+    ['NEW', file, fullBoundaryArgument, '--target='], ['NEW', file, fullBoundaryArgument, '--target=038', 'extra'],
+    ['NEW', 'foreign.json', fullBoundaryArgument, '--target=038']]) assert.throws(() => fullTargetOptions(args));
+});
+async function installedPayload(path) {
+  const buffers = {}; for (const file of packagedFiles) buffers[file] = await readFile(join(path, file)); return buffers;
+}
+test('FULL038 exact installed artifact metadata/eight bytes; altered version/path/root/exports/payload STOP offline', async () => {
+  const profile = readonlyTarget('038'), payload = await installedPayload(profile.packagePath);
+  const json = async name => JSON.parse(await readFile(join(profile.packagePath, name), 'utf8'));
+  const meta = await json('release.json'), pkg = await json('package.json'), deployment = await json('deployment.json');
+  assert.equal(validateFullArtifact(meta, pkg, deployment, payload, '038'), profile);
+  for (const patch of [{ version: '0.3.6' }, { packagePath: targetPath }, { repositoryRoot: 'D:/foreign' }, { fingerprint: '0'.repeat(64) }])
+    assert.throws(() => validateFullArtifact({ ...meta, ...patch }, pkg, deployment, payload, '038'));
+  assert.throws(() => validateFullArtifact(meta, { ...pkg, version: '0.3.6' }, deployment, payload, '038'));
+  assert.throws(() => validateFullArtifact(meta, { ...pkg, exports: {} }, deployment, payload, '038'));
+  assert.throws(() => validateFullArtifact(meta, pkg, { repositoryRoot: 'D:/foreign' }, payload, '038'));
+  for (const file of packagedFiles)
+    assert.throws(() => validateFullArtifact(meta, pkg, deployment, { ...payload, [file]: Buffer.from('drift') }, '038'));
+  assert.throws(() => validateFullArtifact(meta, pkg, deployment, payload, '036'));
+});
+test('FULL038 artifact-under-test provenance uses retained reviewed036 core; workingUI is not false038 proof;036 strict', async () => {
+  const retained = await installedPayload(targetPath), installed = await installedPayload(readonlyTarget('038').packagePath);
+  const unrelatedWorking = { ...retained, 'src/tui.tsx': Buffer.from('OWN different working UI, never executed') };
+  const proof = fullSourceProvenance('038', unrelatedWorking, installed, retained);
+  assert.equal(proof.mode, 'exact-installed038-artifact-reviewed036-core'); assert.equal(proof.workingEqualsInstalled, false);
+  assert.equal(Object.keys(proof.normalizedCoreHashes).length, 3);
+  assert.equal(fullSourceProvenance('036', retained, retained, retained).workingEqualsInstalled, true);
+  assert.throws(() => fullSourceProvenance('036', unrelatedWorking, retained, retained));
+  assert.throws(() => fullSourceProvenance('038', retained, retained, retained));
+  for (const file of ['src/rpc.mjs', 'src/owner.mjs', 'src/index.mjs']) {
+    assert.throws(() => fullSourceProvenance('038', retained, { ...installed, [file]: Buffer.from('semantic core drift') }, retained));
+    assert.throws(() => fullSourceProvenance('038', retained, installed, { ...retained, [file]: Buffer.from('unreviewed baseline') }));
+  }
+  console.log(JSON.stringify({ proof: 'OFFLINE FULL038 actual artifact/core equivalence', ...proof, realNetwork: 0 }));
+});
+test('FULL038 GLOBAL singleton/source/marker/root/disabled guard; no arbitrary target/config adoption', () => {
+  const own = { package: readonlyTarget('038').packagePath, options: { repositoryRoot: canonicalRoot, boyScoutWishes: true } };
+  assert.deepEqual(validateFullGlobal({ plugins: [own, 'unrelated'] }, '038'), [own]);
+  for (const plugins of [[], [own, own], [{ ...own, package: targetPath }], [own, targetPath],
+    [{ ...own, options: { ...own.options, repositoryRoot: 'D:/foreign' } }],
+    [{ ...own, options: { ...own.options, boyScoutWishes: false } }],
+    ...['-boy-scout-wishes', '-*', '-boy-scout.*'].map(disable => [own, disable])])
+    assert.throws(() => validateFullGlobal({ plugins }, '038'));
+  assert.throws(() => validateFullGlobal({ plugins: [own] }, '036'));
+});
+test('FULL038 catalog gate rejects036/foreign/duplicate/location/noRPC before valid inspect or resolve', () => {
+  const catalog = narrowFixture().catalog.value; catalog.data[0].source.path = readonlyTarget('038').packagePath;
+  assert.equal(fullCatalogRows(catalog, canonicalRoot, '038').length, 1);
+  for (const mutate of [c => { c.data[0].source.path = targetPath; }, c => { c.data.push(c.data[0]); },
+    c => { c.location.directory = 'D:/foreign'; }, c => { c.data[0].features.rpc = false; },
+    c => { c.data[0].source.type = 'registry'; }, c => { c.data[0].state.status = 'failed'; }]) {
+    const invalid = structuredClone(catalog); mutate(invalid); assert.throws(() => fullCatalogRows(invalid, canonicalRoot, '038'));
+  }
+  assert.deepEqual(fullCatalogRows({ ...catalog, data: [] }, canonicalRoot, '038'), []); // bounded GET readiness, never success
+});
+test('FULL actual18 negative matrix persists intents/stale guards/zero events, then exactly ONE synthetic positive', async () => {
+  const negatives = fullNegativeProbes(); assert.equal(negatives.length, 18);
+  const f = probeFixture(18); let current;
+  f.sendOverride = async payload => {
+    if (current) {
+      if (!current.invalidRevision) assert.notEqual(payload.expectedRevision, f.revision);
+      if (current.kind === 'schema') return { exit: 1, value: { type: 'rpc.invalid_input', message: 'strict scalar/required refusal' } };
+      return refusal({ 'request-format': rawInputRefusal, 'revision-format': rawRevisionRefusal }[current.kind] ?? staleRevisionRefusal);
+    }
+    assert.equal(payload.expectedRevision, f.revision);
+    const resolution = { requestId: f.input.requestId, ownerSession: f.original.task.Session, outcome: 'Unknown', historicalScopeProven: false };
+    f.state.task.OperationResolutions.push(resolution); return { exit: 0, value: { output: { state: 'confirmed', resolution } } };
+  };
+  for (const negative of negatives) { current = negative; await f.probes.negative(negative); assert.equal(f.state.task.OperationResolutions.length, 0); }
+  assert.equal(f.probes.tracking.negativeCompleted, 18); assert.equal(f.intents.length, 18); current = null;
+  await f.probes.positive(); assert.equal(f.sends, 19); assert.equal(f.intents.length, 19);
+  assert.equal(f.probes.tracking.positiveAttempts, 1); assert.equal(f.probes.tracking.writeConfirmed, true);
+  assert.deepEqual(f.state.receipt, f.original.receipt); assert.deepEqual(f.state.task.History, f.original.task.History);
+  await assert.rejects(f.probes.positive()); assert.equal(f.sends, 19);
+  console.log(JSON.stringify({ proof: 'OFFLINE FULL18 matrix plus ONE mock decision', negatives: 18, zeroEventChecks: 18, positive: 1, actualPolicyWrites: 0 }));
+});
+test('Current CLI history projection may change fingerprint ONLY for one event; durable history/continuity remains strict', () => {
+  const f = probeFixture(), original = structuredClone(f.original);
+  original.task.HistoryContinuity = { revision: 'a'.repeat(64), state: 'Complete', prefixComplete: true };
+  const after = structuredClone(original); after.task.HistoryContinuity.revision = 'b'.repeat(64);
+  after.task.OperationResolutions = [{}]; assertProbeState(after, original, 1);
+  after.task.OperationResolutions = []; assert.throws(() => assertProbeState(after, original, 0));
+  after.task.OperationResolutions = [{}]; after.task.History.push({ fabricated: true }); assert.throws(() => assertProbeState(after, original, 1));
+  after.task.History = []; after.task.HistoryContinuity.state = 'MissingPrefix'; assert.throws(() => assertProbeState(after, original, 1));
+});
 test('committed CLI content snapshot survives unrelated ref advances and preserves validated canonical bytes', () => {
   const snapshot = { oid: 'a'.repeat(40), files: Object.fromEntries(cliSourceFiles.map(file => [file, Buffer.from(`# ${file}\nOWN canonical\n`)])) };
   let observedMain = snapshot.oid;
@@ -593,6 +686,25 @@ test('DIRECT CLI child fence self-controls block SDK evaluation and fetch BEFORE
   const network = await f.run('fence-fetch-control', ['--input-type=module', '--eval', "await fetch('http://127.0.0.1:1/OFFLINE-blocked');"]);
   assert.equal(network.exit, 1); assert.match(network.stderr, /OFFLINE_CLI_GUARD_BLOCKED:networkAttempts/);
   assert.deepEqual(network.counts, { preloadReady: true, sdkLoadAttempts: 0, networkAttempts: 1, childProcessAttempts: 0 });
+});
+test('FULL direct CLI invalid target/ack/original release and marker STOP before SDK/output under offline fence', async t => {
+  const f = await cliGuardFixture(t), entry = fileURLToPath(new URL('./operations-installed-rpc.mjs', import.meta.url));
+  const original = join(readonlyTarget('038').packagePath, 'release.json');
+  for (const [name, args, marker] of [
+    ['full-no-args', out => [], true],
+    ['full-missing-ack', out => [out, original], true],
+    ['full-wrong-ack', out => [out, original, '--wrong', '--target=038'], true],
+    ['full-unknown-target', out => [out, original, fullBoundaryArgument, '--target=039'], true],
+    ['full-foreign-release', out => [out, f.releaseFile, fullBoundaryArgument, '--target=038'], true],
+    ['full-no-marker', out => [out, original, fullBoundaryArgument, '--target=038'], false],
+  ]) {
+    const output = join(f.cwd, 'artifacts', `wish29-full-cli-negative-${randomUUID()}`);
+    t.after(() => rm(output, { recursive: true, force: true }));
+    const reply = await f.run(name, [entry, ...args(output)], marker);
+    assert.equal(reply.exit, 1); assert(!reply.stderr.includes('OFFLINE_CLI_GUARD_BLOCKED'));
+    assert.deepEqual(reply.counts, { preloadReady: true, sdkLoadAttempts: 0, networkAttempts: 0, childProcessAttempts: 0 });
+    await assert.rejects(access(output), { code: 'ENOENT' });
+  }
 });
 test('SDK preserves success before unavailable readiness; NEXT business waits read-only on SAME client', async () => {
   const f = await transportFixture(); await f.transport.connect();
