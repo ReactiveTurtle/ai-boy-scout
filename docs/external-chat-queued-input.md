@@ -424,3 +424,35 @@ Before-install read-only проверка №22:4593/4995/5244мс на преж
 `queue-correction-release/admission-installed-before.json`. Он запускался после
 отрицательного baseline-control; wrapper сохранил exit1 этого control, хотя три GET
 завершились успешно. Это свидетельство чтения, не успешный общий regression run.
+
+Source host admission `068465d727d1b0f2d6d3230b9a633913e9d46075` установлен штатным
+update `77134c3fca7c4fd599bde4a49e4bde99`, build child
+`6ffcee1e8e9742919d0a5eb740245800`: Completed/0, оба lease Free. Установленные
+TodoGraph.Module/GitWorkspaces/SessionManagement/ModuleContracts DLL совпали со staging
+`56f052c03c0e4fd5859e2add811a960a`, API health ok. Existing DevelopmentChat1.3.9
+с прежней глобальной isolated-привязкой сохранён, его повторного update не было.
+Сохранён original proof `queue-correction-release/admission-fast-host-update-verified.json`;
+итог read-only проверки после поставки фиксируется отдельно.
+
+После установки —1804/1902/1767мс на тех же трёх GET №22 против4593/4995/5244мс
+до обновления; среднее1,824с против4,944с. Snapshot во всех случаях Idle/single steer
+с теми же original ID/revision/fingerprint. Parent **и** child GET до/после установки
+полностью совпали, включая состояние/код/observedAt. API health ok,
+DevelopmentChat1.3.9 не менялся. Read-only verify
+`c79fd52c3b5f4645b81a839b28d25632` — Completed/0, lease Free; операция находится
+в artifacts этой worktree, не в canonical main artifacts.
+Evidence: внешние `admission-installed-after.json` и
+`admission-fast-operational-verified.json`. Повторяемый GET-only runner
+`verify-admission-installed.ps1 -Phase after` запускался через invoke-verify; он
+сохраняет уникальный before/after output и отказывается перезаписывать существующий.
+
+Измеренный read-only сценарий ускорен; это не подтверждение нового wake, выполнения
+сессии или гарантии общего5с окна при любой нагрузке. Последнее согласие специально
+исключало новую доставку: её не было. №22 всё ещё имеет original NotSent и единственный
+child NotSent/ObservationExpired. Обе истории сохранены; действующий контракт второго
+child не допускает. Для дальнейшего продолжения нужен отдельный адресно согласованный
+owner recovery-путь, проверяющий **обе** прежние истории/все steps как достоверные
+NotSent и сохраняющий их неизменными. Не подменять его новым UUID, old wake POST,
+ручным PATCH или повтором отменённой команды. Эта запись — путь решения, не согласие
+на реализацию или доставку. Ускорение общей host-проверки завершено в согласованных
+границах; полный user-create restart suite остаётся известным отдельным NOT PASS.
