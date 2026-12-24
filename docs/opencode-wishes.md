@@ -98,6 +98,72 @@ Cache не содержит DTO/renderables, не хранится в реест
 UnknownEvidenceUnavailable/transitionAllowed=false; guard не обойдён, новый UUID
 не создавался. Пакет/конфигурация остаются установленными0.3.8, а не этим source.
 
+## Операции Unknown — №29: установленный host 0.3.8
+
+Существующий `boy-scout-wishes` предоставляет inspect исходной операции и отдельное
+адресное решение `InterruptedUnknown`. Перед использованием — свежие capability,
+owner/identity и guards, исходный request ID и контракт
+[сверки операций](wishes-operation-reconciliation.md). Историческое решение владельца
+не доказывает quiescence или успех исходной команды: `transitionEligible=false`
+может сосуществовать с `transitionAllowed=true` / `OwnerResolution` и
+`historicalScopeProven=false`. Для записи нужно отдельное явное решение человека;
+после неизвестного ответа проверяют исходный ID, не повторяют POST или команду.
+Ранее принятые решения по №16/21/24 не воспроизводить.
+
+Raw owner до CLI принимает только предусмотренные ключи: для inspect `directory`,
+`taskId`, `requestId`, для resolve дополнительно `expectedRevision`, `reason`,
+`acceptUnknownScope`, `confirmed`. ID — 32 lowercase hex, revision — 64 lowercase
+hex. Host schema проверяет типы и длины, но не hex pattern: в проверенном host
+неверный тип/длина дают `rpc.invalid_input`, а nonhex правильной длины — отказ
+owner. Дополнительные поля inspect в данном прогоне либо отклоняются, либо дают
+полностью тот же смысл результата кроме `checkedAt`; где именно произошла
+нормализация, не установлено. Это не доказательство wire-level strict rejection.
+
+Actual FULL038: `artifacts/wish29-full038-runtime-01/result.json`, журнал
+`artifacts/wish29-full038-runtime-01/journal.json`, независимая сводка
+`artifacts/wish29-full038-runtime-01-review.md` и
+`artifacts/wish29-full038-runtime-01-negative-proof.json`; original receipt
+`artifacts/wish29-full038-runtime-01-terminal-receipt.json` — request
+`a453582f41304b41b56fcbdcc47375f6`, Completed/0. Все 18 негативных resolve
+имели сохранённый до RPC intent и ноль событий; кроме специально неверных revision
+использовалась заведомо устаревшая revision. Задача и receipt не изменились.
+Ровно одно положительное решение — на собственной инертной fixture-операции
+`84ef910a429741b9ba716b1d9758261a`, с canonical owner session; original command
+не выполнялась, History и receipt сохранены, outcome остаётся Unknown. OWN config
+lease удалён; GLOBAL и 87 проверенных input hashes не изменились.
+
+Проверен установленный immutable 0.3.8 с fingerprint
+`c0c429d5f3a81088dbcce9a7a6612d06eb32843ebba9411a42231eb45e8ea678`;
+его owner/RPC/index совпали с проверенным 0.3.6 после только CRLF-нормализации.
+Рабочий source fingerprint `b05d64a9c659bfe9ca9af8eaeb90de78087850e68587e6f38183284317043927`
+не равен установленному: выпуск всех его байтов как 0.3.8 не утверждается.
+Установки или рестарта в этом прогоне не было; старые 0.3.6/0.3.5/0.3.4 сохранены.
+UI для этого среза человеком исключён из gate и остаётся **непроверенным**;
+применение во всех остальных клиентах также не подтверждено.
+
+Сохраняемый FULL runner имеет default target `036`, `--target=038` выбирается явно.
+Пример ниже — **историческая точная команда**, не инструкция повторить принятое
+решение или автоматическая диагностика. Новый полный прогон создаёт OWN fixture и
+записывает одно решение: нужны новое адресное разрешение человека, новый output и
+свежая проверка владельца, baseline, guards и service identity. Не запускать его
+как продолжение этого прогона и не выполнять npm setup ради него.
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId wish29-independent-verify-91b7e6ac -Command 'node tests/OpenCodeWishes/operations-installed-rpc.mjs artifacts/wish29-full038-runtime-01 C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/wishes/0.3.8-c0c429d5f3a81088/release.json --acknowledge-discovery-before-origin-check-and-redirects --target=038; if ($LASTEXITCODE -ne 0) { throw "FULL038 host proof failed; STOP, no replay" }'
+```
+
+Runner использует существующий официальный SDK 2.2.7 и публичный `Service.discover`,
+не `ensure` и не запуск сервиса. В этом разрешённом прогоне managed discovery мог
+выполнить health до проверки origin и следовать redirects; это не гарантия origin
+до health и не разрешение другим агентам. Явное подтверждение этой границы обязательно;
+URL `http://127.0.0.1:28894`, PID 220636 и версия 2.2.7 закреплены как identity
+именно этого прогона, не постоянные значения. Не логировать секреты, не повторять
+POST. Snapshot пяти committed CLI файлов сверяется с source и canonical до копирования;
+сохраняются ancestor/common-Git и прочие owner guards. Перед каждым resolve нужен
+durable intent; при неопределённости или ошибке включается STOP без повтора, известный
+ACK сохраняется отдельно от Unknown. Прежняя unidentified offline-попытка без ID
+остаётся Unknown и не переименовывается в результат этого прогона.
+
 ## Done в основном списке последними — №26 (0.3.8)
 
 Владелец — тот же проектный OpenCode `boy-scout-wishes`; TodoGraph и dispatcher
@@ -332,6 +398,69 @@ Fixtures только собственные; реальные Unknown-кома�
 проверку обоих изменений. До неё №22 не завершать, отдельный пакет не ставить,
 не создавать обратную зависимость №22→№29 и не менять барьер/статус №29 за владельца.
 Сохранённые runners/предыдущий незасчитанный sidebar proof описаны ниже.
+
+## Единый candidate 0.3.5: операции №29 и зависимости №22
+
+Это source candidate существующего глобального OpenCode-плагина `boy-scout-wishes`
+из `opencode/plugins/wishes`, не новый плагин и не TodoGraph host. Проверенный source
+HEAD `427cddbd` включает source №22 `e6166fb` и guard `cd2640`, сохраняя активацию
+№34. Последнее подтверждённое GLOBAL-состояние — 0.3.4 `ef1fe7cf8f474fe4`;
+combined 0.3.5 не установлен и не признан готовым. №22 остаётся deferred до
+проверки установленного общего результата, не done.
+
+В исходниках подробности выбранной задачи показывают original UUID и команду,
+Unknown и историческое решение с предупреждением: история не является свежим
+допуском. `i` запрашивает свежий inspect исходной операции; при нескольких операциях
+сначала выбирается UUID. При доступном `LegacyScopeIncomplete` клавиша `e` задаёт
+непустую причину до 2000 символов, `c` открывает подтверждение именно этой задачи,
+UUID, команды и причины с принятием неизвестного scope; отмена не отправляет запись.
+Исход остаётся Unknown, не PASS и не Quiescent. Решение не останавливает процессы,
+не повторяет команду, не меняет статус задачи и не отправляет prompt. При
+неподтверждённом ответе записи доступна только проверка того же исходного ID;
+повтор записи запрещён, даже если решение пока не найдено.
+
+Typed RPC `inspectOperation` и `resolveInterrupted` адресуют canonical owner, а не
+принимают caller session: проверяются location/root, задача, сохранённая session,
+worktree/branch и original request. Возможности owner проверяются заново; перед
+записью выполняется свежий inspect и сравнивается `expectedRevision`, окончательные
+guards проверяются canonical owner атомарно. Один общий слот inspect/decision на
+репозиторий не имеет очереди ожидания; при занятости следует дождаться результата
+и повторить чтение. Полный контракт и ограничения —
+[wishes-operation-reconciliation](wishes-operation-reconciliation.md). Исторические
+`dependsOn` сохраняются отдельно от свежих `pendingIds`/`integratedIds`; last-good
+остаётся историческим, а Ready не означает начало исполнения.
+
+Сохранённые свидетельства, а не новый запуск: 30 Node tests, TSX parse и build —
+`a66d3c3bde3e437bb7e57ae857906e0b` Completed/0; actual SDK 2.2.7 import и собственный
+owner→CLI fixture — `f0f6145bc39b4c6084776f9cc9b483bf` Completed/0, одно решение
+Unknown и неизменный original receipt. Runtime-safety helper — 10/10,
+`e75fd5e003c14384b146be0d6186dab8` Completed/0; production/test review PASS,
+четыре P2 замечания закрыты. Это не полный `tsc`, не actual host RPC/schema,
+не native UI PASS и не проверка установленного 0.3.5. Native r1 показал диалоги
+причины и подтверждения с отменой, но ввод `y` не завершил подтверждение и resolve
+не было. R2/R3 завершились отказом foreground guard до ввода и PNG после одной
+renderer assertion; собственные клиенты закрыты. Реальных resolve и повторов
+Unknown-команд не было. Прежний пустой sidebar — историческое наблюдение
+`BSR-a829fa3899958ff0821b40d4f30225a3`, не установленная причина этого отказа.
+
+Для оставшейся native-проверки сохранён runner через `scripts/invoke-verify.ps1`
+со своим SessionId: `node tests/OpenCodeWishes/operations-tui.mjs <NEWoutput> artifacts/wish29-native-91b7e6ac-r1`.
+Он использует только существующую пустую fixture session
+`ses_d70d554aaffemgV5aCNf8DOtvl`, без создания новой. Перед продолжением нужны
+свежие подтверждения отсутствия точных предыдущих r2/r3 клиентов, native ID и
+location, пустых сообщений/pending, idle, WTS/foreground и owner guards. Проверки
+кода не заменяют визуальный UI PASS. `operations-host-rpc` — preinstall fixture probe,
+остановленный duplicate ID, не готовый postinstall runner; полная изоляция private
+host не установлена.
+
+Решение человека «Перенести после обновления» (`artifacts/wish29-posthost-approval.md`):
+после PASS оставшихся preinstall native UI проверок и свежей проверки baseline,
+ownership и guards допускается одно ранее согласованное GLOBAL обновление 0.3.4 →
+combined 0.3.5; actual host RPC/schema проверяется **сразу после него**. При ошибке
+posthost остановиться, сохранить свидетельства и обе immutable версии, сообщить о
+непроверенной установке; автоматические повтор, rollback и restart запрещены.
+Отдельный candidate №22 `0.3.5-e3d85e6c64cfe8f0` не устанавливать. Этот текст не
+является новым разрешением на выпуск или принятием результата человеком.
 
 ## Актуальные ожидаемые зависимости — №22 (candidate0.3.5)
 

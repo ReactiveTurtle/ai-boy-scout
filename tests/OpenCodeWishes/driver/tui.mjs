@@ -10,6 +10,7 @@ export default Plugin.define({ id: 'wishes-tui-proof', async setup(ctx) {
   const root = process.env.BOY_SCOUT_WISHES_TUI_PROOF;
   if (!root) return;
   let fixtureCleanup, fixtureOwner;
+  const operationCalls = [], decisions = new Map();
   const fixture = await readFile(join(root, 'fixture.json'), 'utf8').then(JSON.parse).catch(error => {
     if (error.code === 'ENOENT') return null;
     throw error;
@@ -43,7 +44,27 @@ export default Plugin.define({ id: 'wishes-tui-proof', async setup(ctx) {
         const control = await readFile(join(root, 'control.json'), 'utf8').then(JSON.parse).catch(error => { if (error.code === 'ENOENT') return {}; throw error; });
         if (control.failStatus) throw new Error('Own controlled queue read failure; retry');
         return fixture.mode === 'projection' ? controlled('status', input) : fixtureOwner.status(input);
-      }, detail: input => fixture.mode === 'projection' ? controlled('detail', input) : fixtureOwner.detail(input) });
+      }, detail: input => fixture.mode === 'projection' ? controlled('detail', input) : fixtureOwner.detail(input),
+      ...(fixture.operations === true ? Object.fromEntries(['inspectOperation', 'resolveInterrupted'].map(method => [method, async input => {
+        // Explicit owned renderer fixture only. This is NOT a host RPC validator.
+        const snapshot = JSON.parse(await readFile(join(root, 'projection.json'), 'utf8'));
+        const control = JSON.parse(await readFile(join(root, 'control.json'), 'utf8'));
+        const proof = snapshot.operationProof;
+        if (input.directory !== fixture.repositoryRoot || input.taskId !== proof.taskId || input.requestId !== proof.requestId) throw new Error('Own operation target mismatch');
+        operationCalls.push({ method, input });
+        await writeFile(join(root, 'operation-calls.json'), JSON.stringify(operationCalls, null, 2));
+        if (method === 'inspectOperation') {
+          if (control.failOperationRead) throw new Error('Own operation read failure; retry original ID');
+          const decision = decisions.get(input.requestId);
+          return { ...proof, canResolve: !decision, lastResolution: decision ?? null,
+            transitionAllowed: !!decision, transitionBasis: decision ? 'OwnerResolution' : 'None' };
+        }
+        if (input.confirmed !== true || input.acceptUnknownScope !== true || !input.reason?.trim() || input.expectedRevision !== proof.revision) throw new Error('Own confirmation/revision mismatch');
+        if (decisions.has(input.requestId)) throw new Error('Own duplicate resolution write');
+        const resolution = { requestId: input.requestId, resolvedAt: new Date().toISOString(), warning: 'Прервано; исход неизвестен; закрыто владельцем. Историческая полнота scope не доказана.', decision: 'InterruptedUnknown', outcome: 'Unknown', historicalScopeProven: false };
+        decisions.set(input.requestId, resolution);
+        return control.loseWriteResponse ? { state: 'unconfirmed', resolution: null } : { state: 'confirmed', resolution };
+      }])) : {}) });
       return Reflect.get(ctx.client, key);
     } });
     const context = new Proxy({}, { get(target, key) {
@@ -68,7 +89,8 @@ export default Plugin.define({ id: 'wishes-tui-proof', async setup(ctx) {
     ctx.renderer.requestRender();
   });
   const commands = { open: 'open', down: 'down', up: 'up', enter: 'enter', refresh: 'refresh',
-    fullscreen: 'fullscreen', close: 'close', filter: 'filter', retry: 'retry-session', next: 'next', previous: 'previous', session: 'open-session' };
+    fullscreen: 'fullscreen', close: 'close', filter: 'filter', retry: 'retry-session', next: 'next', previous: 'previous', session: 'open-session',
+    inspect: 'inspect-operation', reason: 'operation-reason', resolve: 'resolve-interrupted' };
   const read = async () => {
     if (disposed) return;
     if (busy) { pendingRead = true; return; }

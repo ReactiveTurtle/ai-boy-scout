@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Launch','Inspect','Read','Key','Mouse','Capture','Close')][string]$Action='Read',
+    [ValidateSet('Launch','Process','Inspect','Read','Key','Mouse','Capture','Close','FocusOwned')][string]$Action='Read',
     [Parameter(Mandatory)][string]$StatePath,
     [string]$Output,
     [ValidateSet('CtrlP','Enter','Escape','Down','Up','Text')][string]$Key,
@@ -12,6 +12,12 @@ param(
     [ValidateRange(-120,120)][int]$Wheel=0,
     [int]$Columns,
     [int]$Rows,
+    [switch]$StrictInteractiveGuard,
+    [string]$ExpectedServiceUrl,
+    [string]$LaunchId,
+    [int]$ExpectedClientPid,
+    [string]$ExpectedClientStarted,
+    [string]$ExpectedClientExe,
     [string]$SessionId='ses_d7d04f6b4ffeCbNTs7bUBSmULY',
     [string]$Directory=(Get-Location).Path
 )
@@ -27,10 +33,24 @@ if ($fileIndex -lt 0 -or $fileIndex+1 -ge $entryArgs.Length -or [IO.Path]::GetFu
 }
 if ($Wheel -and ($Action -ne 'Mouse' -or !$RealPointer)) { throw 'Wheel requires Mouse -RealPointer and the owned foreground guard.' }
 $StatePath=[IO.Path]::GetFullPath($StatePath)
+if ($Action -eq 'FocusOwned' -and (!$StrictInteractiveGuard -or !$LaunchId -or
+    $ExpectedClientPid -le 0 -or !$ExpectedClientStarted -or !$ExpectedClientExe)) {
+    throw 'FocusOwned requires strict mode and explicit original launchId/PID/start/exe.'
+}
+. (Join-Path $PSScriptRoot 'focus-owned.ps1')
+if ($StrictInteractiveGuard -and $Action -in @('Launch','Inspect','Key','Mouse','Capture','FocusOwned')) {
+    & (Join-Path $PSScriptRoot '../WorktreeCatalogSmoke/read-session-lock-state.ps1') -OutputPath "$StatePath.desktop.json" | Out-Null
+    $desktop=Get-Content -Raw "$StatePath.desktop.json" | ConvertFrom-Json
+    if ($desktop.lockState -ne 'Unlocked') { throw 'Desktop is not confirmed Unlocked; no interactive action.' }
+}
 if ($Action -eq 'Launch') {
     if (Test-Path $StatePath) { throw 'State already exists; reconcile the original test client, do not launch twice.' }
     New-Item -ItemType Directory -Force -Path (Split-Path $StatePath) | Out-Null
     $exe=(Get-Command opencode).Source
+    if ($ExpectedServiceUrl) {
+        $service=& $exe service status
+        if ($LASTEXITCODE -ne 0 -or $service.Trim() -cne $ExpectedServiceUrl) { throw 'Original service unavailable/changed; no TUI launch.' }
+    }
     # A CLI attachment publishes its environment to its existing native session.
     # Never leak transient verifier/deployment markers into that durable context.
     $environment=@{BOY_SCOUT_VERIFY_SESSION=$null;BOY_SCOUT_UPDATE_SESSION=$null;BOY_SCOUT_UPDATE_MODE=$null;BOY_SCOUT_WISHES_TUI_PROOF=$null;OPENCODE_CLI_CONFIG_CONTENT=$null}
@@ -39,12 +59,39 @@ if ($Action -eq 'Launch') {
         New-Item -ItemType Directory -Force -Path $environment.BOY_SCOUT_WISHES_TUI_PROOF | Out-Null
         $environment.OPENCODE_CLI_CONFIG_CONTENT=@{plugins=@((Join-Path $PSScriptRoot 'driver'))} | ConvertTo-Json -Compress
     }
+    if ($StrictInteractiveGuard) {
+        if (!$LaunchId) { throw 'Strict launch requires an original attempt ID.' }
+        $intent=@{launchId=$LaunchId;session=$SessionId;directory=$Directory;exe=$exe;state='Attempting';outcome='Unknown'} | ConvertTo-Json
+        $intentFile=[IO.File]::Open("$StatePath.launch.json",[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+        try { $bytes=[Text.Encoding]::UTF8.GetBytes($intent);$intentFile.Write($bytes);$intentFile.Flush($true) } finally { $intentFile.Dispose() }
+    }
     $process=Start-Process -FilePath $exe -ArgumentList @('-s',$SessionId,$Directory) -WorkingDirectory $Directory -WindowStyle Maximized -PassThru -Environment $environment
-    @{pid=$process.Id;started=$process.StartTime.ToUniversalTime().ToString('o');exe=$exe;session=$SessionId} | ConvertTo-Json | Set-Content -Encoding utf8 $StatePath
+    $identity=@{pid=$process.Id;started=$process.StartTime.ToUniversalTime().ToString('o');exe=$exe;session=$SessionId}
+    if ($StrictInteractiveGuard) {
+        $identity.launchId=$LaunchId
+        $stateFile=[IO.File]::Open($StatePath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+        try { $bytes=[Text.Encoding]::UTF8.GetBytes(($identity|ConvertTo-Json));$stateFile.Write($bytes);$stateFile.Flush($true) } finally { $stateFile.Dispose() }
+    } else { $identity | ConvertTo-Json | Set-Content -Encoding utf8 $StatePath }
     Write-Output "Owned TUI client PID $($process.Id). No prompt was supplied."
     return
 }
 $state=Get-Content $StatePath -Raw | ConvertFrom-Json -DateKind String
+if ($LaunchId -and $state.launchId -cne $LaunchId) { throw 'Original launch attempt differs; no process action.' }
+if (($ExpectedClientPid -and $state.pid -ne $ExpectedClientPid) -or ($ExpectedClientStarted -and $state.started -cne $ExpectedClientStarted) -or ($ExpectedClientExe -and $state.exe -cne $ExpectedClientExe)) { throw 'Original expected client identity changed; no process action.' }
+if ($Action -eq 'Process') {
+    if (!$state.pid -or !$state.started -or !$state.exe) { throw 'Saved process identity incomplete; Unknown.' }
+    try { $owned=Get-Process -Id $state.pid -ErrorAction Stop }
+    catch {
+        if ($_.FullyQualifiedErrorId -like 'NoProcessFoundForGivenId,*') {
+            @{state='Absent';pid=$state.pid;started=$state.started;exe=$state.exe;session=$state.session} | ConvertTo-Json; return
+        }
+        throw
+    }
+    $actualPath=$owned.Path;$actualStart=$owned.StartTime.ToUniversalTime().ToString('o')
+    if (!$actualPath -or !$actualStart) { throw 'Process access incomplete; Unknown.' }
+    @{state=$(if ($actualPath -ceq $state.exe -and $actualStart -ceq $state.started) {'OwnedLive'} else {'Reused'});pid=$owned.Id;started=$actualStart;exe=$actualPath;session=$state.session} | ConvertTo-Json
+    return
+}
 $process=Get-Process -Id $state.pid
 if ($process.Path -ne $state.exe -or $process.StartTime.ToUniversalTime().ToString('o') -ne $state.started) { throw 'Owned TUI process identity differs.' }
 if ($Action -eq 'Close') { Stop-Process -Id $process.Id; Write-Output 'Closed only the owned TUI client process; no session interrupt API.'; return }
@@ -82,6 +129,10 @@ public static class OwnedWishTerminal {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window,uint flags);
   [DllImport("dwmapi.dll")] public static extern int DwmFlush();
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window,out WINRECT rect);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window,ref POINT point);
@@ -153,6 +204,36 @@ $cell=if ($Action -in @('Capture','Mouse','Inspect')) { [OwnedWishTerminal]::Cel
 # ConsoleHost output/teardown can overwrite its screen and disturb mouse state.
 if ($Action -eq 'Capture' -or ($Action -eq 'Mouse' -and $RealPointer)) { [OwnedWishTerminal]::FreeConsole() | Out-Null }
 try {
+    if ($Action -eq 'FocusOwned') {
+        $expected=@{pid=$ExpectedClientPid;started=$ExpectedClientStarted;exe=$ExpectedClientExe;launchId=$LaunchId;session=$state.session}
+        $snapshot={
+            & (Join-Path $PSScriptRoot '../WorktreeCatalogSmoke/read-session-lock-state.ps1') -OutputPath "$StatePath.desktop.json" | Out-Null
+            $desktopNow=Get-Content -Raw "$StatePath.desktop.json" | ConvertFrom-Json
+            $savedNow=Get-Content -Raw $StatePath | ConvertFrom-Json -DateKind String
+            foreach ($key in @('pid','started','exe','launchId','session')) {
+                if ($savedNow.$key -cne $expected.$key) { throw "FocusOwned: saved original identity changed ($key)." }
+            }
+            $ownedNow=Get-Process -Id $ExpectedClientPid -ErrorAction Stop
+            $handle=[OwnedWishTerminal]::GetConsoleWindow()
+            $root=[OwnedWishTerminal]::GetAncestor($handle,2);$rootOwner=[OwnedWishTerminal]::GetAncestor($handle,3)
+            $windowPid=[uint32]0;$rootPid=[uint32]0;$rootOwnerPid=[uint32]0
+            if (![OwnedWishTerminal]::GetWindowThreadProcessId($handle,[ref]$windowPid) -or
+                ![OwnedWishTerminal]::GetWindowThreadProcessId($root,[ref]$rootPid) -or
+                ![OwnedWishTerminal]::GetWindowThreadProcessId($rootOwner,[ref]$rootOwnerPid)) { throw 'FocusOwned: HWND ownership read unavailable.' }
+            @{lockState=$desktopNow.lockState;pid=$ownedNow.Id;started=$ownedNow.StartTime.ToUniversalTime().ToString('o');exe=$ownedNow.Path;
+              launchId=$savedNow.launchId;session=$savedNow.session;hwnd=$handle.ToInt64();windowPid=$windowPid;root=$root.ToInt64();rootPid=$rootPid;
+              rootOwner=$rootOwner.ToInt64();rootOwnerPid=$rootOwnerPid;visible=[OwnedWishTerminal]::IsWindowVisible($handle);
+              maximized=[OwnedWishTerminal]::IsZoomed($handle);iconic=[OwnedWishTerminal]::IsIconic($handle);foreground=[OwnedWishTerminal]::GetForegroundWindow().ToInt64()}
+        }
+        Invoke-OwnedFocus -Strict:$StrictInteractiveGuard -StatePath $StatePath -Expected $expected -ReadSnapshot $snapshot -Activate {
+            param($handle) [OwnedWishTerminal]::SetForegroundWindow([IntPtr]$handle)
+        } | Out-Null
+        return
+    }
+    if ($StrictInteractiveGuard -and $Action -in @('Inspect','Key','Mouse','Capture')) {
+        if (!$window -or ![OwnedWishTerminal]::IsZoomed($window)) { throw 'Strict guard: owned console is not maximized.' }
+        if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { throw 'Strict guard: owned console lost foreground; no input/capture or focus steal.' }
+    }
     if ($Action -eq 'Inspect') {
         if (!$Output) { throw 'Supply output JSON path.' }
         $selection=[OwnedWishTerminal+SELECTION]::new()
@@ -170,8 +251,7 @@ try {
         if (!$Output) { throw 'Supply output PNG path.' }
         @{window=$window.ToInt64();maximized=[OwnedWishTerminal]::IsZoomed($window);foreground=[OwnedWishTerminal]::GetForegroundWindow().ToInt64()} | ConvertTo-Json | Set-Content -Encoding utf8 "$StatePath.window.json"
         if (!$window -or ![OwnedWishTerminal]::IsZoomed($window)) { throw 'Owned TUI window is not a real maximized console; capture is blocked.' }
-        if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { [OwnedWishTerminal]::SetForegroundWindow($window) | Out-Null }
-        for ($attempt=0;$attempt -lt 10 -and [OwnedWishTerminal]::GetForegroundWindow() -ne $window;$attempt++) { Start-Sleep -Milliseconds 50 }
+        Invoke-OwnedForegroundFallback -Strict:$StrictInteractiveGuard -Window $window -ReadForeground { [OwnedWishTerminal]::GetForegroundWindow() } -Activate { param($handle) [OwnedWishTerminal]::SetForegroundWindow($handle) }
         if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { throw 'Could not focus the owned TUI window. Do not capture another application.' }
         [OwnedWishTerminal]::DwmFlush() | Out-Null
         Start-Sleep -Milliseconds 120
@@ -206,8 +286,7 @@ try {
         if ($RealPointer) {
             if ($Columns -lt 1 -or $Rows -lt 1 -or $Column -ge $Columns -or $Row -ge $Rows) { throw 'Invalid actual native frame dimensions.' }
             if (![OwnedWishTerminal]::IsZoomed($window)) { throw 'Owned console is not maximized.' }
-            if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { [OwnedWishTerminal]::SetForegroundWindow($window) | Out-Null }
-            for ($attempt=0;$attempt -lt 10 -and [OwnedWishTerminal]::GetForegroundWindow() -ne $window;$attempt++) { Start-Sleep -Milliseconds 50 }
+            Invoke-OwnedForegroundFallback -Strict:$StrictInteractiveGuard -Window $window -ReadForeground { [OwnedWishTerminal]::GetForegroundWindow() } -Activate { param($handle) [OwnedWishTerminal]::SetForegroundWindow($handle) }
             if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { throw 'Could not focus owned console for mouse input.' }
             [OwnedWishTerminal]::DwmFlush() | Out-Null
             $rect=[OwnedWishTerminal+WINRECT]::new(); $point=[OwnedWishTerminal+POINT]::new()
