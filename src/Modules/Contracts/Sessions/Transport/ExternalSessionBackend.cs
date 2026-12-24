@@ -45,6 +45,9 @@ public interface IExternalQueuedInputPlan : IAsyncDisposable
 {
     Task<JsonObject?> IdentityAsync(CancellationToken token);
     Task<ExternalSessionWorkTurnSources> WorkTurnAsync(CancellationToken token);
-    Task<IReadOnlyList<ExternalQueuedInput>> InputsAsync(CancellationToken token);
+    Task<IReadOnlyList<ExternalQueuedInputSnapshot>> InputsAsync(CancellationToken token);
+    Task<bool> QueueAsync(string originalInputId, CancellationToken token);
     Task<bool> WakeAsync(string originalInputId, CancellationToken token);
 }
+/// <summary>Owner-only expected opposite-delivery projection; never exports the original payload.</summary>
+public sealed record ExternalQueuedInputSnapshot(ExternalQueuedInput Item, ExternalQueuedInput Queued);

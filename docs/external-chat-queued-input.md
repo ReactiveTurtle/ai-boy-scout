@@ -1,8 +1,8 @@
 # Адресное продолжение ожидающего ввода
 
 Статус: host и DevelopmentChat1.3.8 установлены; чтение реального pending №22
-проверено. Wake №22 ещё не выполнялся: её input уже `steer`, этот случай не поддержан
-текущим queue-only контрактом. Владелец — SessionManagement;
+проверено. Отдельно согласована source-доработка двухфазного wake для уже `steer`;
+она ещё не установлена и к №22 не применялась. Владелец — SessionManagement;
 существующий DevelopmentChat предоставляет только caller-bound HTTP-вход. Это
 ограниченный операторский backend-путь, не новый UI, watchdog или второй Inbox.
 Общий контракт и необходимое локальное обновление отдельно согласованы человеком.
@@ -34,14 +34,18 @@ HTTP относительно существующего `/external/links/{linkI
 Перед wake сохраните точный link/input ID/revision. До первого побочного эффекта
 owner подтверждает Idle/succeeded/stop, неизменную identity, clear questions и
 permissions, свободный проектный workflow, ровно один существующий user/synthetic
-элемент `delivery=queue`. Compaction/move, несколько inputs, steer, изменившийся
+элемент `delivery=queue` либо, только при поддержке двухфазного owner-контракта,
+`delivery=steer`. Compaction/move, несколько inputs, изменившийся
 payload/граница, Unknown/NotSupported и недоступный источник отклоняются. Общий
 finite command limiter, SessionCommandGate, bounded reads и 5-секундное окно
 свежести переиспользуются; отдельного неограниченного worker нет.
 
 Owner проверяет fixed публичный/2.2.7 native профиль, включая фактический inbox PATCH,
-не выбирает маршрут по догадке. Единственная mutation —
-`PATCH /api/session/{originalSession}/inbox/{originalInput}` с `delivery=steer`.
+не выбирает маршрут по догадке. Единственный маршрут mutation —
+`PATCH /api/session/{originalSession}/inbox/{originalInput}`. Для исходного queue —
+один `delivery=steer`; для исходного steer — два отдельных противоположных
+переключения `delivery=queue`, затем `delivery=steer` в одном ограниченном pipeline.
+Повторный same-delivery PATCH не считается пробуждением.
 Нового сообщения/UUID/текста/permission reply нет. Native API не предоставляет CAS
 session lease: короткое окно повторной проверки не объявляется атомарной блокировкой
 других клиентов. Это операторское действие, не автоматический допуск всех pending.
@@ -51,7 +55,7 @@ session lease: короткое окно повторной проверки н�
 Отдельная таблица SessionManagement `external_input_wakes` хранит один неизменяемый
 адрес на пару **original native SessionId/InputId**, в том числе через aliases.
 Исторические sends/continuations/сообщения не переписываются. Recorded фиксируется
-до проверки/отправки; Submitting — до единственного PATCH. Native 204 даёт Accepted,
+до проверки/отправки; Submitting — до PATCH. Native 204 последнего шага даёт Accepted,
 но **не** доказательство выполнения или завершения задачи.
 
 Ошибка до отправки — NotSent; после возможного PATCH — Unknown. Повтор POST возвращает
@@ -60,6 +64,27 @@ session lease: короткое окно повторной проверки н�
 не новый UUID/новое сообщение. Missing receipt/отсутствие input не доказывают успеха.
 Recorded/Submitting/Unknown удерживают общий fence нового ввода и adoption до
 поддержанного отдельного решения; автоматический retry/recovery здесь не реализован.
+
+Двухфазный путь использует отдельные owner-записи `external_input_wake_steps`:
+максимум два шага на исходные SessionId/InputId, без новых operation UUID. Шаг0 —
+queue, шаг1 — steer; каждый фиксируется до запроса и хранит свой исход. Принятый
+queue не переписывается неизвестным результатом steer. Между шагами перечитываются
+identity, terminal boundary, questions/permissions и полный input; ожидается ровно
+тот же snapshot с единственным изменением delivery. Fingerprint считается по полному
+payload внутри adapter, а не по усечённому preview; payload не экспортируется.
+Контракт не предоставляет native CAS: изменение другим клиентом после чтения возможно,
+отказ/конфликт не обходится, отсутствующий input не создаётся заново.
+
+`Rearming/QueueSubmitting` — первый PATCH может исполняться; `Queued/Queue204Accepted`
+— первый принят, второй ещё не подтверждён. Итоговый `NativeRearmed204Accepted` требует
+двух Accepted steps. `Unknown/QueueAcceptanceUnknown` сохраняет неопределённость
+первого шага, `Unknown/QueuedWakeUnconfirmed` — принятую постановку в queue без
+подтверждённого пробуждения. В последнем случае input может остаться queue; это не
+NotSent и не успех. При сбое, выходе или рестарте **ни один** шаг не повторяется
+автоматически. Original GET возвращает сохранённый общий исход; он ничего не сверяет
+и не отправляет в native. Не пытайтесь «доделать» второй PATCH вручную: отдельный
+операторский recovery-контракт здесь не реализован. Ожидание исходного решения
+сохраняет общий fence нового ввода и adoption, включая aliases.
 
 После Accepted проверьте штатные pending/workturn facts и **реальное продвижение**
 в исходной сессии. Не помечайте исходную задачу done только по принятию wake.
@@ -113,5 +138,19 @@ delivery только с противоположного значения, ин
 на основании одного описания «Steering wakes session execution» и не менять fixture
 на фиктивный успешный same-delivery PATCH. Альтернативный interrupt/resume способен
 остановить конкурентно стартовавший agent и не входит в разрешение «без остановки».
-Двухфазное адресное steer→queue→steer требует отдельного решения и журнала обоих
-шагов; сейчас не реализовано и не применялось. Original receipts/history сохраняются.
+После исследования пользователь адресно выбрал «Да, два адресных шага», затем
+«Продолжай»: согласованы source-расширение, проверки, необходимое штатное обновление
+host и применение только к указанному исходному input №22. Это не разрешение
+пробуждать остальные задачи, повторять отменённую команду или применять interrupt.
+Original receipts/history сохраняются. Операционный результат двухфазного пути
+должен быть зафиксирован отдельно после его установки и реального вызова.
+
+Source-проверка двухфазной версии:144 assertions PASS, включая actual migration с
+сохранением всех колонок прежней Unknown receipt и SQLite-отказ на изменение
+принятого step. Fixture native PATCH разрешает только противоположный delivery,
+не имитирует успешный same-delivery wake. Два старых continuation-профиля сохранили
+по294 PASS с прежним1.3.7 plugin. Original verify:
+`f1c112c117c64cb6be11aa13dc20964b`; actual queued fixture evidence:
+`artifacts/external-chat/queued-input-597dcc5f558144199e9f83cd05b66027`.
+Public DTO/DevelopmentChat endpoint/UI не меняются: требуется host-only обновление,
+не повторное обновление уже установленного пакета1.3.8.

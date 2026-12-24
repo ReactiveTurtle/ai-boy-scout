@@ -9,6 +9,19 @@ internal sealed class SessionDbContextModelSnapshot : ModelSnapshot
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
         modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
+        modelBuilder.Entity("SessionManagement.Persistence.StoredExternalInputWakeStep", entity =>
+        {
+            foreach (var (name, length) in new[] { ("SessionId", 200), ("InputId", 200), ("Delivery", 8), ("Revision", 64), ("Fingerprint", 64), ("Phase", 16) })
+                entity.Property<string>(name).IsRequired().HasMaxLength(length).HasColumnType("TEXT");
+            entity.Property<int>("Step").HasColumnType("INTEGER");
+            entity.Property<DateTimeOffset>("CreatedAt").HasColumnType("TEXT"); entity.Property<DateTimeOffset>("UpdatedAt").HasColumnType("TEXT");
+            entity.HasKey("SessionId", "InputId", "Step");
+            entity.ToTable("external_input_wake_steps", table => table.HasCheckConstraint("CK_external_input_wake_steps_bounds", "Step IN (0,1) AND Delivery IN ('queue','steer')"));
+        });
+        modelBuilder.Entity("SessionManagement.Persistence.StoredExternalInputWakeStep", entity =>
+        {
+            entity.HasOne("SessionManagement.Persistence.StoredExternalInputWake", null).WithMany().HasForeignKey("SessionId", "InputId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+        });
         modelBuilder.Entity("SessionManagement.Persistence.StoredExternalInputWake", entity =>
         {
             foreach (var (name, length) in new[] { ("SessionId", 200), ("InputId", 200), ("Consumer", 64), ("Directory", 4096), ("Revision", 64), ("Fingerprint", 64), ("Phase", 16), ("Code", 80) })

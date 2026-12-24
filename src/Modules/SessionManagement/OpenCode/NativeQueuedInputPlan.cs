@@ -41,7 +41,7 @@ internal sealed class NativeQueuedInputPlan(INativeSessionConnection connection,
         return identity;
     }
     public Task<ExternalSessionWorkTurnSources> WorkTurnAsync(CancellationToken token) => NativeWorkTurnFacts.ReadAsync(connection.Client, session, schema, token, variant);
-    public async Task<IReadOnlyList<ExternalQueuedInput>> InputsAsync(CancellationToken token)
+    public async Task<IReadOnlyList<ExternalQueuedInputSnapshot>> InputsAsync(CancellationToken token)
     {
         var frame = await NativePendingFacts.Get(connection.Client, Path + "/inbox", token, true);
         if (frame is null || frame.Count != 1 || frame["data"] is not JsonArray list || list.Count > 32 ||
@@ -61,12 +61,17 @@ internal sealed class NativeQueuedInputPlan(INativeSessionConnection connection,
             if (id.Length > 200 || !id.StartsWith("msg_", StringComparison.Ordinal) || id.Any(char.IsControl)) throw new JsonException("QueuedInputIdUnknown");
             // Fingerprint includes full payload, not the truncated presentation. Original body never leaves the adapter.
             var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.ToJsonString())));
-            return new ExternalQueuedInput(id, kind, row["delivery"]!.GetValue<string>(), row["time"]!["created"]!.GetValue<double>(), fingerprint, text[..Math.Min(text.Length, 1000)], text.Length > 1000);
+            var original = new ExternalQueuedInput(id, kind, row["delivery"]!.GetValue<string>(), row["time"]!["created"]!.GetValue<double>(), fingerprint, text[..Math.Min(text.Length, 1000)], text.Length > 1000);
+            var queued = row.DeepClone().AsObject(); queued["delivery"] = "queue";
+            var queuedHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(queued.ToJsonString())));
+            return new ExternalQueuedInputSnapshot(original, original with { Delivery = "queue", Fingerprint = queuedHash });
         }).ToArray();
     }
-    public async Task<bool> WakeAsync(string originalInputId, CancellationToken token)
+    public Task<bool> QueueAsync(string originalInputId, CancellationToken token) => DeliveryAsync(originalInputId, "queue", token);
+    public Task<bool> WakeAsync(string originalInputId, CancellationToken token) => DeliveryAsync(originalInputId, "steer", token);
+    private async Task<bool> DeliveryAsync(string originalInputId, string delivery, CancellationToken token)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Patch, Path + "/inbox/" + Uri.EscapeDataString(originalInputId)) { Content = JsonContent.Create(new { delivery = "steer" }) };
+        using var request = new HttpRequestMessage(HttpMethod.Patch, Path + "/inbox/" + Uri.EscapeDataString(originalInputId)) { Content = JsonContent.Create(new { delivery }) };
         using var response = await connection.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         return response.StatusCode == HttpStatusCode.NoContent; // Any lost/malformed/non-204 result is Unknown, never retry.
     }
