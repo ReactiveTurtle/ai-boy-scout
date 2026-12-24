@@ -38,6 +38,20 @@ sealed class ExternalFixture(string directory) : IExternalSessionBackend
     public bool Unavailable, LoseNextResponse, DoNotAdmitNext;
     public int Sends, Reads;
     public Action? AfterRead;
+    public Func<string, CancellationToken, Task<JsonObject?>>? PendingIdentityRead;
+    public Task<JsonObject?> ReadPendingIdentityAsync(string id, CancellationToken token) => PendingIdentityRead is { } read ? read(id, token) : ReadAsync(id, token);
+    public Func<CancellationToken, Task<ExternalSessionPendingSources>>? PendingRead;
+    public Func<CancellationToken, Task<ExternalSessionWorkTurnSources>>? WorkTurnRead;
+    public Func<CancellationToken, Task<ExternalContractProfileInspection>>? ContractRead;
+    public Task<ExternalContractProfileInspection> InspectWorkTurnContractAsync(CancellationToken token) => ContractRead is { } read ? read(token) :
+        Task.FromResult(ExternalContractProfileInspection.Incomplete("InspectionNotSupported"));
+    public Func<string, CancellationToken, Task<IExternalContinuationPlan>>? ContinuationPrepare;
+    public Task<IExternalContinuationPlan> PrepareContinuationAsync(string id, CancellationToken token) => ContinuationPrepare is { } prepare ? prepare(id, token) :
+        Task.FromException<IExternalContinuationPlan>(new NotSupportedException("Owned fixture has no continuation adapter."));
+    public Task<ExternalSessionWorkTurnSources> WorkTurnFactsAsync(string id, CancellationToken token) => WorkTurnRead is { } read ? read(token) :
+        Task.FromResult(new ExternalSessionWorkTurnSources(new(ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported()), ExternalTerminalBoundary.NotSupported()));
+    public Task<ExternalSessionPendingSources> PendingFactsAsync(string id, CancellationToken token) => PendingRead is { } read ? read(token) :
+        Task.FromResult(new ExternalSessionPendingSources(ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported(), ExternalPendingSource.NotSupported()));
     public void Seed(string id, string? path = null, bool managed = false)
     {
         Sessions[id] = new JsonObject { ["id"] = id, ["title"] = "Существующий разговор · " + id, ["location"] = new JsonObject { ["directory"] = path ?? directory },

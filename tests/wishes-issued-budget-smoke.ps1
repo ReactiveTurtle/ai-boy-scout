@@ -5,7 +5,7 @@ $source=Split-Path $PSScriptRoot
 $proof=Join-Path $source ('artifacts/wishes-issued-proof/'+[guid]::NewGuid().ToString('N'))
 $repo=Join-Path $proof 'repo'
 [void][IO.Directory]::CreateDirectory((Join-Path $repo 'scripts'))
-foreach($name in @('wishes.ps1','workspace-lock.ps1','wish-lock-lifecycle.ps1','wish-pool-status.ps1','wish-pool-task.ps1','wish-pool.ps1')){Copy-Item (Join-Path $source "scripts/$name") (Join-Path $repo "scripts/$name")}
+foreach($name in @('wishes.ps1','workspace-lock.ps1','wish-lock-lifecycle.ps1','wish-pool-status.ps1','wish-pool-task.ps1','wish-pool.ps1','wish-pool-corrections.ps1')){Copy-Item (Join-Path $source "scripts/$name") (Join-Path $repo "scripts/$name")}
 function Check($ok,$message){if(!$ok){throw $message}}
 function Reject([scriptblock]$command){$rejected=$false;try{& $command|Out-Null}catch{Check ($_ -match 'Лимит выданных исполнений') "Unexpected refusal: $_";$rejected=$true};Check $rejected 'Issued capacity was bypassed.'}
 function GitFixture { & git -C $repo @args;if($LASTEXITCODE){throw "Own fixture Git: $args"} }

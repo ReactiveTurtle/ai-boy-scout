@@ -1,5 +1,204 @@
 # Очередь задач в OpenCode
 
+## Done в основном списке последними — №26 (0.3.8)
+
+Владелец — тот же проектный OpenCode `boy-scout-wishes`; TodoGraph и dispatcher
+не меняются. По умолчанию выбран видимый фильтр «Все»: выполнение → ожидание
+ответа → блокировки → другие состояния → **«Завершены»**. Подпись результата
+остаётся «В main»: только owner `done`, не native idle/окончание сообщения.
+Внутри Done — стабильный ID descending, выбор сохраняется по ID при переходе.
+
+Список больше не ограничивается одной owner-страницей: controller последовательно
+читает `status(offset)` порциями по20, публикует каждую сразу и показывает
+«Прочитано N / total». Поэтому старые Done доступны в том же списке, без фильтра
+завершённых или ручного обхода страниц. Фильтры действуют на весь прочитанный список;
+`p/n` заменены обычной прокруткой/`↑↓`. Нет параллельного обхода всей истории:
+один status-запрос за раз, прежние process-wide lanes/cache/backpressure сохранены.
+Повторные refresh coalesce; смена location/dispose отменяют исходную цепочку.
+Native preview ограничен прежними тремя active и выбранной подробностью, а не
+всеми историческими сессиями. Публичные RPC/owner projection/лимиты subprocess
+не расширены; готовые SDK/Solid/Reads уже достаточны, новых зависимостей нет.
+
+При ошибке следующей страницы сохраняются готовые строки и выбор, рядом видны
+ошибка и локальный повтор `r`; частичный результат не выдаётся за полную историю.
+На refresh прежние старые строки не исчезают до окончания чтения; удаление
+подтверждается только полным успешным проходом. Время чтения — реальное owner
+время первой порции, не таймер клиента. Подробности используют offset страницы,
+из которой получена задача, и показывают опубликованные ветку/коммит. Открытие
+существующей native-сессии остаётся явным, без prompt.
+
+Сохраняемые runners (через `invoke-verify.ps1` со своим SessionId):
+
+```powershell
+node --test opencode/plugins/wishes/test/done-history.test.mjs
+node tests/OpenCodeWishes/done-history-tui.mjs artifacts/my-done-proof artifacts/wish26-package-038-r3
+# При повторе переиспользовать own fixture session/repo четвёртым аргументом:
+node tests/OpenCodeWishes/done-history-tui.mjs artifacts/my-done-retry artifacts/wish26-package-038-r3 artifacts/my-done-proof
+node tests/OpenCodeWishes/done-history-installed.mjs artifacts/my-installed-done-proof ses_existing_owned artifacts/wish26-package-038-r3
+```
+
+Fixtures содержат42строки/3страницы, mixed running/waiting/blocked/other/Done,
+owner-переход выбранной задачи в Done, ошибку старой страницы/recovery, детали
+старой задачи/commit, mouse/keyboard и отсутствие user messages. Production№18
+используется только как read-only пример installed истории. Реальные задачи,
+SM/delete/AInbox действия и решения29 ради проверки не выполняются.
+
+R1 source-попытка не PASS: после восстановления чтения selected ID сохранялся,
+но замена DTO-объектов пересоздавала строки и сбрасывала видимую прокрутку.
+Строки теперь keyed по task ID, DTO читается реактивно отдельно; проверка повторно
+использует прежнюю собственную пустую native-сессию без нового prompt/задачи.
+
+R2 выявил обрезание группового заголовка над выбранной строкой; собственный scroll
+anchor включает заголовок. R3 (`artifacts/wish26-done-tui-r3`, request
+`04a6b988dfe54ebd8c8d2df0393b79cc`) прошёл весь controlled native сценарий;
+5PNG просмотрены: читаемые полные названия, статусы и заголовки, commit в подробностях,
+сохранённый видимый выбор после ошибки и восстановления.24Node tests/TSX/build PASS;
+14recorded baseline036 owner/controller tests также PASS. R1/R2 не выдаются за PASS.
+
+Штатно установлен immutable0.3.8 (`38d0750faa5240e0a740462d5c4dac61`):
+`%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.8-c0c429d5f3a81088`, fingerprint
+`c0c429d5f3a81088dbcce9a7a6612d06eb32843ebba9411a42231eb45e8ea678`.
+Он совпадает с проверенным staging `artifacts/wish26-package-038-r3`.
+Installer заменил только точную прежнюю запись0.3.7; index/RPC/owner/Reads сохранены.
+Restart/reload OpenCode, dispatcher/workers и реальное решение29 не выполнялись.
+Installed read-only status/detail RPC PASS (`artifacts/wish26-installed038-rpc`):
+тот же fingerprint, caller location binding/foreign refusal, Running dispatcher
+75736 без рестарта, ноль pending forms/permissions собственной сессии. Реестр
+не изменился между чтениями. Installed TUI R1 не PASS: foreground guard отказал
+до первого PNG. WTS подтвердил Unlocked; read-only HWND/PID-проверка установила
+foreground Explorer7144, не тестовый maximized console. Guard не ослаблялся,
+чужое окно не снималось. Повтор — та же native-сессия, без reinstall/prompt.
+Финальные24Node+14baseline fixtures/TSX/build PASS, original request
+`2c6833ac95264d9f9def512fb4f9fc44`. Применение в уже открытых клиентах ещё
+не подтверждено; отсутствие foreground не выдаётся за ошибку плагина или LockApp.
+
+Installed R2 (`6a451f025ba44a49a26293f4bb0847b4`) также остановлен тем же guard,
+не timeout/Unknown и не UI PASS. Поддержан attended retry runner с дополнительным
+`--wait-foreground`: до60s только read-only Inspect собственного окна, ожидая
+его ручного выбора; никаких обходов SetForeground/lock screen или снижения guard.
+На той контрольной точке оставались installed walkthrough и existing clients;
+задача не завершалась. Installation повторять не требовалось.
+
+После настоящего ответа «Готов — запустить проверку» canonical resume выполнен.
+Installed maximized native TUI R3 **PASS** (`765ae83dc771455284998c6a18756ff9`):
+`artifacts/wish26-installed038-tui-r3`;4PNG просмотрены. Все40задач доступны,
+17owner-confirmed Done образуют последнюю стабильную группу. Проверены mouse,
+реальная клавиатура, выбор после refresh и явный переход в исходную own-сессию
+без новых user messages. №18 read-only: название/ветка/full commit видны;
+native preview недоступен из-за удалённого worktree — честная адресная ошибка,
+а не отсутствие истории/придуманный Done. Её сессия/worktree не пересоздавались.
+
+Already-open WindowsTerminal12932: `wish26-existing-terminal-tabs-r2/result.json`
+подтверждает новый default «Все» и «Прочитано» в существующей вкладке
+«Установка и обновление плагина Transl…» без reload; исходная выбранная вкладка
+восстановлена. В остальных4OpenCode-вкладках очередь отсутствовала. Read-only
+inventory (`wish26-window-inventory.json`) нашёл ещё WindowsTerminal41324 только
+с PowerShell, без OpenCode-вкладок; других окон OpenCode текущего профиля не найдено.
+Непросматриваемые/скрытые сервисные установки и другие пользовательские профили
+не объявляются проверенными. Перезапусков/закрытия вопросов/permissions не было.
+
+Source release commit — `5a2ebc7` владельца этого репозитория; runtime файлы после
+установки не менялись. Финальный сохраняемый комплект:
+`%LOCALAPPDATA%/boy-scout-opencode/evidence/wish-000026-0.3.8`.
+Runners остаются в Git, generated packages/runtime/секреты в коммиты не входят.
+Push не выполнялся. Chrome/Web/Desktop и генерация концепта не проверялись;
+поставка и UI-проверка относятся к выбранному native TUI, не TodoGraph.
+
+## Группировка правой очереди — №24 (установлен0.3.7)
+
+Порядок на существующей странице: свежеподтверждённое native-выполнение →
+ожидание ответа/решения → заблокированные → прочие состояния. Назначение, idle,
+ошибка или неподтверждённая/устаревшая активность не доказывают выполнение.
+Подтверждения очереди и native должны быть не старше двух периодов опроса (30s).
+Последнее успешное значение и его время сохраняются отдельно от Unknown/ошибки;
+начало retry не снимает прошлую ошибку до успешного ответа.
+
+В blocked используются только typed `pendingIds` владельца (`wish-dependencies-v1`)
+для видимых строк этой страницы: блокер выше зависимой, равноправные доступные
+строки сохраняют исходный порядок. Отсутствующие на странице, Unknown, legacy и
+противоречивые циклические данные не создают выдуманного графа или готовности.
+Новых чтений/проверок Git/изменения исходного `dependsOn` нет. Выбор сохраняется
+по ID при обновлении, native-переходе и перемещении между группами. Фильтры,
+история, страницы, FIFO, ownership, slots и исполнитель не меняются.
+
+24Dec: после включения main46c48bc и разрешённого человеком устранения конфликтов
+№22/24 —21 Node tests, TSX parse и build PASS. Controlled actual maximized native
+TUI проверен сохранённым runner: мышь/клавиатура, running→idle→running, выделение
+той же задачи, блокер5 выше зависимой8, native failure/stale/recovery, queue
+last-good/error/recovery, ноль user messages. Evidence:
+`artifacts/wish24-grouped-source-r4/`; четыре PNG просмотрены. Это source renderer
+на own projection, **не** установленная сортировка или проверка production dispatcher.
+
+```powershell
+# Через invoke-verify со своим SessionId; четвёртый аргумент повторно использует
+# уже созданную own fixture session, не создавая новую:
+node tests/OpenCodeWishes/grouped-queue-tui.mjs artifacts/my-grouping-proof opencode/plugins/wishes artifacts/wish24-grouped-source-r1
+```
+
+R1/R2 PNG не засчитаны: DPI-unaware helper захватывал лишь часть экрана, вне правой
+очереди. Test helper теперь использует физические координаты PerMonitorV2 и экран
+собственного проверенного maximized HWND. Окно/viewport/DPI settings не меняются.
+R3 диагностировал исправление, R4 повторил весь сценарий с настоящими PNG.
+
+Предыдущий установленный baseline **0.3.6**:
+`%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.6-48e52d4c541a3844`, fingerprint
+`48e52d4c541a3844694b18e3b77555991eefa3a325324718f52396c26ac1fd72`.
+Его семь source/manifest файлов совпадают с сохранённым owner commit `ac3c8f9`
+(с нормализацией CRLF), но этот source ещё не включён в main. Он содержит UI №29;
+установка source №24 на базе main0.3.5 удалила бы существующие действия, поэтому
+такое обновление не выполнялось. Человек через `question` выбрал **«Установить0.3.7»**:
+сохранить установленную функциональность22/29 из ac3c8f9, добавить сортировку24,
+разрешить соответствующее объединение файлов, без новых реальных решений29,
+36production, permissions, перезапусков OpenCode/dispatcher/workers и push.
+
+Установлен **0.3.7**: `%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.7-7b2fa9e4bee007f2`.
+Fingerprint `7b2fa9e4bee007f2c4390c0708a87b7b7ee4334ca8031513b561f7c7362131c5`.
+Перед штатной CAS-установкой проверен отдельный неизменяемый staging с тем же
+fingerprint: `artifacts/wish24-package-037`, его native TUI — `wish24-package-037-tui`.
+Owner/RPC/index/read lanes совпадают с прежним установленным baseline (CRLF-normalized).
+14 записанных owner/controller fixtures0.3.6 из ac3c8f9 проверены на mock-данных;
+controller fixture адаптирован только с индексного выбора на ID. Вместе с21проверкой
+очереди, TSX и build — PASS (`wish24-baseline036-regression-r1`). Новые реальные
+inspect/resolveInterrupted не вызывались; original Unknown не повторялся.
+
+Установленные read-only status/detail RPC0.3.7 PASS: `wish24-installed037-rpc`.
+Actual maximized installed TUI PASS: `wish24-installed037-tui`,4PNG просмотрены:
+выполнение24 первым, затем waiting; стабильный обход blocked по typed pending edges,
+реальная мышь/клавиатура, выбор после refresh, существующая сессия без сообщения,
+обе страницы/исторический фильтр. Длинные исходные причины остались как есть —
+это отдельная №28. Не смешивать installed proof с controlled fixture.
+
+Уже открытый WindowsTerminal12932 проверен read-only UIA-инспектором:
+`wish24-existing-terminal-tabs/result.json` и `tab-1.png`. Реальная существовавшая
+вкладка Wish24 показывает новые заголовки групп без reload/restart; исходная
+выбранная вкладка восстановлена. В остальных4просмотренных OpenCode-вкладках
+boy-scout queue отсутствовала; другие проекты не изменялись. Скрытые/недоступные
+сервисы или другие пользовательские профили не выдаются за проверенные клиенты.
+Общий `/api/location/reload` **не вызывался**: фактический контракт отменяет pending
+forms/permissions всех loaded locations, что не входит в разрешение №24.
+
+```powershell
+# Через invoke-verify со своим SessionId, новый proof-directory:
+node tests/OpenCodeWishes/recorded-baseline-tests.mjs artifacts/my-baseline-regression
+node tests/OpenCodeWishes/grouped-queue-installed.mjs artifacts/my-installed-grouping ses_d778488d0ffe54HRkVNDnG5euf
+# Уже открытое maximized/foreground окно: только выбор вкладок/чтение, без ввода;
+# ProcessId нужно получить заново, нельзя подставлять произвольное окно:
+./tests/OpenCodeWishes/inspect-open-queue-tabs.ps1 -Output artifacts/my-open-tabs -TerminalProcessId 12932
+```
+
+Финальная main3449c4e включена без конфликтов после установки; повторены21проверка
+очереди +14baseline mock fixtures, TSX/build, canonical dependency-view fixture и
+installed status/detail RPC0.3.7 — PASS (request `8e207577860b42d68afcb369e9eb0d41`).
+Плагин повторно не устанавливался, его runtime fingerprint прежний. Source release
+record: `e240c35` (эта ветка); сохранённый комплект проверок/PNG/receipt:
+`%LOCALAPPDATA%/boy-scout-opencode/evidence/wish-000024-0.3.7`.
+Скрытые/недоступные сервисные экземпляры и другие пользовательские профили отдельно
+не проверялись; общее обновление всех возможных установок OpenCode не утверждается.
+
+Прежний interrupted request `1311643ccc724d7297e72695328edb3b` не повторялся;
+original receipt и Unknown сохранены. Уже выполненное18Dec адресное решение владельца
+не повторялось. Новые проверки относятся к исправленному source и собственным fixtures.
+
 ## Source-барьер единого выпуска №22 + №29
 
 Адресным решением согласован порядок: проверенная активация №34 её владельцем →

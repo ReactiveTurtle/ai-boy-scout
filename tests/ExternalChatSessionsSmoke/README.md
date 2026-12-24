@@ -1,5 +1,111 @@
 # Подключение существующей сессии OpenCode
 
+## Pending facts (backend/operator-only, source1.3.5)
+
+### WorkTurn facts — read-only additive slice
+
+Защищённый private fixture нового `WorkTurnFactsAsync` / isolated GET:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<own-session-id>' -Command '& ./tests/ExternalChatSessionsSmoke/verify-pending.ps1 -WorkTurn -UiPackagePath D:/Projects/boy-scout/artifacts/opencode-chat-header-1.3.4-dc4184e-20261214-r1/development-chat -Output artifacts/<new-private-output>'
+```
+
+Inspection (детализация1.3.7 установлена и отдельно проверена public GET):
+`verify-pending.ps1 -ContractInspection` создаёт отдельный private
+output и запускает `--contract-inspection`. Передать `CONTRACT_INSPECTION_OPENAPI_FIXTURE`
+с pinned публичным документом; не live URL. Не устанавливать fixture. DTO/границы и
+недоступность — `docs/workturn-contract-inspection.md`. Это не WorkTurn факты/Ready.
+Source1.3.7 matrix дополнительно проверяет только6фиксированных mismatch roots,
+expected/actual metadata, structural/annotation-only labels, явные redaction/limits,
+owner rejection и6collections с nonempty деталями. `--contract-inspection-old-consumer`
+принимает **копию** original immutable1.3.6 package и проверяет старый generated JSON
+на новом host. Старый JSON без NodeDetails не означает отсутствие различий.
+
+Source-only227 compatibility: `--compatibility-227` — owned adapter/HTTP GET-only
+profile/body/identity/receipt matrix; `--continuation-227 <private-packages>` — прежний
+G1 fixture на independent observed227 schema (только simulated owned POST, не native
+пользовательская сессия). Нужны pinned `CONTINUATION_OPENAPI_FIXTURE` и
+`OPENCODE_227_METADATA_FIXTURE`; hashes/границы — `docs/opencode-227-compatibility.md`.
+Для old public G1 по-прежнему использовать `--continuation`. Разные новые outputs;
+копию immutable production consumer разрешено мутировать lifecycle, оригинал — нет.
+
+Selector `--workturn` вызывает WorkTurnFactsChecks. Для сохранённого публичного
+OpenAPI задайте `WORKTURN_FACTS_OPENAPI_FIXTURE`; его байты проверяются по pinned
+SHA256. Default generated fixture получает независимый `workturn-schema-golden.json`
+(49 definitions + route/envelope) из публичного snapshot, НЕ production constants.
+Production profile — отдельно скомпилированный fixed data snapshot в
+NativeWorkTurnFacts.Profile.cs, не runtime чтение fixture-файла.
+
+Сценарий проверяет actual owned HTTP → owner → bound private GET/STJ JSON,
+49 missing/redefined-reference cases, body/HTTP coverage, newest-prefix stability,
+pending3, shared mixed-API2/16 budget/cancellation/25s/drain, legacy host/provider
+default unsupported с нулём legacy calls и6 actual collected development-chat-feature
+generations. UI из прежнего1.3.4 — только private manifest placeholder; это не
+production-installable пакет. Старый consumer regression выполняется отдельно.
+Нет live provider/16/24/permission/AInbox/Send/Check вызовов нового reader.
+Complete не admission; typed boundary не связывает original input/task/command.
+Failed/interrupted не означают успех или разрешение retry. Full SDK512KiB и nativeJobs
+этими fixtures не доказываются; known Workshop blocker не нужно повторять.
+
+Correction2: `identity-schema-golden.json` — отдельный публичный snapshot20-definition
+Session.Info closure из официального V2 OpenAPI (полный документ SHA256 записан внутри).
+Generated fixture теперь содержит реальные определения и обязательные native поля,
+не только dangling `$ref`. Production constants НЕ служат oracle теста. Для независимой
+сверки задайте `PENDING_FACTS_IDENTITY_SCHEMA_GOLDEN` на сохранённый официальный
+`official-v2-openapi.json`; проверяются его SHA256 и все20 snapshot definitions.
+Исходный отрицательный frozen schema/repro не перезаписывается.
+
+`PENDING_FACTS_IDENTITY_SCHEMA_ONLY=1` запускает начальный schema/body/DIM matrix,
+сохраняя `identity-schema-result.json`. Все исходные10 schema cases сохранены и
+выполняются также в полных suites; дополнительные ref-target/time/location cases,
+before/after contradictory-body cases и default legacy identity DIM проверяются явно.
+DIM обязан дать NotSupported без legacy ReadAsync/transport; actual service response
+остаётся incomplete/null без detached identity. Optional parentID/metadata absence
+под полным известным schema — положительный кейс, не обязательное заполнение.
+Для полного suite снимите IDENTITY_SCHEMA_ONLY и COVERAGE_ONLY; оба matrix остаются
+частью полного сценария с прежними HTTP coverage, limiter, deadline/drain и6collections.
+
+Correction1: существующая19-case HTTP coverage matrix сохранена (206 и200 с
+Content-Range/Link/cursor/continuation/total для каждого списка,206OpenAPI).
+Дополнительно проверяются неожиданные2xx, malformed coverage headers, обычный
+extension header/non-pagination Link, `responses.200.headers` в установленной
+fixture-схеме (без фактического header), разрешённый альтернативный206, а также
+реальные owner-adapter before/after identity HTTP-reads с partial status/headers.
+Не используется live provider, его registration/token/DB или legacy native fallback.
+`PENDING_FACTS_COVERAGE_ONLY=1` запускает только этот начальный matrix и сохраняет
+`coverage-result.json`; не выдавайте его за полный suite/lifecycle результат.
+Полный suite без этого флага по-прежнему включает dedicated6collections и drain.
+
+Из task worktree, через один invoke-verify со своим стабильным SessionId:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/invoke-verify.ps1 -SessionId '<свой-id>' -Command '& ./tests/ExternalChatSessionsSmoke/verify-pending.ps1 -UiPackagePath D:/Projects/boy-scout/artifacts/opencode-chat-header-1.3.4-dc4184e-20261214-r1/development-chat -Output artifacts/pending-api-r2'
+```
+
+Используйте отсутствующий собственный output. Это dedicated actual isolated
+development-chat-feature API fixture: production bridge/JSON/SessionManagement/SQLite
+и настоящий loopback HTTP адаптера с controlled OpenAPI/list responses; UI assets
+берутся неизменёнными из указанного external original1.3.4, поскольку manifest требует
+их наличия; UI не собирается/не проверяется. Это PRIVATE API fixture, не готовый
+production-пакет1.3.5. Не generic bounded workshop verifier и не доказательство
+6collections/reload или installed native. Ни пакет, ни host не устанавливаются.
+Новые ссылки создаются только в собственной временной fixture SQLite; рабочие
+пользовательские links, AInbox и native provider вообще не используются.
+
+`PendingFactsChecks.cs`: полный пустой/три pending, формы без state,4inbox kinds/
+оба delivery modes, нераскрытие содержимого, один отказ с сохранением соседей,
+schema selection/pagination/unknown kind/foreign item, unknown/known native state,
+disabled/cross consumer/project/link/child/managed/moved identity, shared2/16 budget,
+отмена/deadline25сек/освобождение slots, shutdown drain фактического I/O и независимость read от command gate. Result JSON содержит
+фактические assertions и `installedNativeVerified=false`. Непокрытые6collections,
+old immutable consumer совместимость и operational
+installed schema перечисляются отдельно в handoff до объявления готовности.
+
+Для old immutable1.3.4 consumer на новом host допустим прежний backend-сценарий
+с `-ExistingPackage` (без `-Browser`); pending GET старый пакет не обязан иметь.
+Новый suite — `--pending`, прежний regression — обычный запуск. Не вызывайте
+`--native`: это отдельный opt-in с model call, не часть read-only проверки.
+
 Из корня `D:\Projects\boy-scout`:
 
 ```powershell
@@ -151,3 +257,21 @@ API-only command и текущие ограничения — ITR-012 attach-exi
 `cfde5973-1454-46da-8a8b-87945717f96b`, без host restart. Controlled runtime evidence:
 `artifacts/external-chat/0f7b79c051364c1b873250885f818264/`. Installed readonly preview:
 `artifacts/external-chat/installed-native-1796983527143/`; без attach/prompts/API writes.
+# Conditional continuation G1 (private operator/backend fixture)
+
+`verify-pending.ps1 -Continuation` builds a NEW private development-chat output and runs
+`--continuation`. Requires `CONTINUATION_OPENAPI_FIXTURE` pointing to the pinned saved public
+OpenAPI bytes, NOT a live URL. Use the existing immutable1.3.4 UI only as private manifest placeholder.
+All build/test/migrate/run steps MUST run inside `scripts/invoke-verify.ps1` with own stable SessionId.
+Never reuse an output, install these private packages, or use `--native` for this verification.
+
+The focused fixture exercises actual owned HTTP → owner → bound isolated POST/GET/generated JSON,
+previous populated-schema migration plus fresh Migrate, strict expected boundary and original native ID,
+no late discovery/reconnection, exact ACK/Unknown/pure receipt/idempotency and legacy/adoption fences,
+separate original phase and monotonic ACK witness, finite command admission and private generation collections.
+Faults/cancellation apply ONLY to owned fixture hosts/SQLite; SafeBackend/OwnedTransport refuse native
+session/service creation or shared registration/provider fallback. This is not installed/native CAS,
+real16/24 admission, Windows nativeJobs, full SDK512KiB delivery or a queue implementation.
+Actual counts/reached/unreached/fault coverage MUST come from each run's result/assertions/evidence;
+presence of this harness is not PASS. Follow focused with WorkTurn228/229/Pending217x2,
+immutable1.3.4, Wishes build and targeted guidance under the protected fail-fast chain as applicable.

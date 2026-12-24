@@ -1,11 +1,12 @@
 import { Plugin } from '@opencode/plugin/tui';
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import deployment from '../deployment.json';
 import { Wishes } from './rpc.mjs';
-import { createQueueController, taskStatus, blockSummary, dependencyObservation } from './tui-controller.mjs';
+import { createQueueController, taskStatus, blockSummary, dependencyObservation, taskGroups, nativeConfirmed } from './tui-controller.mjs';
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
+const nativeStateText = (value: string) => ({ running: 'выполняется', idle: 'не выполняется' }[value] ?? 'Unknown');
 // The same registration is used by the real plugin and owned-client fixtures.
 // Decisions use only the addressed owner RPC, never a fixture option or shell.
 export function setupQueueUi(ctx) {
@@ -22,6 +23,11 @@ export function setupQueueUi(ctx) {
   });
   setState(controller.snapshot());
   const rows = () => { state(); return controller.rows(); };
+  // Keep the mounted row (and scroll geometry) when a poll replaces DTO objects.
+  const rowIds = createMemo(() => rows().map(task => task.id));
+  const taskById = createMemo(() => new Map<number, any>((state().data?.tasks ?? []).map(task => [task.id, task])));
+  const group = task => { state(); return controller.group(task); };
+  const queueConfirmed = () => nativeConfirmed({ value: state().data, error: state().error }, state().now);
   const scope = () => {
     const route = ctx.ui.router.current();
     if (route.type !== 'session') return null;
@@ -79,7 +85,7 @@ export function setupQueueUi(ctx) {
     });
     const filter = async () => {
       const value = await ctx.ui.dialog.select({ title: 'Показать задачи', current: state().filter,
-        options: [{ title: 'Текущие', value: 'current' }, { title: 'Все на странице', value: 'all' },
+        options: [{ title: 'Все задачи', value: 'all' }, { title: 'Текущие', value: 'current' },
           ...Object.entries(taskStatus).map(([value, title]) => ({ title, value }))] });
       if (value) controller.filter(value);
       queueBox?.focus();
@@ -90,8 +96,6 @@ export function setupQueueUi(ctx) {
       { id: 'boy-scout-wishes.enter', bind: 'enter', run: showDetails },
       { id: 'boy-scout-wishes.filter', bind: 'a', run: filter },
       { id: 'boy-scout-wishes.refresh', bind: 'r', run: () => void controller.refresh() },
-      { id: 'boy-scout-wishes.next', bind: 'n', run: () => controller.page(1) },
-      { id: 'boy-scout-wishes.previous', bind: 'p', run: () => controller.page(-1) },
       { id: 'boy-scout-wishes.blur', bind: 'escape', run: () => queueBox?.blur() },
     ] }));
     return <Show when={visible()}><box ref={node => { ownBox = queueBox = node; }} focusable={true} flexDirection="column" marginTop={1}
@@ -101,35 +105,37 @@ export function setupQueueUi(ctx) {
         <text fg={muted}>{`Проверено ${new Date(state().data.observedAt).toLocaleTimeString()}`}</text>
         <text fg={info} onMouseDown={event => { event.stopPropagation(); void filter(); }}>{`Фильтр: ${state().filter === 'current' ? 'Текущие' : state().filter === 'all' ? 'Все' : taskStatus[state().filter]} · a`}</text>
         <scrollbox ref={node => { list = node; }} height={22} focusable={false}>
-          <Show when={!rows().length}><text fg={muted}>Нет задач на странице. Смените фильтр или страницу.</text></Show>
-          <For each={rows()}>{(task, index) => <box ref={node => { rowNodes.set(task.id, node); }} id={`wish-${task.id}`} flexDirection="column" marginBottom={1}
+          <Show when={!rows().length}><text fg={muted}>{state().loading ? '◌ Чтение истории очереди' : 'Нет задач. Смените фильтр.'}</text></Show>
+          <For each={rowIds()}>{(id, index) => { const task = () => taskById().get(id); return <box ref={node => { rowNodes.set(id, node); }} id={`wish-${id}`} flexDirection="column">
+            <Show when={index() === 0 || group(rows()[index() - 1]) !== group(task())}>
+              <text fg={muted}><b>{taskGroups[group(task())]}</b></text>
+            </Show>
+            <box flexDirection="column" marginBottom={1}
             backgroundColor={state().selected === index() ? ctx.theme.background.raised.high : undefined}
             onMouseDown={event => { if (event.button === 0) { event.preventDefault(); event.stopPropagation(); controller.choose(index()); showDetails(); } }}>
-            <text fg={statusColor(task.status)}>{`${state().selected === index() ? '▶ ' : ''}№${task.id} · ${taskStatus[task.status] ?? task.status}`}</text>
-            <text fg={text}>{task.title}</text>
-            <Show when={['Prepared', 'Sending', 'Unknown'].includes(task.resumeDelivery?.state)}>
-              <text fg={warning}>{`Доставка продолжения: ${{ Prepared: 'подготовлена', Sending: 'отправляется', Unknown: 'Unknown' }[task.resumeDelivery.state]} · проверьте подробности`}</text>
+            <text fg={statusColor(task().status)}>{`${state().selected === index() ? '▶ ' : ''}№${id} · ${taskStatus[task().status] ?? task().status}`}</text>
+            <text fg={text}>{task().title}</text>
+            <Show when={['Prepared', 'Sending', 'Unknown'].includes(task().resumeDelivery?.state)}>
+              <text fg={warning}>{`Доставка продолжения: ${{ Prepared: 'подготовлена', Sending: 'отправляется', Unknown: 'Unknown' }[task().resumeDelivery.state]} · проверьте подробности`}</text>
             </Show>
-            <Show when={task.status === 'blocked'}>
-              <Show when={task.block?.reason}><text fg={errorColor}>{task.block.reason}</text></Show>
-               <text fg={errorColor}>{`${state().error ? 'Последнее подтверждение: ' : ''}${blockSummary(task)}`}</text>
+            <Show when={task().status === 'blocked'}>
+              <Show when={task().block?.reason}><text fg={errorColor}>{task().block.reason}</text></Show>
+               <text fg={errorColor}>{`${state().error ? 'Последнее подтверждение: ' : ''}${blockSummary(task())}`}</text>
             </Show>
-            <Show when={task.status === 'active'}>
-              <Show when={state().details[task.id]?.error}><text fg={warning}>Сессия: Unknown · повторите в подробностях</text></Show>
-              <text fg={muted}>{state().details[task.id]?.value ? `${state().details[task.id]?.error ? 'Последнее подтверждение' : 'Сессия'}: ${state().details[task.id].value.state === 'running' ? 'выполняется' : 'не выполняется'} · ${new Date(state().details[task.id].value.observedAt).toLocaleTimeString()}` : 'Активность сессии не проверена'}</text>
+            <Show when={task().status === 'active'}>
+              <Show when={state().details[id]?.error}><text fg={warning}>Сессия: Unknown · повторите в подробностях</text></Show>
+              <text fg={muted}>{state().details[id]?.value ? `${!queueConfirmed() || !nativeConfirmed(state().details[id], state().now) ? 'Последнее подтверждение' : 'Сессия'}: ${nativeStateText(state().details[id].value.state)} · ${new Date(state().details[id].value.observedAt).toLocaleTimeString()}` : 'Сессия: Unknown · активность не проверена'}</text>
+              <Show when={state().details[id]?.value && !state().details[id]?.error && !nativeConfirmed(state().details[id], state().now)}><text fg={warning}>Сессия: Unknown · активность устарела · r Повторить чтение</text></Show>
             </Show>
-          </box>}</For>
+          </box></box>; }}</For>
         </scrollbox>
-        <box flexDirection="row" gap={1}>
-          <text fg={state().offset ? info : muted} onMouseDown={() => controller.page(-1)}>← p</text>
-          <text fg={muted}>{`${state().offset + 1}–${state().offset + state().data.tasks.length} / ${state().data.total}`}</text>
-          <text fg={state().data.nextOffset != null ? info : muted} onMouseDown={() => controller.page(1)}>n →</text>
-        </box>
+        <text fg={muted}>{`Прочитано ${state().data.loaded} / ${state().data.total}${state().loading ? ' · ◌ Чтение истории' : ''}`}</text>
       </Show>
       <text fg={info} onMouseDown={open}>Выбрать задачу /wishes</text>
       <text fg={muted}>↑↓ Выбор · Enter Подробности</text>
       <text fg={info} onMouseDown={() => void controller.refresh()}>r Повторить чтение</text>
       <Show when={state().error && state().data}><text fg={errorColor}>Ошибка чтения · {state().error}</text></Show>
+      <Show when={state().data && !state().error && !queueConfirmed()}><text fg={warning}>Очередь устарела · r Повторить чтение</text></Show>
     </box></Show>;
   }
   function QueuePanel(props: { panel: any }) {
@@ -213,10 +219,12 @@ export function setupQueueUi(ctx) {
       <box flexDirection="column" flexGrow={1} minHeight={6} border={['top']} borderColor={ctx.theme.border.base}>
       <text fg={info} flexShrink={0}><b>Подробности</b></text>
       <scrollbox flexGrow={1} focusable={true}>
-        <Show when={selected()} fallback={<text fg={warning}>Выбранная задача больше не входит в эту страницу или фильтр. Выберите её заново в правой очереди.</text>}>{task => <box flexDirection="column" gap={1}>
+        <Show when={selected()} fallback={<text fg={warning}>Выбранная задача больше не входит в список или фильтр. Выберите её заново в правой очереди.</text>}>{task => <box flexDirection="column" gap={1}>
           <text fg={statusColor(task().status)}>№{task().id} · {taskStatus[task().status] ?? task().status}</text>
           <text fg={text}><b>{task().title}</b></text>
           <text fg={muted}>{task().agent || 'Агент не назначен'}</text>
+          <Show when={task().branch}><text fg={muted}>Ветка: {task().branch}</text></Show>
+          <Show when={task().commit}><text fg={muted}>Коммит: {task().commit}</text></Show>
           <Show when={task().status === 'active'}><text fg={muted}>Назначение не доказывает выполнение сессии.</text></Show>
           <Show when={task().status === 'waiting'}><text fg={warning}>! Ожидает ответа или решения человека.</text></Show>
           <Show when={['deferred', 'cancelled'].includes(task().status) || (task().status === 'waiting' && task().stateReason)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>
@@ -252,14 +260,14 @@ export function setupQueueUi(ctx) {
             <text fg={warning}>Доставка продолжения не подтверждена; слот сохранён.</text>
             <text fg={info}>Сверьте исходное сообщение {task().resumeDelivery.id}; не повторяйте отправку.</text>
           </Show>
+          <Show when={task().status === 'review'}><text fg={muted}>Историческая запись, диспетчер её не запускает.</text></Show>
           <For each={task().operationsRequiringInspection ?? []}>{item => <OperationDetails item={item} />}</For>
           <Show when={state().operationError}><text fg={errorColor}>{state().operationError}</text></Show>
-          <Show when={task().status === 'review'}><text fg={muted}>Историческая запись, диспетчер её не запускает.</text></Show>
           <Show when={!task().session}><text>Сессия ещё не назначена.</text></Show>
           <Show when={detail()?.loading && !detail()?.value}><text>◌ Чтение выбранной сессии</text></Show>
           <Show when={detail()?.error}><text fg={errorColor}>Сессия: {detail().error} · s — повторить</text></Show>
           <Show when={detail()?.value}>{value => <>
-            <text fg={value().state === 'running' ? info : muted}>Сессия {value().state === 'running' ? 'выполняется' : 'сейчас не выполняется'} · {new Date(value().observedAt).toLocaleTimeString()}</text>
+            <text fg={value().state === 'running' ? info : muted}>{`${!queueConfirmed() || !nativeConfirmed(detail(), state().now) ? 'Последнее подтверждение сессии' : 'Сессия'}: ${nativeStateText(value().state)} · ${new Date(value().observedAt).toLocaleTimeString()}`}</text>
             <For each={value().permissions}>{(item: any) => <text fg={warning}>! Требуется разрешение: {item.text}</text>}</For>
             <For each={value().forms}>{(item: any) => <text fg={warning}>? Вопрос: {item.text}</text>}</For>
             <Show when={value().lastMessage}><text fg={muted}>Последнее сообщение агента:</text><text fg={text}>{value().lastMessage}</text></Show>

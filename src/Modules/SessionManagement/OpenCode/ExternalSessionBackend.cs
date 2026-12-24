@@ -7,8 +7,43 @@ namespace SessionManagement.OpenCode;
 
 public sealed class ExternalSessionBackend : IExternalSessionBackend
 {
+    private readonly ISessionTransport? transport;
+    public ExternalSessionBackend() { }
+    public ExternalSessionBackend(ISessionTransport transport) { this.transport = transport; }
     private readonly NativeSessionBackend sessions = new();
+    public async Task<ModuleContracts.Sessions.ExternalContractProfileInspection> InspectWorkTurnContractAsync(CancellationToken token)
+    {
+        using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
+        return await NativeContractInspection.ReadAsync(connection.Client, connection.Version, token);
+    }
+    public async Task<IExternalContinuationPlan> PrepareContinuationAsync(string sessionId, CancellationToken token)
+    {
+        INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
+        try { return await NativeContinuationPlan.Prepare(connection, sessionId, token); }
+        catch { connection.Dispose(); throw; }
+    }
     public Task<JsonObject?> ReadAsync(string sessionId, CancellationToken token) => sessions.ReadAsync(sessionId, token);
+    public async Task<JsonObject?> ReadPendingIdentityAsync(string sessionId, CancellationToken token)
+    {
+        using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
+        var specification = await NativePendingFacts.Get(connection.Client, "openapi.json", token);
+        if (!NativePendingFacts.FullIdentityContract(specification)) throw new System.Text.Json.JsonException("NativeIdentityContractNotSupported");
+        var envelope = await NativePendingFacts.Get(connection.Client, Path(sessionId), token);
+        if (envelope is null) return null;
+        if (envelope.Count != 1 || envelope["data"] is not JsonObject identity || !NativePendingFacts.ValidIdentity(identity))
+            throw new System.Text.Json.JsonException("NativeIdentityCoverageUnknown");
+        return identity.DeepClone().AsObject();
+    }
+    public async Task<ExternalSessionPendingSources> PendingFactsAsync(string sessionId, CancellationToken token)
+    {
+        using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
+        return await NativePendingFacts.ReadAsync(connection.Client, sessionId, token, connection.Version);
+    }
+    public async Task<ExternalSessionWorkTurnSources> WorkTurnFactsAsync(string sessionId, CancellationToken token)
+    {
+        using INativeSessionConnection connection = transport is null ? await Connect(token) : await transport.ConnectAsync(token);
+        return await NativeWorkTurnFacts.ReadAsync(connection.Client, sessionId, token, connection.Version);
+    }
     public async Task<JsonObject> MessagesAsync(string sessionId, string? cursor, CancellationToken token)
     {
         using var connection = await Connect(token);

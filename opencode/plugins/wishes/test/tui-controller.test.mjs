@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createQueueController, taskStatus } from '../src/tui-controller.mjs';
+import { createQueueController, taskStatus, taskGroup, orderBlocked } from '../src/tui-controller.mjs';
 const scope = id => ({ sessionID: id, location: { directory: `D:/${id}` } });
 const view = tasks => ({ observedAt: '2026-12-17T00:00:00Z', tasks, total: tasks.length, nextOffset: null });
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -51,17 +51,82 @@ test('one queue exposes rows beyond compact limits, every status and historical 
     return { ...view(input.offset ? history : tasks), total: 24, nextOffset: input.offset ? null : 20 };
   }, changed: value => { state = value; }, openSession: () => assert.fail('Selection must not navigate') });
   controller.select(scope('a')); await flush();
-  assert.equal(controller.rows().length, 12);
-  controller.choose(11); assert.equal(controller.selected().id, 13);
+  assert.equal(controller.rows().length, 24);
+  controller.choose(controller.rows().findIndex(task => task.id === 13)); assert.equal(controller.selected().id, 13);
   controller.filter('waiting'); assert.equal(controller.rows().length, 6);
-  controller.filter('all'); assert.equal(controller.rows().length, 20);
-  controller.page(1); await flush(); assert.equal(state.offset, 20);
+  controller.filter('all'); assert.equal(controller.rows().length, 24);
   for (const status of ['review', 'deferred', 'cancelled', 'blocked']) {
     controller.filter(status); assert.equal(controller.rows().length, 1);
     assert.equal(controller.selected().status, status);
   }
-  controller.filter('all'); controller.page(-1); await flush(); assert.equal(state.offset, 0);
+  controller.filter('all'); assert.equal(state.data.loaded, 24);
   assert.equal(taskStatus.active, 'Назначено'); assert.equal(taskStatus.waiting, 'Ожидает ответа');
+  controller.dispose();
+});
+test('presentation groups require fresh native proof and do not infer running from assignment or resource wait', () => {
+  const now = Date.parse('2026-12-19T00:00:00Z');
+  const proof = { value: { state: 'running', observedAt: new Date(now).toISOString(), forms: [], permissions: [] } };
+  assert.equal(taskGroup({ status: 'active' }, proof, now), 0);
+  assert.equal(taskGroup({ status: 'waiting' }, proof, now), 1);
+  assert.equal(taskGroup({ status: 'blocked' }, proof, now), 2);
+  for (const status of ['new', 'deferred', 'cancelled', 'review']) assert.equal(taskGroup({ status }, proof, now), 3);
+  assert.equal(taskGroup({ status: 'done' }, proof, now), 4);
+  for (const detail of [undefined, { ...proof, error: 'offline' }, { value: { ...proof.value, state: 'idle' } },
+    { value: { ...proof.value, observedAt: 'invalid' } }, { value: { ...proof.value, observedAt: new Date(now - 30001).toISOString() } }])
+    assert.equal(taskGroup({ status: 'active' }, detail, now), 3);
+  assert.equal(taskGroup({ status: 'active' }, proof, now, 'queue failed'), 3);
+  assert.equal(taskGroup({ status: 'active' }, { value: { ...proof.value, forms: [{}] } }, now), 1);
+  assert.equal(taskGroup({ status: 'active' }, { value: { ...proof.value, permissions: [{}] } }, now), 1);
+});
+test('blocked ordering uses only confirmed owner edges; stable ready ties, Unknown and absent-page blockers stay honest', () => {
+  const task = (id, pending = [], integrated = []) => ({ id, status: 'blocked', block: {
+    kind: 'wish-dependency', dependsOn: [...pending, ...integrated],
+    observation: { state: pending.length ? 'Pending' : 'Ready', pendingIds: pending, integratedIds: integrated, checkedAt: '2026-12-24T00:00:00Z' },
+  } });
+  const source = [task(9, [8]), task(8, [7]), task(7, [1]), task(6, [1]), task(5, [], [9])];
+  assert.deepEqual(orderBlocked(source).map(task => task.id), [7, 8, 9, 6, 5]);
+  assert.deepEqual(source.map(task => task.id), [9, 8, 7, 6, 5]);
+  assert.deepEqual(orderBlocked([task(9, [1]), task(8, [1])]).map(task => task.id), [9, 8], 'independent tasks retain their order');
+  const unknown = task(9, [8]); unknown.block.observation.state = 'Unknown';
+  assert.deepEqual(orderBlocked([unknown, task(8, [1])]).map(task => task.id), [9, 8]);
+  assert.deepEqual(orderBlocked([task(9, [8]), task(8, [9])]).map(task => task.id), [9, 8], 'cycle is not silently repaired');
+});
+test('mixed groups and native transitions retain selected identity; failed/stale reads never confirm execution', async t => {
+  let time = Date.parse('2026-12-19T00:00:00Z'), failStatus = false, failDetail = false, running = true;
+  t.mock.timers.enable({ apis: ['Date'], now: time });
+  const advance = () => { time += 31000; t.mock.timers.setTime(time); };
+  let tasks = [{ id: 8, status: 'new' }, { id: 7, status: 'blocked' }, { id: 6, status: 'active', session: 'native6' },
+    { id: 5, status: 'waiting' }, { id: 4, status: 'blocked' }, { id: 3, status: 'waiting' }, { id: 2, status: 'done' }];
+  const original = JSON.stringify(tasks);
+  const controller = createQueueController({ call: async method => {
+    if (method === 'status') { if (failStatus) throw new Error('queue offline'); return { ...view(tasks), observedAt: new Date(time).toISOString() }; }
+    if (failDetail) throw new Error('native offline');
+    return { sessionID: 'native6', state: running ? 'running' : 'idle', observedAt: new Date(time).toISOString(), forms: [], permissions: [] };
+  }, changed: () => {}, openSession: () => assert.fail('grouping must not navigate'), now: () => time });
+  t.after(() => controller.dispose());
+  controller.select(scope('a')); await flush();
+  assert.deepEqual(controller.rows().map(task => task.id), [5, 3, 7, 4, 8, 6, 2]);
+  controller.choose(1); assert.equal(controller.selected().id, 3);
+  const detach = controller.attach('summary'); await flush();
+  assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8, 2]);
+  assert.equal(controller.selected().id, 3);
+  // Source registration order can change without reshuffling equivalent rows.
+  tasks = [...tasks].reverse(); await controller.refresh();
+  assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8, 2]);
+  controller.choose(0); assert.equal(controller.selected().id, 6);
+  advance(); running = false; await controller.refresh(); await flush();
+  assert.equal(controller.group(controller.selected()), 3); assert.equal(controller.selected().id, 6);
+  advance(); running = true; await controller.refresh(); await flush();
+  assert.equal(controller.group(controller.selected()), 0);
+  failStatus = true; await controller.refresh();
+  assert.equal(controller.group(controller.selected()), 3); assert.equal(controller.selected().id, 6);
+  failStatus = false; failDetail = true; advance(); await controller.refresh(); await flush();
+  assert.equal(controller.snapshot().details[6].error, 'native offline');
+  assert.equal(controller.group(controller.selected()), 3);
+  failDetail = false; advance(); await controller.refresh(); await flush();
+  assert.equal(controller.group(controller.selected()), 0);
+  detach(); controller.filter('all'); assert.equal(controller.rows().length, 7);
+  assert.equal(JSON.stringify([...tasks].reverse()), original, 'source tasks are never sorted/mutated in place');
   controller.dispose();
 });
 test('refresh preserves selected task identity when new tasks arrive', async () => {

@@ -11,7 +11,7 @@ using SessionManagement.Persistence;
 namespace SessionManagement;
 
 internal sealed class CoordinatorChatSessions(IServiceScopeFactory scopes, IExternalChatSessions external, IExternalSessionBackend history,
-    ISessionBackend backend, ISessionTransport transport, SessionCommandGate commands) : ICoordinatorChatSessions
+    ISessionBackend backend, ISessionTransport transport, SessionCommandGate commands, ExternalChatSessions continuations) : ICoordinatorChatSessions
 {
     private static JsonArray Denied() => new(new JsonObject { ["action"] = "*", ["resource"] = "*", ["effect"] = "deny" });
 
@@ -45,6 +45,8 @@ internal sealed class CoordinatorChatSessions(IServiceScopeFactory scopes, IExte
                 throw new InvalidOperationException("Сессия или RequestId уже связаны с другим разговором.");
             var preview = await external.PreviewAsync(consumer, projectId, directory, sessionId, token);
             if (preview.State != "Idle") throw new InvalidOperationException("Для перехода роли нужен незапущенный неархивный чат. Завершите его текущую работу в OpenCode и повторите проверку ID.");
+            // Validate current target ownership before observing/persisting any cross-link delivery witness.
+            await continuations.DemandContinuationFenceAsync(sessionId, true, token);
             var link = await external.AttachAsync(consumer, projectId, directory, sessionId, token);
             if (await db.ExternalChatSends.AnyAsync(item => item.LinkId == link.LinkId && (item.State == "Recorded" || item.State == "Submitting" || item.State == "Waiting"), token))
                 throw new InvalidOperationException("Сначала разрешите исходную неподтверждённую отправку этого чата. Переход роли её не отменяет и не повторяет.");
@@ -72,6 +74,7 @@ internal sealed class CoordinatorChatSessions(IServiceScopeFactory scopes, IExte
             await using var scope = scopes.CreateAsyncScope();
             var row = await Database(scope).CoordinatorChats.SingleAsync(item => item.OwnerId == ownerId, token);
             Address(row, consumer, projectId, directory); await Context(scope).DemandAsync(consumer, projectId, directory, token);
+            await continuations.DemandContinuationFenceAsync(row.SessionId, true, token);
             if (option == "resume" && row.RequestId == requestId && row.DecisionId == decisionId && row.State is "Deferred" or "Cancelled")
             {
                 row.State = "Waiting"; row.DecisionId = null; row.DecisionGeneration++; row.DecisionUndelivered = true;
@@ -122,6 +125,7 @@ internal sealed class CoordinatorChatSessions(IServiceScopeFactory scopes, IExte
 
     private async Task<CoordinatorChat> Advance(AsyncServiceScope scope, StoredCoordinatorChat row, CancellationToken token)
     {
+        await continuations.DemandContinuationFenceAsync(row.SessionId, true, token);
         try
         {
             await Context(scope).DemandAsync(row.Consumer, row.ProjectId, row.Directory, token);
@@ -216,6 +220,7 @@ internal sealed class CoordinatorChatSessions(IServiceScopeFactory scopes, IExte
             var row = await Database(scope).CoordinatorChats.SingleAsync(item => item.OwnerId == ownerId, token);
             Address(row, consumer, projectId, directory); await Context(scope).DemandAsync(consumer, projectId, directory, token);
             if (row.State != "Ready") return View(row);
+            await continuations.DemandContinuationFenceAsync(row.SessionId, true, token);
             var current = await backend.ReadAsync(row.SessionId, token) ?? throw new KeyNotFoundException("Подключённый чат недоступен. Восстановите его в OpenCode; новая сессия не создаётся.");
             ValidateNative(current, row.SessionId, directory, false);
             if (JsonNode.DeepEquals(current["permissions"], Denied())) return View(row);
@@ -234,6 +239,7 @@ internal sealed class CoordinatorChatSessions(IServiceScopeFactory scopes, IExte
             var row = await Database(scope).CoordinatorChats.SingleAsync(item => item.OwnerId == ownerId, token);
             Address(row, consumer, projectId, directory); await Context(scope).DemandAsync(consumer, projectId, directory, token);
             if (row.RequestId != requestId) throw new InvalidOperationException("Другой RequestId подключения.");
+            await continuations.DemandContinuationFenceAsync(row.SessionId, true, token);
             if (row.State == "Preparing") return await Advance(scope, row, token);
             if (row.State == "Waiting" && row.DecisionUndelivered) await Deliver(scope, row, token);
             if (row.State == "Waiting" && row.DecisionId is { } id)

@@ -1,6 +1,20 @@
 import { Reads } from './reads.mjs';
 
 export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает ответа', blocked: 'Заблокировано', deferred: 'Отложено', cancelled: 'Отменено', done: 'В main', review: 'Историческая проверка' };
+export const taskGroups = ['Выполняются', 'Ожидают ответа', 'Заблокированы', 'Другие задачи', 'Завершены'];
+// Two poll periods; a cached/failed read is never a new confirmation.
+export function nativeConfirmed(detail, now) {
+  const age = now - Date.parse(detail?.value?.observedAt);
+  return !detail?.error && Number.isFinite(age) && age >= 0 && age <= 30000;
+}
+export function taskGroup(task, detail, now, queueError = '') {
+  if (task.status === 'done') return 4;
+  if (task.status === 'blocked') return 2;
+  if (task.status === 'waiting') return 1;
+  if (task.status !== 'active' || queueError || !nativeConfirmed(detail, now)) return 3;
+  if (detail.value.forms?.length || detail.value.permissions?.length) return 1;
+  return detail.value.state === 'running' ? 0 : 3;
+}
 export function dependencyObservation(task) {
   const block = task.block, value = block?.observation;
   if (block?.kind !== 'wish-dependency' || !['Pending', 'Ready'].includes(value?.state) ||
@@ -10,6 +24,20 @@ export function dependencyObservation(task) {
       new Set(ids).size !== ids.length || ids.length !== block.dependsOn.length ||
       (value.state === 'Ready') !== (value.pendingIds.length === 0)) return null;
   return value;
+}
+// Presentation only: use the owner's confirmed pending edges on this bounded
+// page. Never resolve dependencies, inspect Git or infer missing/Unknown edges.
+export function orderBlocked(tasks) {
+  const remaining = [...tasks], ordered = [], ids = new Set(tasks.map(task => task.id));
+  while (remaining.length) {
+    const index = remaining.findIndex(task => !(dependencyObservation(task)?.pendingIds ?? [])
+      .some(id => ids.has(id)));
+    // Inconsistent/cyclic evidence must not produce an invented partial order.
+    if (index < 0) return tasks;
+    const [task] = remaining.splice(index, 1);
+    ids.delete(task.id); ordered.push(task);
+  }
+  return ordered;
 }
 export function blockSummary(task) {
   const block = task.block, observation = block?.observation;
@@ -28,15 +56,32 @@ export function blockSummary(task) {
   return Number.isInteger(observation?.position) && observation.position > 0 && Number.isInteger(observation.queuedCount) && observation.queuedCount >= observation.position
     ? `${resource}: ${observation.position} из ${observation.queuedCount}` : `${resource}: позиция не подтверждена`;
 }
-export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval }) {
-  let state = { scope: null, data: null, loading: false, error: '', details: {}, operations: {}, dependencyChecks: {}, filter: 'current', offset: 0, selected: 0 };
+export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval, now = Date.now }) {
+  let state = { scope: null, data: null, loading: false, error: '', details: {}, operations: {}, dependencyChecks: {}, filter: 'all', offset: 0, selected: 0, now: now() };
+  let taskOffsets = new Map();
   let selection = 0;
   let generation = 0, views = 0, previews = 0, summaries = 0, timer, disposed = false;
   let requests = new AbortController();
   let reads = new Reads({ concurrency: 2, waiting: 2, capacity: 24, ttl: 5000 });
-  const publish = patch => { state = { ...state, ...patch }; changed(state); };
-  const rows = () => (state.data?.tasks ?? []).filter(task => state.filter === 'all' ||
-    (state.filter === 'current' ? ['new', 'active', 'waiting', 'blocked', 'deferred'].includes(task.status) : task.status === state.filter));
+  const group = task => taskGroup(task, state.details[task.id], state.now,
+    nativeConfirmed({ value: state.data, error: state.error }, state.now) ? '' : 'queue unconfirmed');
+  const publish = patch => {
+    const selectedId = selected()?.id;
+    state = { ...state, ...patch, now: now() };
+    if (!Object.hasOwn(patch, 'selected') && selectedId != null) {
+      state.selected = rows().findIndex(task => task.id === selectedId);
+    }
+    changed(state);
+  };
+  const rows = () => {
+    const tasks = (state.data?.tasks ?? []).filter(task => state.filter === 'all' ||
+      (state.filter === 'current' ? ['new', 'active', 'waiting', 'blocked', 'deferred'].includes(task.status) : task.status === state.filter))
+      .sort((left, right) => group(left) - group(right) || right.id - left.id);
+    if (state.data?.capabilities?.dependencyObservation !== 'wish-dependencies-v1') return tasks;
+    const blocked = orderBlocked(tasks.filter(task => group(task) === 2));
+    let index = 0;
+    return tasks.map(task => group(task) === 2 ? blocked[index++] : task);
+  };
   const selected = () => rows()[state.selected];
   const errorText = error => error?.data?.reason ?? error?.message ?? 'Источник недоступен. Повторите чтение.';
   const operationKey = (taskId, requestId, scope = state.scope) => `${scope?.location.directory}:${taskId}:${requestId}`;
@@ -119,8 +164,8 @@ export function createQueueController({ call, changed, openSession, interval = s
   };
   const detail = async task => {
     if (!task?.session || !state.scope || disposed) return;
-    const ownGeneration = generation, scope = state.scope, offset = state.offset;
-    publish({ details: { ...state.details, [task.id]: { ...state.details[task.id], loading: true, error: '' } } });
+    const ownGeneration = generation, scope = state.scope, offset = taskOffsets.get(task.id) ?? 0;
+    publish({ details: { ...state.details, [task.id]: { ...state.details[task.id], loading: true } } });
     try {
       const value = await reads.get(`${scope.sessionID}:${task.id}`, signal =>
         call('detail', { directory: scope.location.directory, taskId: task.id, offset }, { location: scope.location, signal }));
@@ -150,29 +195,46 @@ export function createQueueController({ call, changed, openSession, interval = s
     const ownGeneration = generation, scope = state.scope;
     publish({ loading: true });
     try {
-      const data = await call('status', { directory: scope.location.directory, offset: state.offset }, { location: scope.location, signal: requests.signal });
-      if (ownGeneration !== generation || disposed) return;
-      const selectedId = selected()?.id;
-      const dependencyChecks = {};
-      for (const task of data.tasks) {
-        const observation = data.capabilities?.dependencyObservation === 'wish-dependencies-v1' && dependencyObservation(task);
-        const previous = state.dependencyChecks[task.id];
-        if (observation) dependencyChecks[task.id] = { blockId: task.block.id, observation };
-        else if (previous && previous.blockId === task.block?.id) dependencyChecks[task.id] = previous;
-      }
-      publish({ data, dependencyChecks, loading: false, error: '' });
-      const retained = rows().findIndex(task => task.id === selectedId);
-      publish({ selected: retained >= 0 ? retained : selectedId != null ? -1 : Math.min(state.selected, Math.max(0, rows().length - 1)) });
-      preview();
+      // The owner returns bounded pages, newest first. Read one at a time and
+      // publish each immediately: Done history must not depend on a hidden filter
+      // or happen to fit in the first page. No fan-out or native history previews.
+      let offset = 0, tasks = new Map(), offsets = new Map(), observedAt;
+      do {
+        const page = await call('status', { directory: scope.location.directory, offset }, { location: scope.location, signal: requests.signal });
+        if (ownGeneration !== generation || disposed) return;
+        const total = page.total ?? (page.nextOffset == null ? page.tasks?.length : undefined);
+        if (!Array.isArray(page.tasks) || page.tasks.length > 20 || !Number.isSafeInteger(total) || total < 0 ||
+            (page.nextOffset != null && (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset || page.nextOffset > 100000 || page.nextOffset >= total)))
+          throw new Error('Неверная страница очереди. Повторите чтение владельца.');
+        observedAt ??= page.observedAt;
+        for (const task of page.tasks) { tasks.set(task.id, task); offsets.set(task.id, offset); }
+        const complete = page.nextOffset == null;
+        // Keep last-good older rows during refresh, never replace selected details
+        // with another task while an older page is still in flight.
+        const merged = new Map(complete ? [] : (state.data?.tasks ?? []).map(task => [task.id, task]));
+        for (const [id, task] of tasks) merged.set(id, task);
+        taskOffsets = complete ? offsets : new Map([...taskOffsets, ...offsets]);
+        const data = { ...page, total, observedAt, tasks: [...merged.values()], loaded: tasks.size, nextOffset: null };
+        const dependencyChecks = {};
+        for (const task of data.tasks) {
+          const observation = data.capabilities?.dependencyObservation === 'wish-dependencies-v1' && dependencyObservation(task);
+          const previous = state.dependencyChecks[task.id];
+          if (observation) dependencyChecks[task.id] = { blockId: task.block.id, observation };
+          else if (previous && previous.blockId === task.block?.id) dependencyChecks[task.id] = previous;
+        }
+        publish({ data, dependencyChecks, loading: !complete, error: '' });
+        if (offset === 0 || complete) preview();
+        offset = page.nextOffset;
+      } while (offset != null && ownGeneration === generation && !disposed);
     } catch (error) {
       if (ownGeneration === generation && !disposed) publish({ loading: false, error: errorText(error) });
     }
   };
   return {
-    snapshot: () => state, rows, selected, refresh, operation, inspectOperation, editReason, resolveInterrupted,
+    snapshot: () => state, rows, selected, refresh, group, operation, inspectOperation, editReason, resolveInterrupted,
     select(scope) {
       if (JSON.stringify(scope) === JSON.stringify(state.scope)) return;
-      selection++; reset(); publish({ scope, data: null, loading: false, error: '', details: {}, dependencyChecks: {}, offset: 0, selected: 0 });
+      selection++; reset(); taskOffsets = new Map(); publish({ scope, data: null, loading: false, error: '', details: {}, dependencyChecks: {}, offset: 0, selected: 0 });
       // One initial read enables menu entry + local retry even while sidebar is hidden.
       if (scope) void refresh();
     },
@@ -190,11 +252,6 @@ export function createQueueController({ call, changed, openSession, interval = s
     choose(index) { selection++; publish({ selected: Math.max(0, Math.min(rows().length - 1, index)) }); preview(); },
     move(delta) { selection++; publish({ selected: Math.max(0, Math.min(rows().length - 1, state.selected + delta)) }); preview(); },
     filter(value) { selection++; publish({ filter: value, selected: 0 }); preview(); },
-    page(delta) {
-      if (state.loading || (delta > 0 && state.data?.nextOffset == null) || (delta < 0 && !state.offset)) return;
-      const offset = delta > 0 ? state.data.nextOffset : Math.max(0, state.offset - 20);
-      selection++; reset(); publish({ offset, data: null, details: {}, selected: 0, loading: false, error: '' }); void refresh();
-    },
     retryDetail() { if (selected()) void detail(selected()); },
     open: () => openTask(selected()), openTask,
     dispose() {

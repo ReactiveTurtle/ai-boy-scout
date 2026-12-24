@@ -1,6 +1,6 @@
 #requires -Version 7.5
 param(
-    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state','inspect-operation','reconcile-operation','resolve-interrupted')][string]$Action='list',
+    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery')][string]$Action='list',
     [string]$Reservation,
     [int]$Id, [string]$Title, [string]$Description, [string]$Status,
     [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID,
@@ -9,10 +9,17 @@ param(
     [string]$IdleMessage, [ValidateSet('Sending','Sent','Unknown','NotSent')][string]$DeliveryState,
     [string]$OperationPath,
     [string]$RequestId, [string]$ExpectedRevision, [switch]$AcceptUnknownScope,
+    [int]$ExpectedObsoleteDependency, [guid]$CorrectionId, [guid]$ProjectId, [guid]$ExternalLinkId, [string]$ApprovalReference,
+    [guid]$ExpectedCorrection, [switch]$AcceptIncompleteHistory,
     [switch]$Json, [ValidateRange(1,100)][int]$Limit=20, [ValidateRange(0,100000)][int]$Offset=0
 )
 $ErrorActionPreference='Stop'
-if (($EnrollDeferredForAutoResume -and $Action -ne 'block') -or ($PSBoundParameters.ContainsKey('ExpectedHistoryCount') -and !$EnrollDeferredForAutoResume)) { throw 'EnrollDeferredForAutoResume и ExpectedHistoryCount допустимы только вместе для block из deferred.' }
+if (($EnrollDeferredForAutoResume -and $Action -ne 'block') -or ($PSBoundParameters.ContainsKey('ExpectedHistoryCount') -and !$EnrollDeferredForAutoResume -and $Action -notin @('checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery'))) { throw 'ExpectedHistoryCount допустим для owner history/correction CAS или вместе с EnrollDeferredForAutoResume для block из deferred.' }
+if ($PSBoundParameters.ContainsKey('AcceptIncompleteHistory') -and $Action -cne 'checkpoint-history') { throw 'AcceptIncompleteHistory допустим только для checkpoint-history.' }
+if ($Action -ceq 'checkpoint-history' -and @('Title','Description','Status','Agent','Reservation','DependsOn','EnrollDeferredForAutoResume','IdleMessage','DeliveryState','OperationPath','AcceptUnknownScope','ExpectedObsoleteDependency','CorrectionId','ProjectId','ExternalLinkId','ExpectedCorrection'|Where-Object {$PSBoundParameters.ContainsKey($_)}).Count) { throw 'Checkpoint не принимает новое состояние/identity/delivery или correction intent.' }
+if ($PSBoundParameters.ContainsKey('ExpectedCorrection') -and $Action -notin @('request-obsolete-correction','prepare-correction','correction-delivery')) { throw 'ExpectedCorrection допустим только для correction owner operations.' }
+if ($Action -in @('prepare-correction','correction-delivery') -and @('DeliveryState','IdleMessage','Reason','ExpectedBlock','DependsOn','Agent','Reservation','EnrollDeferredForAutoResume','OperationPath','RequestId','AcceptUnknownScope'|Where-Object {$PSBoundParameters.ContainsKey($_)}).Count) { throw 'Correction lifecycle не принимает клиентские Ready/facts/delivery state, origin или legacy параметры.' }
+if (($Action -ne 'request-obsolete-correction' -and @('ExpectedObsoleteDependency','CorrectionId','ProjectId','ExternalLinkId' | Where-Object { $PSBoundParameters.ContainsKey($_) }).Count) -or ($PSBoundParameters.ContainsKey('ApprovalReference') -and $Action -notin @('checkpoint-history','request-obsolete-correction'))) { throw 'Параметры correction intent допустимы только для request-obsolete-correction; ApprovalReference также для checkpoint-history.' }
 . "$PSScriptRoot/workspace-lock.ps1"
 . "$PSScriptRoot/wish-lock-lifecycle.ps1"
 . "$PSScriptRoot/wish-pool-status.ps1"
@@ -24,20 +31,31 @@ function GitAt($dir) {
 $root = [IO.Path]::GetFullPath((Split-Path (GitAt $PSScriptRoot rev-parse --path-format=absolute --git-common-dir)))
 $queue = Join-Path $root '.agent-work/wishes'
 [void][IO.Directory]::CreateDirectory($queue)
-if ($Json -and $Action -notin @('list','status','check-block','lock-state','inspect-operation','reconcile-operation','resolve-interrupted')) { throw 'JSON supports list/status/check-block and typed operation responses.' }
+if ($Json -and $Action -notin @('list','status','check-block','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery')) { throw 'JSON supports owner reads and typed operation responses.' }
 if ($Json) { [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } # Stable CLI transport, independent of the inherited Windows console code page.
 if ($Action -eq 'status') {
     # Release the existing registry lock before process/Task Scheduler reads.
     $snapshot=@(& $PSCommandPath list)
     $view=Get-WishPoolStatus -Root $root -Items $snapshot -Limit $Limit -Offset $Offset -Status $Status -Id $Id
-    if ($Json) { ConvertTo-Json -InputObject $view -Depth 8 -Compress } else { $view }
+    if ($Json) { ConvertTo-Json -InputObject $view -Depth 32 -Compress -WarningAction Stop } else { $view }
     return
 }
-function SaveWish($item, $state, [switch]$RecordEvent, [string]$PreviousAgent, $DeferredEnrollment) {
-    if ($item.Status -cne $state -or $RecordEvent) {
+function SaveWish($item, $state, [switch]$RecordEvent, [string]$PreviousAgent, $DeferredEnrollment, $CorrectionRegistration, $CorrectionClosure, [switch]$PreserveCorrectionHistory, [switch]$CorrectionOwnerProgress, $HistoryCheckpoint) {
+    $handoff=$null
+    if (!$PreserveCorrectionHistory -and $item.CorrectionDelivery.state -ceq 'Sent' -and ($item.Status -cne $state -or $CorrectionOwnerProgress)) {
+        $handoff=[pscustomobject]@{correctionId=$item.CorrectionIntent.correctionId;requestId=$item.CorrectionDelivery.requestId;at=[DateTimeOffset]::UtcNow.ToString('o');operation=$Action}
+        $item.CorrectionDelivery.state='HandedOff'
+        $item.CorrectionDelivery | Add-Member -Force NoteProperty handoff $handoff
+        $RecordEvent=$true
+    }
+    if (!$PreserveCorrectionHistory -and ($item.Status -cne $state -or $RecordEvent)) {
         $eventReason=if ($Reason) { $Reason } elseif ($state -eq 'blocked') { $item.Block.reason } else { '' }
         $event=[pscustomobject]@{at=[DateTimeOffset]::UtcNow.ToString('o');from=$item.Status;to=$state;session=$item.Session;reason=$eventReason;blockId=$item.Block.id;blockKind=$item.Block.kind;dependsOn=@($item.Block.dependsOn)}
         if ($DeferredEnrollment) { $event | Add-Member NoteProperty deferredEnrollment $DeferredEnrollment }
+        if ($CorrectionRegistration) { $event | Add-Member NoteProperty correctionRegistration $CorrectionRegistration }
+        if ($CorrectionClosure) { $event | Add-Member NoteProperty correctionClosure $CorrectionClosure }
+        if ($HistoryCheckpoint) { $event | Add-Member NoteProperty historyCheckpoint $HistoryCheckpoint }
+        if ($handoff) { $event | Add-Member NoteProperty correctionHandoff $handoff }
         if ($PreviousAgent -and $PreviousAgent -cne $item.Agent) {
             $event | Add-Member NoteProperty slotTransfer ([pscustomobject]@{from=$PreviousAgent;to=$item.Agent;reason='Свободный слот существующего dispatcher';operation=$Action})
         }
@@ -50,7 +68,7 @@ function SaveWish($item, $state, [switch]$RecordEvent, [string]$PreviousAgent, $
     $target = Join-Path $queue $name
     $temp = Join-Path $queue ([guid]::NewGuid().ToString()+'.tmp')
     # The filename alone owns state. Publish metadata before the atomic transition.
-    [IO.File]::WriteAllText($temp,($item | Select-Object * -ExcludeProperty Status,File | ConvertTo-Json -Depth 12))
+    [IO.File]::WriteAllText($temp,($item | Select-Object * -ExcludeProperty Status,File | ConvertTo-Json -Depth 32 -WarningAction Stop))
     if ($item.File) {
         [IO.File]::Move($temp,$item.File,$true)
         if ($target -cne $item.File) { [IO.File]::Move($item.File,$target) }
@@ -58,6 +76,16 @@ function SaveWish($item, $state, [switch]$RecordEvent, [string]$PreviousAgent, $
     $item.File=$target
     $item.Status=$state
     $item
+}
+function ReadWishItems {
+    $rows=@(foreach ($f in Get-ChildItem -LiteralPath $queue -Filter '*.json' -File | Sort-Object Name -Descending) {
+        if ($f.Name -cnotmatch '^(\d{6})-(new|active|waiting|blocked|deferred|cancelled|review|done)-') { throw "Invalid name: $f" }
+        $row=[IO.File]::ReadAllText($f.FullName)|ConvertFrom-Json -DateKind String
+        if ($row.Id -ne [int]$Matches[1]) { throw "Invalid ID: $f" }
+        $row | Add-Member Status $Matches[2] -PassThru | Add-Member File $f.FullName -PassThru
+    })
+    if ($rows|Group-Object Id|Where-Object Count -gt 1) { throw 'Duplicate wish ID' }
+    return $rows
 }
 function RequireMain {
     if ((GitAt $root branch --show-current) -cne 'main' -or (GitAt $root status --porcelain)) {
@@ -73,13 +101,7 @@ do {
     }
 } until ($guard)
 try {
-    $items = @(foreach ($f in Get-ChildItem -LiteralPath $queue -Filter '*.json' -File | Sort-Object Name -Descending) {
-        if ($f.Name -cnotmatch '^(\d{6})-(new|active|waiting|blocked|deferred|cancelled|review|done)-') { throw "Invalid name: $f" }
-        $row = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json -DateKind String
-        if ($row.Id -ne [int]$Matches[1]) { throw "Invalid ID: $f" }
-        $row | Add-Member Status $Matches[2] -PassThru | Add-Member File $f.FullName -PassThru
-    })
-    if ($items | Group-Object Id | Where-Object Count -gt 1) { throw 'Duplicate wish ID' }
+    $items=@(ReadWishItems)
     function TestWishDependencies($subject, [int[]]$dependencies) {
         # Admission/durable observations retain their original shape. New IDs are read-only.
         Get-WishDependencyObservation -Root $root -Items $items -Subject $subject -Dependencies $dependencies |
@@ -87,8 +109,8 @@ try {
     }
     if ($Action -eq 'list') {
         $rows=@($items | Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Agent -or $_.Agent -eq $Agent) -and (!$Id -or $_.Id -eq $Id) } |
-            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,OperationReconciliations,OperationResolutions,StateReason,History,File)
-        if ($Json) { ConvertTo-Json -InputObject $rows -Depth 12 -Compress } else { $rows }
+            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,OperationReconciliations,OperationResolutions,StateReason,History,HistoryCheckpoint,@{n='HistoryContinuity';e={Get-WishHistoryContinuity $_}},WaitReturnState,CorrectionIntent,CorrectionAdmission,CorrectionDelivery,CorrectionAttempts,@{n='Correction';e={Get-WishCorrectionProjection $_}},File)
+        if ($Json) { ConvertTo-Json -InputObject $rows -Depth 32 -Compress -WarningAction Stop } else { $rows }
         return
     }
     if ($Action -eq 'add') {
@@ -102,6 +124,9 @@ try {
     }
     $task=$items | Where-Object Id -eq $Id
     if (!$task) { throw 'Укажите существующий -Id' }
+    # Before lock-state/observe-block/delivery/question-return and every other early mutator.
+    $originalTerminalEvidence=$Action -ceq 'lock-state' -and (Test-WishCorrectionOriginalTerminalEvidence $task $OperationPath $Session)
+    Assert-WishCorrectionAction $task $Action -OriginalTerminalEvidence:$originalTerminalEvidence
     if ($Action -eq 'check-block') {
         if (!$task.Block -or $task.Status -notin @('blocked','deferred')) { throw 'У задачи нет действующей блокировки.' }
         $check=if ($task.Block.kind -eq 'wish-dependency') { TestWishDependencies $task @($task.Block.dependsOn) } else { Get-WorkspaceOperationObservation $task.Block.operationPath }
@@ -126,11 +151,109 @@ try {
     function AssertWishTransition {
         # Called under registry.lock, including the early question-return path.
         # A historical task status cannot waive possible execution or delivery.
+        Assert-WishCorrectionAction $task $Action
         if ($task.ResumeDelivery.state -in @('Prepared','Sending','Unknown')) { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
         if ($task.OperationResolutions -and ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch)) { throw 'Не совпадает исходный worktree или ветка решения владельца.' }
         foreach ($operation in @($task.LockOperations | Where-Object { $_.phase -in @('Executing','Delegating') })) {
             if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw "Исходная команда выполняется либо её исход неизвестен. Выполните inspect-operation -Id $Id -Session $Session -RequestId $($operation.requestId). Для Quiescent — reconcile-operation; только для LegacyScopeIncomplete — явное решение resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope. Переход не останавливает процесс и не повторяет команду." }
         }
+    }
+    if ($Action -ceq 'checkpoint-history') {
+        foreach ($required in 'Id','Session','RequestId','ExpectedBlock','ExpectedHistoryCount','ExpectedRevision','AcceptIncompleteHistory','ApprovalReference','Reason') {
+            if (!$PSBoundParameters.ContainsKey($required)) { throw "Укажите обязательный -$required для адресной отметки неполной истории." }
+        }
+        if (!$AcceptIncompleteHistory -or $RequestId -cnotmatch '\A[a-f0-9]{32}\z' -or $ExpectedBlock -cnotmatch '\A[a-f0-9]{32}\z' -or $ExpectedRevision -cnotmatch '\A[a-f0-9]{64}\z' -or $ExpectedHistoryCount -lt 1 -or $ExpectedHistoryCount -gt 4096 -or [string]::IsNullOrWhiteSpace($ApprovalReference) -or $ApprovalReference.Length -gt 512 -or [string]::IsNullOrWhiteSpace($Reason) -or $Reason.Length -gt 2000) { throw 'Нужны original request/Block/revision/count, явный AcceptIncompleteHistory и адресные audit/Reason.' }
+        if ($task.Session -cne $Session -or $task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch -or @($items|Where-Object {$_.Id -ne $Id -and $_.Session -ceq $Session}).Count) { throw 'HistoryCheckpointOriginalIdentityChanged' }
+        AssertWishTransition
+        if ($null -ne $task.HistoryCheckpoint) {
+            $null=Assert-WishHistorySequence $task
+            $c=$task.HistoryCheckpoint
+            if ($c.requestId -cne $RequestId -or $c.expectedBlock -cne $ExpectedBlock -or $c.baseHistoryCount -ne $ExpectedHistoryCount -or $c.originalRevision -cne $ExpectedRevision -or $c.approvalReference -cne $ApprovalReference -or $c.reason -cne $Reason) { throw 'HistoryCheckpointAlreadyExists; inspect original checkpoint, no replacement.' }
+        } else {
+            if ($task.Status -cne 'blocked' -or $task.WaitReturnState -or (Get-WishCorrectionPhase $task) -cne 'None' -or $task.Block.kind -cne 'wish-dependency' -or $task.Block.id -cne $ExpectedBlock -or $task.History.Count -ne $ExpectedHistoryCount -or (Get-WishCorrectionRevision $task) -cne $ExpectedRevision -or $task.Block.dependsOn -isnot [array] -or $task.Block.dependsOn.Count -ne 1 -or ($task.Block.dependsOn[0] -isnot [int] -and $task.Block.dependsOn[0] -isnot [long])) { throw 'HistoryCheckpointCASChangedOrUnavailable' }
+            Assert-WishStateHistory $task blocked $Session -AllowMissingPrefix
+            if (!(Assert-WishHistorySequence $task -AllowMissingPrefix)) { throw 'HistoryAlreadyComplete; checkpoint is not a generic history override.' }
+            if ($null -ne $task.ResumeDelivery -and ($task.ResumeDelivery.state -cnotin @('Sent','NotSent') -or $task.ResumeDelivery.id -isnot [string] -or $task.ResumeDelivery.id -cnotmatch '\Amsg_\S+\z' -or $task.ResumeDelivery.blockId -cnotmatch '\A[a-f0-9]{32}\z')) { throw 'HistoryCheckpointOriginalDeliveryUnknown' }
+            foreach ($operation in @($task.LockOperations|Where-Object {$_})) {
+                $kind=Split-Path $operation.lockPath -Leaf
+                $allowed=@(foreach($base in @($root,$task.Worktree)){[IO.Path]::GetFullPath((Join-Path $base "artifacts/$kind"))})
+                if ($operation.requestId -cnotmatch '\A[a-f0-9]{32}\z' -or $operation.sessionId -cne $Session -or $kind -cnotin @('build-test.lock','todograph-update.lock') -or [IO.Path]::GetFullPath($operation.lockPath) -notin $allowed -or $operation.phase -cnotin @('Created','Queued','Acquired','Delegating','Executing','Completed','Failed')) { throw 'HistoryCheckpointOriginalOperationInvalid' }
+                $path=Join-Path "$($operation.lockPath).operations" "$($operation.requestId).json"
+                if ((Get-WorkspaceLeaseState $path) -cne 'Free' -or ($operation.phase -cin @('Created','Queued','Acquired','Delegating','Executing') -and !(Test-WorkspaceReconciledTransition $task $operation $root))) { throw 'HistoryCheckpointOriginalOperationUnknown' }
+            }
+            if ((TestWishDependencies $task @($task.Block.dependsOn)).state -ceq 'Unknown') { throw 'HistoryCheckpointDependencyInvalid' }
+            $c=[pscustomobject][ordered]@{contract='wish-history-checkpoint-v1';requestId=$RequestId;taskId=$Id;originalSession=$Session;originalWorktree=$task.Worktree;originalBranch=$task.Branch;baseHistoryCount=$ExpectedHistoryCount;expectedBlock=$ExpectedBlock;originalRevision=$ExpectedRevision;prefixFingerprint=(Get-WishHistoryPrefixFingerprint $task $ExpectedHistoryCount);prefixComplete=$false;createdAt=[DateTimeOffset]::UtcNow.ToString('o');approvalReference=$ApprovalReference;reason=$Reason}
+            $task|Add-Member -Force NoteProperty HistoryCheckpoint $c
+            SaveWish $task blocked -RecordEvent -HistoryCheckpoint $c|Out-Null
+        }
+        $response=[pscustomobject]@{contract='wish-history-checkpoint-v1';checkpoint=$c;status=$task.Status;historyContinuity=(Get-WishHistoryContinuity $task);admitted=$false}
+        if ($Json) { ConvertTo-Json -InputObject $response -Depth 32 -Compress -WarningAction Stop } else { $response }
+        return
+    }
+    if ($Action -in @('prepare-correction','correction-delivery')) {
+        foreach ($required in 'Id','Session','ExpectedCorrection','ExpectedHistoryCount','ExpectedRevision') {
+            if (!$PSBoundParameters.ContainsKey($required)) { throw "Укажите обязательный -$required для correction CAS." }
+        }
+        . (Join-Path $PSScriptRoot 'wish-correction-remote.ps1')
+        . (Join-Path $PSScriptRoot 'wish-correction-lifecycle.ps1')
+        $response=Invoke-WishCorrectionLifecycle
+        if ($Json) { ConvertTo-Json -InputObject $response -Depth 32 -Compress -WarningAction Stop } else { $response }
+        return
+    }
+    if ($Action -eq 'request-obsolete-correction') {
+        foreach ($required in 'Id','Session','ExpectedBlock','ExpectedHistoryCount','ExpectedObsoleteDependency','CorrectionId','ProjectId','ExternalLinkId','ApprovalReference','Reason') {
+            if (!$PSBoundParameters.ContainsKey($required)) { throw "Укажите обязательный -$required для адресной регистрации." }
+        }
+        if ($task.Session -cne $Session -or $task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает исходный владелец, worktree или ветка correction intent.' }
+        if ($CorrectionId -eq [guid]::Empty -or $ProjectId -eq [guid]::Empty -or $ExternalLinkId -eq [guid]::Empty -or $ExpectedBlock -cnotmatch '^[a-f0-9]{32}$' -or $ExpectedHistoryCount -lt 1 -or $ExpectedObsoleteDependency -le 0 -or $ExpectedObsoleteDependency -eq $Id -or [string]::IsNullOrWhiteSpace($ApprovalReference) -or $ApprovalReference.Length -gt 512 -or [string]::IsNullOrWhiteSpace($Reason) -or $Reason.Length -gt 2000) { throw 'Нужны исходный Block/CAS, одна obsolete dependency, непустые GUID, ApprovalReference (до 512) и Reason (до 2000). Это audit, не authentication/Ready.' }
+        AssertWishTransition
+        if ($null -ne $task.ResumeDelivery) {
+            $delivery=$task.ResumeDelivery
+            if ($delivery.state -isnot [string] -or $delivery.state -cnotin @('Sent','NotSent') -or $delivery.id -isnot [string] -or $delivery.id -cnotmatch '\Amsg_\S+\z' -or $delivery.blockId -isnot [string] -or $delivery.blockId -cnotmatch '\A[a-f0-9]{32}\z') { throw 'Не подтверждена исходная доставка; сверьте original message ID без перезаписи или повторной отправки.' }
+        }
+        foreach ($operation in @($task.LockOperations | Where-Object { $_ })) {
+            if ($operation.phase -cnotin @('Created','Queued','Acquired','Delegating','Executing','Completed','Failed') -or $operation.sessionId -cne $Session) { throw 'Не подтверждена исходная operation identity; выполните inspect-operation по original RequestId.' }
+            if ($operation.phase -in @('Created','Queued','Acquired') -and !(Test-WorkspaceReconciledTransition $task $operation $root)) { throw 'Исходная ресурсная операция ещё не завершена; выполните inspect-operation/reconcile-operation по original RequestId.' }
+        }
+        $payload=[ordered]@{correctionId=$CorrectionId.ToString('D');taskId=$Id;expectedBlock=$ExpectedBlock;obsoleteDependency=$ExpectedObsoleteDependency;originalSession=$Session;originalWorktree=$task.Worktree;originalBranch=$task.Branch;projectId=$ProjectId.ToString('D');externalLinkId=$ExternalLinkId.ToString('D');approvalReference=$ApprovalReference;reason=$Reason;baseHistoryCount=$ExpectedHistoryCount}
+        $replacement=$null
+        if ($PSBoundParameters.ContainsKey('ExpectedCorrection')) {
+            if ($ExpectedCorrection -eq [guid]::Empty -or $task.CorrectionIntent.correctionId -cne $ExpectedCorrection.ToString('D') -or (Get-WishCorrectionPhase $task) -cnotin @('ClosedNotSent','ClosedLocalNotStarted') -or $task.Status -cne 'blocked' -or $null -ne $task.Block -or $task.History.Count -ne $ExpectedHistoryCount -or $task.WaitReturnState -or $CorrectionId.ToString('D') -ceq $task.CorrectionIntent.correctionId) { throw 'Replacement требует proven NotSent/local-no-submit, original ExpectedCorrection и свежую blocked историю без current obsolete edge.' }
+            foreach ($field in 'taskId','expectedBlock','obsoleteDependency','originalSession','originalWorktree','originalBranch','projectId','externalLinkId') {
+                if ($task.CorrectionIntent.$field -cne $payload[$field]) { throw 'Replacement не меняет исходную identity или archived sole edge.' }
+            }
+            if (@($task.CorrectionAttempts).Count -ge 32 -or @($task.CorrectionAttempts|Where-Object {$_.intent.correctionId -ceq $CorrectionId.ToString('D')}).Count) { throw 'Correction attempt history limit/GUID conflict; сохраните original evidence.' }
+            . (Join-Path $PSScriptRoot 'wish-correction-lifecycle.ps1')
+            Assert-WishCorrectionOriginalGuards
+            Assert-WishCorrectionHistory $task blocked
+            $replacement=[pscustomobject]@{intent=$task.CorrectionIntent;admission=$task.CorrectionAdmission;delivery=$task.CorrectionDelivery}
+            $replacement=$replacement|ConvertTo-Json -Depth 32 -Compress -WarningAction Stop|ConvertFrom-Json -DateKind String
+            $task|Add-Member -Force NoteProperty CorrectionAttempts (@($task.CorrectionAttempts|Where-Object {$_})+$replacement)
+            $task.CorrectionIntent=$null;$task.CorrectionDelivery=$null
+        }
+        if ($null -ne $task.CorrectionIntent) {
+            foreach ($field in $payload.Keys) { if ($task.CorrectionIntent.$field -cne $payload[$field]) { throw 'Correction intent уже неизменяемо зарегистрирован: другой GUID/payload/CAS конфликтует. Перечитайте original intent; новая регистрация не создана.' } }
+            # Exact replay is read-only, before the stale History check caused by our own event.
+        } else {
+            if (!$replacement -and ($task.Status -cne 'blocked' -or $task.Block.kind -cne 'wish-dependency' -or $task.Block.id -cne $ExpectedBlock -or $task.WaitReturnState -or $task.Block.dependsOn -isnot [array] -or $task.Block.dependsOn.Count -ne 1 -or ($task.Block.dependsOn[0] -isnot [int] -and $task.Block.dependsOn[0] -isnot [long]) -or $task.Block.dependsOn[0] -ne $ExpectedObsoleteDependency -or $task.History.Count -ne $ExpectedHistoryCount)) { throw 'Нужна актуальная blocked wish-dependency с ровно одним исходным edge и свежим ExpectedBlock/ExpectedHistoryCount, без возврата вопроса.' }
+            if (!$replacement) { Assert-WishStateHistory $task 'blocked' $Session }
+            $check=TestWishDependencies $task @($ExpectedObsoleteDependency)
+            if ($check.state -ceq 'Unknown') { throw $check.message } # Structural fail-closed; Pending is allowed, Ready is NOT required.
+            $archive=$(if ($replacement) {$replacement.intent.archiveOriginalBlock} else {$task.Block}) | ConvertTo-Json -Depth 32 -Compress -WarningAction Stop | ConvertFrom-Json -DateKind String
+            $intent=[pscustomobject]$payload
+            $intent | Add-Member NoteProperty contract 'wish-obsolete-correction-intent-v1'
+            $intent | Add-Member NoteProperty version 1
+            $intent | Add-Member NoteProperty archiveOriginalBlock $archive
+            $intent | Add-Member NoteProperty createdAt ([DateTimeOffset]::UtcNow.ToString('o'))
+            $task | Add-Member -Force NoteProperty CorrectionIntent $intent
+            $task | Add-Member -Force NoteProperty CorrectionAdmission ([pscustomobject]@{contract='wish-obsolete-correction-registration-v1';state='Requested';admitted=$false;checkedAt=$null;reason='RegistrationOnly'})
+            $audit=[pscustomobject]@{correctionId=$intent.correctionId;expectedBlock=$ExpectedBlock;obsoleteDependency=$ExpectedObsoleteDependency;originalSession=$Session;originalWorktree=$task.Worktree;originalBranch=$task.Branch;baseHistoryCount=$ExpectedHistoryCount}
+            if ($replacement) { $audit|Add-Member NoteProperty replacesCorrectionId $replacement.intent.correctionId }
+            SaveWish $task blocked -RecordEvent -CorrectionRegistration $audit | Out-Null
+        }
+        $response=[ordered]@{contract='wish-obsolete-correction-registration-v1';intent=$task.CorrectionIntent;admission=$task.CorrectionAdmission;status=$task.Status;correction=(Get-WishCorrectionProjection $task)}
+        if ($Json) { ConvertTo-Json -InputObject $response -Depth 32 -Compress -WarningAction Stop } else { [pscustomobject]$response }
+        return
     }
     if ($Action -eq 'resume' -and $task.Status -eq 'waiting' -and $task.WaitReturnState -in @('blocked','deferred')) {
         if ($task.Session -cne $Session) { throw 'Не совпадает владелец' }
@@ -265,7 +388,8 @@ try {
             }
         } elseif ($op.phase -in @('Delegating','Executing') -and $task.Status -ne 'active') { throw 'Перед исполнением команды не получен слот.' }
         if ($task.Block.id -ceq $op.requestId) { $task.Block.observation=$observation }
-        SaveWish $task $target -PreviousAgent $previousAgent | Out-Null
+        $ownedProgress=(!$known -and $task.CorrectionDelivery.state -ceq 'Sent' -and [DateTimeOffset]::Parse($op.createdAt) -ge [DateTimeOffset]::Parse($task.CorrectionDelivery.receipt.observedAt))
+        SaveWish $task $target -PreviousAgent $previousAgent -CorrectionOwnerProgress:$ownedProgress | Out-Null
         $response=[pscustomobject]@{decision=$decision;requestId=$op.requestId;status=$target}
         if ($Json) { ConvertTo-Json -InputObject $response -Compress } else { $response }
         return
@@ -320,17 +444,7 @@ try {
                 $delivery=$task.ResumeDelivery
                 if ($delivery.state -isnot [string] -or $delivery.state -cnotin @('Sent','NotSent') -or $delivery.id -isnot [string] -or $delivery.id -cnotmatch '\Amsg_\S+\z' -or $delivery.blockId -isnot [string] -or $delivery.blockId -cnotmatch '\A[a-f0-9]{32}\z') { throw 'Не подтверждена identity исходной доставки; сверьте её original message ID и Block ID без перезаписи или повторной отправки.' }
             }
-            $previousState='';$previousAt=[DateTimeOffset]::MinValue
-            foreach ($entry in $task.History) {
-                foreach ($field in @('at','from','to','session','reason','blockId','blockKind','dependsOn')) {
-                    if (!$entry -or !$entry.PSObject.Properties[$field]) { throw 'Неполная история; автоматическое ожидание не разрешено для legacy записи.' }
-                }
-                $at=[DateTimeOffset]::MinValue
-                if ($entry.from -cne $previousState -or $entry.to -cnotin @('new','active','waiting','blocked','deferred','cancelled','review','done') -or ($previousState -eq '' -and $entry.to -cne 'new') -or $entry.at -isnot [string] -or ![DateTimeOffset]::TryParse($entry.at,[ref]$at) -or $at -lt $previousAt -or $at -gt [DateTimeOffset]::UtcNow.AddSeconds(5) -or $entry.session -isnot [string] -or $entry.reason -isnot [string]) { throw 'История переходов непоследовательна; восстановите её проверяемость без перезаписи прежних событий.' }
-                $previousState=$entry.to;$previousAt=$at
-            }
-            $last=$task.History[-1]
-            if ($last.to -cne 'deferred' -or $last.session -cne $Session -or $last.reason -cne $task.StateReason -or $last.blockId -cne $task.Block.id -or $last.blockKind -cne 'wish-dependency' -or ($last.dependsOn -join ',') -cne ($task.Block.dependsOn -join ',')) { throw 'История не подтверждает текущую отсрочку и исходную блокировку.' }
+            Assert-WishStateHistory $task 'deferred' $Session
             # An old resource wrapper may still be leaving defer. Do not enroll
             # it as a dependency waiter while its lease/control is uncertain.
             foreach ($operation in @($task.LockOperations | Where-Object { $_ })) {
@@ -381,7 +495,16 @@ try {
     if ($Action -in @('defer','cancel')) {
         if ($task.Status -notin @('active','waiting','blocked','deferred')) { throw 'Недопустимый переход.' }
         if ([string]::IsNullOrWhiteSpace($Reason)) { throw 'Укажите причину -Reason.' }
-        SaveWish $task $(if ($Action -eq 'defer') {'deferred'} else {'cancelled'}) -RecordEvent:($task.StateReason -cne $Reason)
+        $closure=$null
+        if ((Get-WishCorrectionPhase $task) -ceq 'Requested') {
+            if ($Reason.Length -gt 2000) { throw 'Причина закрытия correction intent — до 2000 символов.' }
+            $task.CorrectionAdmission.state='Closed';$task.CorrectionAdmission.reason=$Reason
+            $task.CorrectionAdmission | Add-Member NoteProperty closedAt ([DateTimeOffset]::UtcNow.ToString('o'))
+            $task.CorrectionAdmission | Add-Member NoteProperty closedBy $Session
+            $task.CorrectionAdmission | Add-Member NoteProperty closeAction $Action
+            $closure=[pscustomobject]@{correctionId=$task.CorrectionIntent.correctionId;action=$Action;reason=$Reason}
+        }
+        SaveWish $task $(if ($Action -eq 'defer') {'deferred'} else {'cancelled'}) -RecordEvent:($task.StateReason -cne $Reason) -CorrectionClosure $closure
         return
     }
     if ($Action -in @('resume','prepare-resume') -and $task.Status -in @('waiting','blocked','deferred')) {

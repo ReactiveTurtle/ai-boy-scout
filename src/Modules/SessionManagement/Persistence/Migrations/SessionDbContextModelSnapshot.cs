@@ -9,6 +9,18 @@ internal sealed class SessionDbContextModelSnapshot : ModelSnapshot
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
         modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
+        modelBuilder.Entity("SessionManagement.Persistence.StoredExternalContinuation", entity =>
+        {
+            entity.Property<Guid>("RequestId").ValueGeneratedOnAdd().HasColumnType("TEXT");
+            entity.Property<Guid>("ProjectId").HasColumnType("TEXT"); entity.Property<Guid>("LinkId").HasColumnType("TEXT");
+            foreach (var (name, length) in new[] { ("Consumer", 64), ("SessionId", 200), ("Directory", 4096), ("ExpectedIdleId", 200), ("ExpectedAssistantId", 200), ("Text", 8000), ("NativeMessageId", 80), ("Version", 80), ("Fingerprint", 64), ("Phase", 16), ("Code", 80) })
+                entity.Property<string>(name).IsRequired().HasMaxLength(length).HasColumnType("TEXT");
+            entity.Property<string>("AckFingerprint").HasMaxLength(64).HasColumnType("TEXT"); entity.Property<string>("AckSource").HasMaxLength(16).HasColumnType("TEXT");
+            entity.Property<long?>("AckAt").HasColumnType("INTEGER"); entity.Property<DateTimeOffset>("CreatedAt").HasColumnType("TEXT"); entity.Property<DateTimeOffset>("UpdatedAt").HasColumnType("TEXT");
+            entity.HasKey("RequestId"); entity.HasIndex("NativeMessageId").IsUnique(); entity.HasIndex("SessionId", "AckFingerprint");
+            entity.HasIndex("SessionId", "ExpectedIdleId", "ExpectedAssistantId").IsUnique().HasFilter("\"Phase\" <> 'NotSent'");
+            entity.ToTable("external_continuations", table => table.HasCheckConstraint("CK_external_continuations_bounds", "length(Consumer) BETWEEN 1 AND 64 AND length(SessionId) BETWEEN 1 AND 200 AND length(Directory) BETWEEN 1 AND 4096 AND length(ExpectedIdleId) BETWEEN 1 AND 200 AND length(ExpectedAssistantId) BETWEEN 1 AND 200 AND length(Text) BETWEEN 1 AND 8000 AND length(NativeMessageId) BETWEEN 1 AND 80 AND length(Version) BETWEEN 1 AND 80 AND length(Fingerprint) = 64 AND Phase IN ('Recorded','Submitting','Sent','NotSent','Unknown') AND length(Code) BETWEEN 1 AND 80"));
+        });
         modelBuilder.Entity("SessionManagement.Persistence.StoredCoordinatorChat", entity =>
         {
             entity.Property<Guid>("OwnerId").ValueGeneratedOnAdd().HasColumnType("TEXT");

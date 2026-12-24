@@ -5,7 +5,7 @@ $source=Split-Path $PSScriptRoot
 $proof=Join-Path $env:LOCALAPPDATA ('Temp/opencode/queue-audit-20261221-a81c7e/deferred-auto-wait-independent-tests/matrix-'+[guid]::NewGuid().ToString('N'))
 $repo=Join-Path $proof 'repo'
 [void][IO.Directory]::CreateDirectory((Join-Path $repo 'scripts'))
-foreach($name in @('wishes.ps1','workspace-lock.ps1','wish-lock-lifecycle.ps1','wish-pool-status.ps1','wish-pool-task.ps1','wish-pool.ps1')) { Copy-Item (Join-Path $source "scripts/$name") (Join-Path $repo "scripts/$name") }
+foreach($name in @('wishes.ps1','workspace-lock.ps1','wish-lock-lifecycle.ps1','wish-pool-status.ps1','wish-pool-task.ps1','wish-pool.ps1','wish-pool-corrections.ps1')) { Copy-Item (Join-Path $source "scripts/$name") (Join-Path $repo "scripts/$name") }
 $checks=0;$denials=[Collections.Generic.List[object]]::new()
 function Check($ok,$message) { $script:checks++;if(!$ok){throw $message} }
 function JsonValue($v) { ConvertTo-Json -InputObject $v -Depth 30 -Compress }
