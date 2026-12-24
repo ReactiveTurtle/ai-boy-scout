@@ -74,6 +74,31 @@ function Get-WorkspaceOperationObservation([string]$Path) {
         return [pscustomobject]@{state=$state;checkedAt=$now;message=$(if ($state -eq 'Unknown') {'Lifecycle исходной заявки не подтверждён.'} else {"Исходная заявка: $state."});nextAction=$next;position=$operation.position;queuedCount=$operation.queuedCount;queueObservedAt=$operation.updatedAt;owner=$owner;requestId=$operation.requestId;phase=$operation.phase;live=$live}
     } catch { return [pscustomobject]@{state='Unknown';checkedAt=$now;message=$_.Exception.Message;nextAction='Восстановить чтение исходной заявки; не повторять команду.'} }
 }
+function Test-WorkspaceClosedWishBinding($Task,[string]$Root,[string]$Canonical) {
+    # A completed historical assignment is not an everlasting reservation of the
+    # human's chat. This does NOT admit another queue task or its worktree.
+    if ($Task.Status -cne 'done' -or $Task.Commit -cnotmatch '^[a-f0-9]{40,64}$' -or $Task.Block -or $Task.WaitReturnState -or
+        ($Task.ResumeDelivery -and $Task.ResumeDelivery.state -cne 'Sent') -or
+        @($Task.LockOperations | Where-Object { $_ -and $_.phase -cnotin @('Completed','Failed') }).Count) { return $false }
+    $current=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Root))
+    if ([string]::IsNullOrWhiteSpace($Task.Worktree)) { return $false }
+    $original=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Task.Worktree))
+    if ($current.Equals($original,[StringComparison]::OrdinalIgnoreCase) -or $current.StartsWith($original+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { return $false }
+    $branch=& git -C $Root branch --show-current 2>$null
+    if ($LASTEXITCODE -ne 0 -or !$branch -or $branch.StartsWith('wishes/',[StringComparison]::Ordinal)) { return $false }
+    & git -C $Canonical merge-base --is-ancestor $Task.Commit main 2>$null
+    if ($LASTEXITCODE -ne 0) { return $false }
+    foreach ($operation in @($Task.LockOperations | Where-Object { $_ })) {
+        $path=Join-Path "$($operation.lockPath).operations" "$($operation.requestId).json"
+        try {
+            $receipt=Read-WorkspaceOperation $path
+            if ((Get-WorkspaceLeaseState $path) -cne 'Free' -or $receipt.phase -cne $operation.phase -or $receipt.exitCode -ne $operation.exitCode -or
+                $receipt.requestId -cne $operation.requestId -or $receipt.sessionId -cne $Task.Session -or $receipt.command -cne $operation.command -or
+                (Get-Process -Id $receipt.processId -ErrorAction SilentlyContinue)) { return $false }
+        } catch { return $false }
+    }
+    return $true
+}
 function New-WorkspaceOperation([string]$Root,[string]$LockPath,[string]$SessionId,[string]$Command) {
     $id=[guid]::NewGuid().ToString('N')
     [void][IO.Directory]::CreateDirectory("$LockPath.operations")
@@ -95,8 +120,10 @@ function New-WorkspaceOperation([string]$Root,[string]$LockPath,[string]$Session
                     $tasks=@((Invoke-WorkspaceWishCli $cli @{Action='list'}) | Where-Object Session -CEQ $SessionId)
                     if ($tasks.Count -gt 1) { throw 'Дублирующий владелец сессии очереди.' }
                     if ($tasks.Count) {
-                        if ($tasks[0].Status -ne 'active') { throw 'Для новой команды задачи нужен active; нельзя обойти её блокировку.' }
-                        $context.wish=$tasks[0];$context.cli=$cli
+                        if ($tasks[0].Status -ceq 'active') { $context.wish=$tasks[0];$context.cli=$cli }
+                        elseif (Test-WorkspaceClosedWishBinding $tasks[0] $Root $canonical) {
+                            Write-Host "Historical wish $($tasks[0].Id) is done/in main; manual operation outside its worktree retains session '$SessionId' without changing the old assignment."
+                        } else { throw 'Для новой команды задачи нужен active; нельзя обойти её блокировку.' }
                     }
                 }
             }

@@ -1,5 +1,22 @@
 # Адресная сверка workspace operation — №29
 
+## Завершённая привязка сессии и последующая ручная работа
+
+Отдельно согласованный узкий source-допуск: историческая задача `done` не резервирует
+чат навсегда. Wrapper может оставить новую разрешённую **ручную** операцию без
+привязки к прежней задаче, сохранив тот же SessionId, только вне её исходного
+worktree, в non-queue ветке того же canonical Git-проекта. Done-коммит обязан быть
+в main; Block/WaitReturnState, неподтверждённая delivery, nonterminal операции,
+недоступные/живые terminal receipts и дублирующие assignments запрещают допуск.
+В другом `wishes/*` worktree такой путь запрещён. Active сохраняет прежний lifecycle;
+waiting/blocked/deferred/cancelled/review/new не превращаются в ручной обход.
+
+Исторический Session/статус/receipt/очередь не меняются, задача не открывается снова.
+Новая операция сохраняет обычный resource receipt и FIFO, но не пишет LockOperations
+в завершённую задачу. Это не новое поручение, согласие на команды или право обхода
+незавершённых состояний; текущая ручная работа должна быть отдельно разрешена.
+Own CLI/Git/wrapper регрессия — `tests/wishes-closed-session-smoke.ps1` под invoke-verify.
+
 ## Потерянная завершающая запись — source №43
 
 Владелец — прежний queue CLI и wrapper, не новый плагин/dispatcher. Когда receipt уже
