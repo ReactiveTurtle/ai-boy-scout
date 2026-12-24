@@ -1,6 +1,6 @@
 # Очередь задач в OpenCode
 
-## Сохранение прокрутки — №41 (candidate 0.3.9)
+## Сохранение прокрутки — №41 (0.3.9)
 
 Владелец — существующий OpenCode `boy-scout-wishes`, источник по-прежнему
 `opencode/plugins/wishes`; перенос №38 и сортировка времени ответа №40 сюда
@@ -12,7 +12,7 @@ native список к №57–52, затем refresh вернул №60–55 к
 состояния, а не только при явной навигации. Evidence: `wish41-baseline-r5`;
 ранние попытки с ошибками test helper не доказывают воспроизведение.
 
-Candidate использует публичные OpenTUI0.8.1 `anchor`/`afterLayout` для сохранения
+Плагин использует публичные OpenTUI0.8.1 `anchor`/`afterLayout` для сохранения
 читаемой строки до/после обновления. Если выбранная задача вне экрана, якорь —
 первая видимая задача, не прежнее выделение. Явные ↑↓/смена фильтра используют
 `scrollChildIntoView`; после повторного открытия восстанавливается сохранённое
@@ -48,34 +48,36 @@ Installed runner также дополнен закрытием/открытие
 `terminal.ps1` запускается только отдельным `pwsh -NoProfile -File` процессом
 (как делают Node-runners), не через `&` внутри verifier: AttachConsole/FreeConsole
 меняют консоль вызывающего процесса. Прямой вызов теперь получает явный отказ
-до AttachConsole. Этот новый guard пока требует повторной проверки после снятия
-описанной ниже lifecycle-блокировки; он не объявлен проверенным runtime.
+до AttachConsole. Положительный отдельный `-File` и отрицательный in-process
+пути проверены инертным Process probe без AttachConsole и управления окнами.
 Unit tests или frame assertions без просмотра настоящих PNG не считаются UI PASS.
-На этой контрольной точке пакет ещё не установлен, runtime candidate не объявлен
-проверенным. Общий reload/restart OpenCode/dispatcher/workers и push не выполняются.
+Общий reload/restart OpenCode/dispatcher/workers и push не выполняются.
 
-Последняя контрольная точка №41: 24 текущих +14 recorded baseline036 tests,
-TSX/build PASS. Immutable candidate `wish41-package-039-r4`, fingerprint
-`ea4f02217bebd07da806cdaed8668f01283a7ec2b511f097098ca4dab1e28ddd`:
-полный native Done/transition/mouse/details/error/recovery PASS (`wish41-done-r4`);
-scroll middle/end/manual/auto/insert/reorder/keyboard PASS, последний отдельный
-mouse61 assertion не прошёл (`wish41-scroll-r4`). Последующий физический повтор
-остановлен foreground guard, WTS подтвердил Locked. Это не полный UI PASS.
+Проверенный immutable пакет: `wish41-resumed-package-r1`, версия0.3.9,
+fingerprint `47f585ef053399b745713bd5ccfcb4ab99acdee7d414b4e8b3e2d9d26b32a821`.
+39 тестов плагина,23 helper safety/entrypoint tests, TSX/build PASS.
+Оба полных native suites PASS (`wish41-reopen-native-dpi-r1`,
+`wish41-reopen-done-dpi-r1`): середина/конец, ручной и автоматический poll,
+добавление/перестановка, выбор по ID, клавиатура и физическая мышь, переход в Done,
+подробности, ошибка чтения и восстановление. Шесть реальных PNG просмотрены;
+наблюдения — `wish41-resumed-visual-review.json`. Исправлен DPI test helper:
+логическая ширина/высота шрифта приводится к физическим координатам окна;
+перед вводом проверяются фактическая console grid и остаточные отступы.
+Окно/viewport не меняются, focus/ownership guards сохранены.
 
 Отдельный собственный read-only font probe ошибочно вызвал console-helper в
 процессе verifier; FreeConsole помешал его финальной Git/owner-публикации.
 Original request `4c6314e8efdd47c1acdd00a78789c9f6`: receipt Completed/0,
-registry Executing, inspect UnknownEvidenceUnavailable/Unknown scope,
-transitionAllowed=false. Штатный wait отказал; никаких ручных правок/повторов
-команды/resolve с неподходящим reasonCode нет. Контекст и минимальное предложение
-отдельного owner-контракта сохранены в `.agent-work/tasks/wish-000041/index.md`.
-До поддержанного восстановления и завершения native/installed proof задача не done.
+registry ранее Executing. №43 выполнил адресное восстановление завершающей записи:
+`transitionBasis=TerminalCallbackOwnerDecision`, `historicalScopeProven=false`.
+Исходная команда не повторялась, outcome/receipts не переписывались. Подробный
+исторический контекст — `.agent-work/tasks/wish-000041/index.md`.
 
-### Уточнение: закрыть и повторно открыть список (source-only)
+### Уточнение: закрыть и повторно открыть список
 
 Пользователь явно выбрал «После повторного открытия» и «Дополнить №41»;
 это не новая задача/исполнитель и не разрешение на восстановление/установку.
-В кандидате устранён найденный источник неверного поведения: каждый новый
+Устранён найденный источник неверного поведения: каждый новый
 scrollbox больше не получает безусловный `revealSelection`.
 
 Последний отрисованный viewport сохраняется внутри текущего TUI-плагина отдельно
@@ -92,11 +94,40 @@ Cache не содержит DTO/renderables, не хранится в реест
 сохранение после перезапуска TUI/перезагрузки плагина. Controller выбора по ID,
 сортировка, owner/FIFO и период обновления не менялись.
 
-**После этого уточнения сборка и проверки ещё не запускались.** Результаты38tests
-и native evidence выше относятся к прежнему кандидату `wish41-package-039-r4`,
-не доказывают эту новую правку. Fresh inspect original4c... в08:55:25Z по-прежнему
-UnknownEvidenceUnavailable/transitionAllowed=false; guard не обойдён, новый UUID
-не создавался. Пакет/конфигурация остаются установленными0.3.8, а не этим source.
+Описанные выше проверки относятся именно к этой правке: native close/open дважды
+в середине и один раз в конце подтвердили прежний первый видимый ID и его точное
+экранное смещение. Штатный installer установил0.3.9 в23:36:11Z24Dec2026 по
+QUEUE-UPDATE-01: original0.3.8 fingerprint, stage и source/stage bytes проверены
+под deployment/build locks. Receipt — `wish41-installed039-receipt.json`;
+original update `e8dafbbd344f49029c8054ff4ea95c95`, child
+`f053d231a7d24167a9a41169c109bc5f`, оба Completed/0. Это не повтор установки.
+Installed production proof `wish41-installed039-rpc-r1` и
+`wish41-installed039-native-r1` PASS (operation
+`3722105e46174f96b41a9f2af298c8c8`, Completed/0): actual status/detail RPC,
+location binding/foreign refusal, ручной и автоматический poll, середина/конец,
+реальное закрытие/повторное открытие и явная клавиатурная навигация.
+Все восемь настоящих PNG просмотрены: прежние видимые задачи и положение
+сохраняются; закрытая панель действительно отсутствует, возврат к началу доступен.
+Production-задачи не менялись, promptsSent=0. Уже открытые клиенты проверяются
+отдельно; новая проверочная CLI не доказывает применение обновления во всех окнах.
+
+Инвентаризация уже открытого WindowsTerminal12932 в23:44:26Z
+(`wish41-existing-tabs-r1`, operation `c1058f922d154b4f8816d1b0d5b36168`)
+обнаружила шесть OC-вкладок. Вкладка `Wish 42: Восстановить SQLite native…`
+показывает очередь, группы, фильтр «Все» и поэтапную историю. Inspector не
+подтверждает версию TUI-кода и не проверяет в ней прокрутку; **применение0.3.9 в
+этой прежней вкладке не подтверждено**. Остальные пять вкладок не показывают
+очередь и не подтверждены как затронутые проекты. Второй Terminal41324 также не
+проверен в foreground. Исходная вкладка восстановлена, input/reload/restart не
+выполнялись. Обновление не объявляется проверенным во всех старых клиентах.
+
+Сохранённые receipts, package, native/RPC proof и PNG находятся вне удаляемого
+worktree: `D:/Projects/boy-scout/artifacts/wish41-final-039/`. Повтор установленного
+сценария (из основной копии; существующая собственная sessionID, новый output):
+
+```powershell
+./scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command 'node tests/OpenCodeWishes/scroll-position-installed.mjs artifacts/my-new-installed-proof ses_existing_owned artifacts/wish41-final-039/wish41-resumed-package-r1'
+```
 
 ## Операции Unknown — №29: установленный host 0.3.8
 

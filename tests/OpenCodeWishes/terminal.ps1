@@ -135,6 +135,7 @@ public static class OwnedWishTerminal {
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window,uint flags);
   [DllImport("dwmapi.dll")] public static extern int DwmFlush();
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window,out WINRECT rect);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window,ref POINT point);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
   [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
@@ -152,6 +153,12 @@ public static class OwnedWishTerminal {
       var font=new FONTINFO{Size=(uint)Marshal.SizeOf<FONTINFO>()};
       if(!GetCurrentConsoleFontEx(h,false,ref font)||font.Cell.X<=0||font.Cell.Y<=0)throw new System.ComponentModel.Win32Exception();
       return font.Cell;
+    } finally { CloseHandle(h); }
+  }
+  public static COORD WindowCells() {
+    var h=Open("CONOUT$",0x80000000); try {
+      INFO info; if(!GetConsoleScreenBufferInfo(h,out info))throw new System.ComponentModel.Win32Exception();
+      return new COORD((short)(info.Window.Right-info.Window.Left+1),(short)(info.Window.Bottom-info.Window.Top+1));
     } finally { CloseHandle(h); }
   }
   public static uint InputMode() {
@@ -199,7 +206,16 @@ if ($Action -in @('Capture','Inspect') -or ($Action -eq 'Mouse' -and $RealPointe
     $previousDpi=[OwnedWishTerminal]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
     if ($previousDpi -eq [IntPtr]::Zero) { [OwnedWishTerminal]::FreeConsole() | Out-Null; throw 'Cannot obtain physical coordinates for the owned window.' }
 }
-$cell=if ($Action -in @('Capture','Mouse','Inspect')) { [OwnedWishTerminal]::CellSize() } else { $null }
+$cell=$null;$logicalCell=$null;$consoleGrid=$null;$windowDpi=0
+if ($Action -in @('Capture','Mouse','Inspect')) {
+    $logicalCell=[OwnedWishTerminal]::CellSize()
+    $consoleGrid=[OwnedWishTerminal]::WindowCells()
+    $windowDpi=[OwnedWishTerminal]::GetDpiForWindow($window)
+    if (!$windowDpi) { [OwnedWishTerminal]::FreeConsole() | Out-Null; throw 'Owned console DPI unavailable; pointer geometry is not confirmed.' }
+    # Console font units are logical (96dpi); client/screen coordinates above
+    # are physical. Scale the pitch, not the window or the renderer viewport.
+    $cell=[OwnedWishTerminal+COORD]::new([short][Math]::Round($logicalCell.X*$windowDpi/96.0),[short][Math]::Round($logicalCell.Y*$windowDpi/96.0))
+}
 # UI automation must not leave the PowerShell helper attached to the live TUI:
 # ConsoleHost output/teardown can overwrite its screen and disturb mouse state.
 if ($Action -eq 'Capture' -or ($Action -eq 'Mouse' -and $RealPointer)) { [OwnedWishTerminal]::FreeConsole() | Out-Null }
@@ -245,6 +261,7 @@ try {
         @{pid=$process.Id;window=$window.ToInt64();foreground=[OwnedWishTerminal]::GetForegroundWindow().ToInt64();
           maximized=[OwnedWishTerminal]::IsZoomed($window);selectionFlags=$selection.Flags;inputMode=[OwnedWishTerminal]::InputMode();
           cell=@{width=$cell.X;height=$cell.Y};
+          logicalCell=@{width=$logicalCell.X;height=$logicalCell.Y};dpi=$windowDpi;consoleGrid=@{columns=$consoleGrid.X;rows=$consoleGrid.Y};
           client=@{x=$point.X;y=$point.Y;width=$rect.Right-$rect.Left;height=$rect.Bottom-$rect.Top}} |
           ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 $Output
     } elseif ($Action -eq 'Capture') {
@@ -291,10 +308,13 @@ try {
             [OwnedWishTerminal]::DwmFlush() | Out-Null
             $rect=[OwnedWishTerminal+WINRECT]::new(); $point=[OwnedWishTerminal+POINT]::new()
             if (![OwnedWishTerminal]::GetClientRect($window,[ref]$rect) -or ![OwnedWishTerminal]::ClientToScreen($window,[ref]$point)) { throw 'Could not read real window coordinates.' }
-            if ($cell.X*$Columns -gt ($rect.Right-$rect.Left)+$cell.X -or $cell.Y*$Rows -gt ($rect.Bottom-$rect.Top)+$cell.Y) { throw 'Console font cells do not fit the actual window/frame; pointer blocked.' }
             $x=$point.X+[int](($Column+0.5)*$cell.X)
             $y=$point.Y+[int](($Row+0.5)*$cell.Y)
-            @{cell=@{width=$cell.X;height=$cell.Y};frame=@{columns=$Columns;rows=$Rows};client=@{x=$point.X;y=$point.Y;width=$rect.Right-$rect.Left;height=$rect.Bottom-$rect.Top};pointer=@{x=$x;y=$y;column=$Column;row=$Row};wheel=$Wheel;click=[bool]$Click} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$StatePath.pointer.json"
+            @{cell=@{width=$cell.X;height=$cell.Y};logicalCell=@{width=$logicalCell.X;height=$logicalCell.Y};dpi=$windowDpi;consoleGrid=@{columns=$consoleGrid.X;rows=$consoleGrid.Y};frame=@{columns=$Columns;rows=$Rows};client=@{x=$point.X;y=$point.Y;width=$rect.Right-$rect.Left;height=$rect.Bottom-$rect.Top};pointer=@{x=$x;y=$y;column=$Column;row=$Row};wheel=$Wheel;click=[bool]$Click} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$StatePath.pointer.json"
+            if ($Columns -ne $consoleGrid.X -or $Rows -ne $consoleGrid.Y) { throw 'Actual console grid changed since the renderer frame; pointer blocked.' }
+            $spareWidth=($rect.Right-$rect.Left)-$cell.X*$Columns
+            $spareHeight=($rect.Bottom-$rect.Top)-$cell.Y*$Rows
+            if ($cell.X -le 0 -or $cell.Y -le 0 -or $spareWidth -lt 0 -or $spareWidth -ge $cell.X -or $spareHeight -lt 0 -or $spareHeight -ge $cell.Y) { throw 'DPI-scaled console cells do not match the actual grid/window; pointer blocked.' }
             [OwnedWishTerminal]::SetCursorPos($x,$y) | Out-Null
             if ($Wheel) {
                 for ($notch=0;$notch -lt [Math]::Abs($Wheel);$notch++) {

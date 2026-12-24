@@ -6,6 +6,7 @@ import { resolve, join, dirname } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { drive } from './drive.mjs';
 import { waitForeground } from './wait-foreground.mjs';
+import { reuseScrollFixture } from './scroll-fixture.mjs';
 if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
 const proof = resolve(process.argv[2]), packagePath = resolve(process.argv[3]), previous = process.argv[4] && resolve(process.argv[4]);
 await mkdir(dirname(proof), { recursive: true }); await mkdir(proof);
@@ -14,7 +15,7 @@ const run = async (file, args, cwd = process.cwd()) => (await exec(file, args,
   { cwd, windowsHide: true, timeout: 60000, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 })).stdout;
 const api = async (method, path, body) => JSON.parse(await run('opencode', ['api', method, path, ...(body ? ['--data', JSON.stringify(body)] : [])]));
 let repo, session;
-if (previous) ({ repo, session } = JSON.parse(await readFile(join(previous, 'owned.json'), 'utf8')));
+if (previous) ({ repo, session } = await reuseScrollFixture(previous, { api, run, proof }));
 else {
   repo = join(proof, 'repo'); await mkdir(repo);
   await run('git', ['init', '-q', '-b', 'main'], repo);
