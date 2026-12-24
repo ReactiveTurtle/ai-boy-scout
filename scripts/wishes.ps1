@@ -1,6 +1,6 @@
 #requires -Version 7.5
 param(
-    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery')][string]$Action='list',
+    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery')][string]$Action='list',
     [string]$Reservation,
     [int]$Id, [string]$Title, [string]$Description, [string]$Status,
     [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID,
@@ -31,7 +31,7 @@ function GitAt($dir) {
 $root = [IO.Path]::GetFullPath((Split-Path (GitAt $PSScriptRoot rev-parse --path-format=absolute --git-common-dir)))
 $queue = Join-Path $root '.agent-work/wishes'
 [void][IO.Directory]::CreateDirectory($queue)
-if ($Json -and $Action -notin @('list','status','check-block','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery')) { throw 'JSON supports owner reads and typed operation responses.' }
+if ($Json -and $Action -notin @('list','status','check-block','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery')) { throw 'JSON supports owner reads and typed operation responses.' }
 if ($Json) { [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } # Stable CLI transport, independent of the inherited Windows console code page.
 if ($Action -eq 'status') {
     # Release the existing registry lock before process/Task Scheduler reads.
@@ -109,7 +109,7 @@ try {
     }
     if ($Action -eq 'list') {
         $rows=@($items | Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Agent -or $_.Agent -eq $Agent) -and (!$Id -or $_.Id -eq $Id) } |
-            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,OperationReconciliations,OperationResolutions,StateReason,History,HistoryCheckpoint,@{n='HistoryContinuity';e={Get-WishHistoryContinuity $_}},WaitReturnState,CorrectionIntent,CorrectionAdmission,CorrectionDelivery,CorrectionAttempts,@{n='Correction';e={Get-WishCorrectionProjection $_}},File)
+            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,OperationReconciliations,OperationResolutions,OperationCallbackRecoveries,StateReason,History,HistoryCheckpoint,@{n='HistoryContinuity';e={Get-WishHistoryContinuity $_}},WaitReturnState,CorrectionIntent,CorrectionAdmission,CorrectionDelivery,CorrectionAttempts,@{n='Correction';e={Get-WishCorrectionProjection $_}},File)
         if ($Json) { ConvertTo-Json -InputObject $rows -Depth 32 -Compress -WarningAction Stop } else { $rows }
         return
     }
@@ -153,9 +153,9 @@ try {
         # A historical task status cannot waive possible execution or delivery.
         Assert-WishCorrectionAction $task $Action
         if ($task.ResumeDelivery.state -in @('Prepared','Sending','Unknown')) { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
-        if ($task.OperationResolutions -and ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch)) { throw 'Не совпадает исходный worktree или ветка решения владельца.' }
+        if (($task.OperationResolutions -or $task.OperationCallbackRecoveries) -and ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch)) { throw 'Не совпадает исходный worktree или ветка решения владельца.' }
         foreach ($operation in @($task.LockOperations | Where-Object { $_.phase -in @('Executing','Delegating') })) {
-            if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw "Исходная команда выполняется либо её исход неизвестен. Выполните inspect-operation -Id $Id -Session $Session -RequestId $($operation.requestId). Для Quiescent — reconcile-operation; только для LegacyScopeIncomplete — явное решение resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope. Переход не останавливает процесс и не повторяет команду." }
+            if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw "Исходная команда выполняется либо её исход неизвестен. Выполните inspect-operation -Id $Id -Session $Session -RequestId $($operation.requestId). Для Quiescent — reconcile-operation; только для LegacyScopeIncomplete — resolve-interrupted; только для TerminalCallbackIncomplete — recover-terminal-callback. Решения требуют адресного согласия, ExpectedRevision, Reason и AcceptUnknownScope. Переход не останавливает процесс и не повторяет команду." }
         }
     }
     if ($Action -ceq 'checkpoint-history') {
@@ -293,12 +293,30 @@ try {
         return
     }
     if ($task.Session -cne $Session) { throw 'Не совпадает владелец' }
-    if ($Action -in @('inspect-operation','reconcile-operation','resolve-interrupted')) {
+    if ($Action -in @('inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback')) {
         if ($RequestId -cnotmatch '^[a-f0-9]{32}$') { throw 'Укажите исходный -RequestId из истории задачи.' }
         if ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch) { throw 'Не совпадает исходный worktree или ветка; восстановите identity перед сверкой.' }
         if (@($task.LockOperations | Where-Object requestId -CEQ $RequestId).Count -ne 1) { throw 'Исходная операция не найдена или неоднозначна.' }
         $snapshot=Get-WorkspaceReconciliationSystemSnapshot
         $proof=Get-WorkspaceReconciliationProof $task $RequestId $root $snapshot
+        if ($Action -eq 'recover-terminal-callback') {
+            if (!$AcceptUnknownScope -or [string]::IsNullOrWhiteSpace($Reason) -or $Reason.Length -gt 2000) { throw 'Нужны адресное решение -Reason (до 2000) и -AcceptUnknownScope; это policy exception, не доказательство завершения всего scope.' }
+            $recoveries=@($task.OperationCallbackRecoveries | Where-Object { $_ })
+            $existing=@($recoveries | Where-Object { $_.coveredRequestIds -ccontains $RequestId } | Select-Object -Last 1)
+            if ($existing.Count) {
+                if ($existing[0].requestId -cne $RequestId -or $existing[0].originalRevision -cne $ExpectedRevision -or $existing[0].reason -cne $Reason -or !(Get-WorkspaceCallbackRecovery $task $proof)) { throw 'Решение или исходные свидетельства изменились; перечитайте original inspect/list. Новый callback/retry не создавался.' }
+                $recovery=$existing[0]
+            } else {
+                if ($ExpectedRevision -cnotmatch '^[a-f0-9]{64}$' -or $ExpectedRevision -cne $proof.revision) { throw 'Наблюдение изменилось; повторите inspect-operation по исходному ID, не команду.' }
+                if ($proof.reasonCode -cne 'TerminalCallbackIncomplete') { throw 'Допустим только TerminalCallbackIncomplete: terminal receipt, stale registry callback, подтверждённые Absent/Free, без живых потомков.' }
+                if ($recoveries.Count -ge 1024) { throw 'Лимит истории восстановления callback.' }
+                $recovery=[pscustomobject][ordered]@{contract='workspace-terminal-callback-recovery-v1';requestId=$RequestId;coveredRequestIds=@($proof.scope.requestId);ownerSession=$Session;sequence=($recoveries.Count+1);resolvedAt=[DateTimeOffset]::UtcNow.ToString('o');originalRevision=$ExpectedRevision;sourceProofFingerprint=$proof.proofFingerprint;reasonCode=$proof.reasonCode;reason=$Reason;acceptUnknownScope=$true;decision='AcceptTerminalCallback';outcome=$proof.outcome;historicalScopeProven=$false;warning='Завершающая запись принята владельцем; terminal outcome сохранён. Историческая полнота scope не доказана; повтор команды не разрешён.'}
+                $task | Add-Member -Force NoteProperty OperationCallbackRecoveries (@($recoveries)+$recovery)
+                SaveWish $task $task.Status | Out-Null
+            }
+            if ($Json) { ConvertTo-Json -InputObject $recovery -Depth 12 -Compress } else { $recovery }
+            return
+        }
         if ($Action -eq 'resolve-interrupted') {
             if (!$AcceptUnknownScope -or [string]::IsNullOrWhiteSpace($Reason) -or $Reason.Length -gt 2000) { throw 'Нужны явные -AcceptUnknownScope и -Reason (до 2000 символов): историческая полнота scope не доказана; исход Unknown.' }
             $resolutions=@($task.OperationResolutions | Where-Object { $_ })
@@ -338,9 +356,16 @@ try {
             $resolution=Get-WorkspaceOwnerResolution $task $rootProof
         }
         $proof | Add-Member -Force NoteProperty lastResolution $lastResolution
-        $proof | Add-Member -Force NoteProperty transitionAllowed ([bool]($proof.transitionEligible -or $resolution))
-        $proof | Add-Member -Force NoteProperty transitionBasis $(if ($resolution) {'OwnerResolution'} elseif ($proof.transitionEligible) {'QuiescenceProof'} else {'None'})
-        $proof | Add-Member -Force NoteProperty historicalScopeProven $(if ($resolution) {$false} else {$null})
+        $callback=Get-WorkspaceCallbackRecovery $task $proof
+        $lastCallback=@($task.OperationCallbackRecoveries | Where-Object { $_.coveredRequestIds -ccontains $RequestId } | Select-Object -Last 1)[0]
+        if (!$callback -and $lastCallback -and $lastCallback.requestId -cne $RequestId) {
+            $rootProof=Get-WorkspaceReconciliationProof $task $lastCallback.requestId $root $snapshot
+            $callback=Get-WorkspaceCallbackRecovery $task $rootProof
+        }
+        $proof | Add-Member -Force NoteProperty lastCallbackRecovery $lastCallback
+        $proof | Add-Member -Force NoteProperty transitionAllowed ([bool]($proof.transitionEligible -or $resolution -or $callback))
+        $proof | Add-Member -Force NoteProperty transitionBasis $(if ($callback) {'TerminalCallbackOwnerDecision'} elseif ($resolution) {'OwnerResolution'} elseif ($proof.transitionEligible) {'QuiescenceProof'} else {'None'})
+        $proof | Add-Member -Force NoteProperty historicalScopeProven $(if ($resolution -or $callback) {$false} else {$null})
         if ($Json) { ConvertTo-Json -InputObject $proof -Depth 12 -Compress } else { $proof }
         return
     }
@@ -356,6 +381,10 @@ try {
         foreach ($resolution in @($task.OperationResolutions | Where-Object { $_.decision -ceq 'InterruptedUnknown' -and $_.outcome -ceq 'Unknown' })) {
             $originals=@($task.LockOperations | Where-Object { $resolution.coveredRequestIds -ccontains $_.requestId })
             if ($resolution.coveredRequestIds -cnotcontains $op.requestId -and @($originals | Where-Object command -CEQ $op.command).Count) { throw 'Точный повтор исходной Unknown-команды под новым UUID запрещён. Решение владельца разрешает управление задачей, не retry; отдельный human retry contract не реализован.' }
+        }
+        foreach ($callback in @($task.OperationCallbackRecoveries | Where-Object { $_.contract -ceq 'workspace-terminal-callback-recovery-v1' })) {
+            $originals=@($task.LockOperations | Where-Object { $callback.coveredRequestIds -ccontains $_.requestId })
+            if ($callback.coveredRequestIds -cnotcontains $op.requestId -and @($originals | Where-Object command -CEQ $op.command).Count) { throw 'Повтор исходной команды после восстановления callback под новым UUID запрещён.' }
         }
         if ($known -and ($known.command -cne $op.command -or $known.processId -ne $op.processId -or $known.processStartedAt -cne $op.processStartedAt -or $known.lockPath -cne $op.lockPath)) { throw 'Изменилась identity исходной команды.' }
         if (!$known -and @($task.LockOperations).Count -ge 256) { throw 'Лимит истории команд задачи; сохраните результат и согласуйте продолжение.' }

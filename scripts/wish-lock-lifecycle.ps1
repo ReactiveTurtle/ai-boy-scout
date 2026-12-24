@@ -124,7 +124,19 @@ function Update-WorkspaceOperation($Context,[string]$Phase,$Event,[Nullable[int]
 }
 function Close-WorkspaceOperation($Context,[int]$ExitCode) {
     if (!$Context) { return }
-    try { Update-WorkspaceOperation $Context $(if ($ExitCode -eq 0) {'Completed'} else {'Failed'}) $null $ExitCode }
+    try {
+        # Retry ONLY idempotent terminal metadata, never the command/admission.
+        # Keep the original receipt lease/identity until the final callback settles.
+        for ($attempt=1; $attempt -le 3; $attempt++) {
+            try {
+                Update-WorkspaceOperation $Context $(if ($ExitCode -eq 0) {'Completed'} else {'Failed'}) $null $ExitCode
+                break
+            } catch {
+                if ($attempt -eq 3) { throw }
+                Start-Sleep -Milliseconds (250*$attempt)
+            }
+        }
+    }
     finally { $Context.stream.Dispose() }
 }
 
@@ -230,7 +242,9 @@ function Get-WorkspaceReconciliationProof($Task,[string]$RequestId,[string]$Root
                     }
                 }
             }
-            $scope.Add([ordered]@{requestId=$receipt.requestId;parentRequestId=$receipt.parentRequestId;receiptHash=(Get-WorkspaceProofHash $receipt);phase=$receipt.phase;exitCode=$receipt.exitCode;lease=(Get-WorkspaceLeaseState $path);process=$process;descendants=@($descendants.ToArray() | Sort-Object pid,startedAt);createdAt=$receipt.createdAt})
+            $entry=[ordered]@{requestId=$receipt.requestId;parentRequestId=$receipt.parentRequestId;receiptHash=(Get-WorkspaceProofHash $receipt);phase=$receipt.phase;exitCode=$receipt.exitCode;lease=(Get-WorkspaceLeaseState $path);process=$process;descendants=@($descendants.ToArray() | Sort-Object pid,startedAt);createdAt=$receipt.createdAt}
+            if ($known.phase -cin @('Executing','Delegating') -and $receipt.phase -cin @('Completed','Failed')) { $entry.callbackPendingFrom=$known.phase }
+            $scope.Add($entry)
         }
         if ($Snapshot.state -ne 'Known') { throw "Не удалось проверить процессы/ОС: $($Snapshot.message)" }
         if (@($scope | Where-Object { $_.lease -eq 'Unknown' -or $_.process -in @('Unknown','Reused') }).Count) { throw 'Lease или process identity не подтверждены; guard сохранён.' }
@@ -254,6 +268,9 @@ function Get-WorkspaceReconciliationProof($Task,[string]$RequestId,[string]$Root
                 if (!@($scope | Where-Object { $_.phase -notin @('Executing','Delegating') }).Count -and !@($operations | Where-Object { $ids.Contains($_.requestId) -and [DateTimeOffset]::Parse($_.processStartedAt) -lt $boot }).Count) {
                     $reasonCode='LegacyScopeIncomplete'
                     $next='После inspect-operation владелец может явно выбрать resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope; исход останется Unknown, автоматический повтор запрещён.'
+                } elseif ($targetProof.callbackPendingFrom -and !@($scope | Where-Object { $_.phase -cnotin @('Completed','Failed') }).Count -and !@($operations | Where-Object { $ids.Contains($_.requestId) -and [DateTimeOffset]::Parse($_.processStartedAt) -lt $boot }).Count) {
+                    $reasonCode='TerminalCallbackIncomplete'
+                    $next='Потеряна завершающая запись очереди. Только адресное решение recover-terminal-callback с ExpectedRevision, Reason и AcceptUnknownScope; terminal outcome сохраняется, исторический scope не доказан, повтор команды запрещён.'
                 }
             }
         }
@@ -271,10 +288,19 @@ function Get-WorkspaceOwnerResolution($Task,$Proof) {
         $_.sourceProofFingerprint -ceq $Proof.proofFingerprint
     } | Select-Object -Last 1)[0]
 }
+function Get-WorkspaceCallbackRecovery($Task,$Proof) {
+    return @($Task.OperationCallbackRecoveries | Where-Object {
+        $_.contract -ceq 'workspace-terminal-callback-recovery-v1' -and $_.requestId -ceq $Proof.requestId -and
+        $_.ownerSession -ceq $Task.Session -and $_.decision -ceq 'AcceptTerminalCallback' -and $_.acceptUnknownScope -eq $true -and
+        $_.reasonCode -ceq 'TerminalCallbackIncomplete' -and $Proof.reasonCode -ceq 'TerminalCallbackIncomplete' -and
+        $_.outcome -ceq $Proof.outcome -and $_.sourceProofFingerprint -ceq $Proof.proofFingerprint
+    } | Select-Object -Last 1)[0]
+}
 function Test-WorkspaceReconciledTransition($Task,$Operation,[string]$Root) {
     $saved=@($Task.OperationReconciliations | Where-Object { $_.transitionEligible -and @($_.scope | Where-Object requestId -CEQ $Operation.requestId).Count } | Select-Object -Last 1)
     $resolution=@($Task.OperationResolutions | Where-Object { $_.coveredRequestIds -ccontains $Operation.requestId } | Select-Object -Last 1)
-    if (!$saved.Count -and !$resolution.Count) { return $false }
+    $callback=@($Task.OperationCallbackRecoveries | Where-Object { $_.coveredRequestIds -ccontains $Operation.requestId } | Select-Object -Last 1)
+    if (!$saved.Count -and !$resolution.Count -and !$callback.Count) { return $false }
     $snapshot=Get-WorkspaceReconciliationSystemSnapshot
     if ($saved.Count) {
         $current=Get-WorkspaceReconciliationProof $Task $saved[0].requestId $Root $snapshot
@@ -282,7 +308,11 @@ function Test-WorkspaceReconciledTransition($Task,$Operation,[string]$Root) {
     }
     if ($resolution.Count) {
         $current=Get-WorkspaceReconciliationProof $Task $resolution[0].requestId $Root $snapshot
-        return $null -ne (Get-WorkspaceOwnerResolution $Task $current)
+        if ($null -ne (Get-WorkspaceOwnerResolution $Task $current)) { return $true }
+    }
+    if ($callback.Count) {
+        $current=Get-WorkspaceReconciliationProof $Task $callback[0].requestId $Root $snapshot
+        return $null -ne (Get-WorkspaceCallbackRecovery $Task $current)
     }
     return $false
 }

@@ -1,5 +1,64 @@
 # Адресная сверка workspace operation — №29
 
+## Потерянная завершающая запись — source №43
+
+Владелец — прежний queue CLI и wrapper, не новый плагин/dispatcher. Когда receipt уже
+Completed/Failed, а callback не записался в registry (например, Registry busy), старый
+guard правильно не считает один exitCode доказательством завершения всех потомков.
+Новый код различает **TerminalCallbackIncomplete**, не расширяя LegacyScopeIncomplete.
+
+Предотвращение обычного сбоя: Close повторяет до трёх раз **только** idempotent
+terminal metadata/callback с тем же operation ID и удержанным receipt lease.
+Admission и тело команды не повторяются; при окончательной ошибке исходные
+свидетельства сохраняются, автоматического снятия guard нет.
+
+Для старого случая необходимо отдельное информированное решение владельца:
+
+```powershell
+# Сначала canonical status.capabilities.terminalCallbackRecovery ==
+# workspace-terminal-callback-recovery-v1; никакого caller-provided evidence.
+$view = & $cli inspect-operation -Id N -Session '<original>' -RequestId '<original32hex>' -Json | ConvertFrom-Json
+# Только для fresh TerminalCallbackIncomplete и реального адресного согласия:
+& $cli recover-terminal-callback -Id N -Session '<original>' -RequestId $view.requestId -ExpectedRevision $view.revision -Reason '<решение владельца и область>' -AcceptUnknownScope -Json
+```
+
+Original identity, branch/worktree, все connected receipts/results, OS inventory,
+same-boot, Absent/Free, отсутствие обнаруженных потомков и CAS проверяются owner под
+registry lock. Live/reused PID, access failure, missing/corrupt receipt или неполный
+connected graph отказываются. Решение не утверждает отсутствия исторического
+detached child: эта неполнота явно принимается человеком как policy exception.
+Существующий `resolve-interrupted` продолжает отказывать terminal-случаю.
+
+Сохраняется отдельная append-only `OperationCallbackRecoveries` запись: original IDs,
+revision/fingerprint, reason, terminal outcome, `historicalScopeProven=false` и
+предупреждение. Original receipt bytes, registry `LockOperations`, история и статус
+не переписываются. Inspect сохраняет Unknown execution и `transitionEligible=false`,
+но при свежем совпадении разрешает переход с
+`transitionBasis=TerminalCallbackOwnerDecision`. Каждый wait/resume/block/finish
+повторяет доказательства; прочие guards/доставка/слоты остаются прежними.
+
+Повтор того же решения возвращает original event; другой reason/revision/evidence
+не создаёт молча новое. После потери ответа читать original inspect/list. Новый UUID
+не разрешает повтор оригинальной команды. Это не task resume, не prompt и не stop.
+Публичный status отдельно показывает `lastCallbackRecovery` и предупреждение;
+старый RPC `lastResolution` остаётся прежнего типа, установленный плагин не требует
+подмены пакета ради нового CLI-действия. UI для нового подтверждения не добавлен:
+это ограниченный operator/backend путь, не новая кнопка существующего Legacy resolve.
+
+Проверка — `tests/wishes-terminal-callback-smoke.ps1` под invoke-verify: реальные
+own CLI/process/Git, terminal Completed/Failed, потерянный callback и transient retry,
+неизменность исходников истории/receipts, restart идемпотентность, stale/foreign/
+corrupt/held/reused/live-child/OS-unavailable отказы и запрет new-UUID replay.
+Изолированная проверка не доказывает применение к реальным №16/№41.
+
+Проверка source 24Dec2026: 45 новых callback assertions PASS; прежние suites
+owner-resolution, reconciliation, lock-lifecycle, blocked continuation и pool-status
+PASS. Первый общий прогон остановился на AccessDenied при File.Move в собственной
+blocked fixture; отказ сохранён. После read-only подтверждения свободных файлов
+повторены только blocked/status — PASS. Старые production-команды не запускались.
+CLI сохраняет независимую проверку фактической ветки для обоих видов owner decision;
+старые legacy fingerprints и RPC resolution schema не расширялись новым событием.
+
 [Proposed, не согласовано: предложение workspace custody](wishes-custody-contract-proposal.md).
 
 ## Статус первого среза
