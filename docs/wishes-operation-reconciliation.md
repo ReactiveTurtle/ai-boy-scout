@@ -1,5 +1,27 @@
 # Адресная сверка workspace operation — №29
 
+## Завершённая привязка сессии и последующая ручная работа
+
+Отдельно согласованный узкий source-допуск: историческая задача `done` не резервирует
+чат навсегда. Wrapper может оставить новую разрешённую **ручную** операцию без
+привязки к прежней задаче, сохранив тот же SessionId, только вне её исходного
+worktree, в non-queue ветке того же canonical Git-проекта. Done-коммит обязан быть
+в main; Block/WaitReturnState, неподтверждённая delivery, nonterminal операции,
+недоступные/живые terminal receipts и дублирующие assignments запрещают допуск.
+В другом `wishes/*` worktree такой путь запрещён. Active сохраняет прежний lifecycle;
+waiting/blocked/deferred/cancelled/review/new не превращаются в ручной обход.
+
+Исторический Session/статус/receipt/очередь не меняются, задача не открывается снова.
+Новая операция сохраняет обычный resource receipt и FIFO, но не пишет LockOperations
+в завершённую задачу. Это не новое поручение, согласие на команды или право обхода
+незавершённых состояний; текущая ручная работа должна быть отдельно разрешена.
+Own CLI/Git/wrapper регрессия — `tests/wishes-closed-session-smoke.ps1` под invoke-verify.
+Проверены оба реальных entrypoint: pwsh7 и Windows PowerShell5, 20 assertions PASS;
+последующая callback suite — 45 PASS. Первый host-update отказал до admission/body
+(`Created`, original `b3a33f52f825455081cde847693d48d1`) из-за отсутствовавшего в
+.NET Framework `TrimEndingDirectorySeparator`; используется совместимый TrimEnd.
+Исходная receipt сохранена, API не останавливался; отказ не считается обновлением.
+
 ## Потерянная завершающая запись — source №43
 
 Владелец — прежний queue CLI и wrapper, не новый плагин/dispatcher. Когда receipt уже
@@ -80,6 +102,21 @@ inspect подтвердил `transitionAllowed=true / transitionEligible=false`
 его Start и фактическое продолжение проверяются отдельно, не считаются выполненными.
 Пакеты TodoGraph/OpenCode не устанавливались, push не выполнялся. №22 pending input
 не является terminal callback и этой доработкой не исправляется.
+
+Продолжение подтверждено 24Dec15:22Z: №43 штатно finished/done на
+`e0f3d9e731774e9479333124a19b76580ba22203`, dispatcher возобновлён один раз через
+canonical Start; PID96448, фактический singleton, свежий heartbeat, state Running,
+issues=[] подтверждены публичным status. Начальный старый heartbeat до окончания
+первого прохода не выдавался за новое подтверждение. №16 и №41 получили по одному
+штатному dependency continuation с сохранёнными исходными сессиями/worktree;
+delivery Sent затем подтверждён **реальным owner progress** через SessionManagement:
+№41 читает recovery/main и продолжает прокрутку; №16 создала отдельную corrective
+child-entry проверку, не replay исходной 3103-команды. Native Running/no-pending
+подтверждены у обеих. Это восстановление работы, не завершение их предметных задач.
+№22 остаётся Idle с queuedInput=true: действующий IExternalChatSessions умеет читать
+факт наличия ввода, но не его состав/адресное пробуждение. Документированный native
+inbox PATCH не вызывается в обход SessionManagement. Необходимость расширить этот
+общий контракт и применить совместимое обновление требует отдельного решения.
 
 [Proposed, не согласовано: предложение workspace custody](wishes-custody-contract-proposal.md).
 

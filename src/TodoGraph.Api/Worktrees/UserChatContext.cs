@@ -7,7 +7,8 @@ namespace TodoGraph.Api.Worktrees;
 
 /// <summary>Mandatory host admission; the session module never trusts a caller's project/directory pair.</summary>
 public sealed class UserChatContext(IProjectRepository projects, IPluginProjectAvailability plugins,
-    IPluginProjectContext context, IGitWorkspaceRegistry registry, IGitWorktreeSummaryReader summaries) : IUserChatContext
+    IPluginProjectContext context, IGitWorkspaceRegistry registry, IGitWorktreeSummaryReader summaries,
+    IGitWorktreeIdentityReader identities) : IUserChatContext
 {
     public async Task<IReadOnlyList<UserChatProject>> ProjectsAsync(string consumer, CancellationToken token)
     {
@@ -29,9 +30,16 @@ public sealed class UserChatContext(IProjectRepository projects, IPluginProjectA
     public async Task DemandAsync(string consumer, Guid projectId, string directory, CancellationToken token)
     {
         var repository = await Repository(consumer, projectId, token);
-        var worktree = await summaries.ReadWorktreeAsync(repository, directory, token);
-        if (!worktree.Exists || worktree.Prunable || worktree.Summary.Accessible != true)
-            throw new InvalidOperationException("Worktree недоступен. Восстановите каталог/доступ либо отмените запрос и выберите другую рабочую копию.");
+        // Admission needs fresh root/registration/access, not file status or branch inventory.
+        // Identity is linked-only. Keep the original path for main and legacy admitted cases
+        // (e.g. unborn HEAD) that this narrower reader cannot confirm. Never cache admission.
+        var identity = Same(repository, directory) ? null : await identities.ReadAsync(repository, directory, token);
+        if (identity?.State != "Ready" || string.IsNullOrWhiteSpace(identity.Directory) || !Same(identity.Directory, directory))
+        {
+            var worktree = await summaries.ReadWorktreeAsync(repository, directory, token);
+            if (!worktree.Exists || worktree.Prunable || worktree.Summary.Accessible != true)
+                throw new InvalidOperationException("Worktree недоступен. Восстановите каталог/доступ либо отмените запрос и выберите другую рабочую копию.");
+        }
         // This action creates an empty chat only; it does not execute tools or mutate Git.
         // Admission of a future prompt is a separate operation, not a reason to stop an existing workflow here.
         if (!await plugins.EnabledAsync(consumer, projectId, token) ||

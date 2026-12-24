@@ -5,6 +5,8 @@ namespace ModuleContracts.Sessions.Transport;
 /// <summary>SessionManagement provider adapter only. Never imported into plugin DI.</summary>
 public interface IExternalSessionBackend
 {
+    Task<IExternalQueuedInputPlan> PrepareQueuedInputAsync(string sessionId, CancellationToken token) =>
+        Task.FromException<IExternalQueuedInputPlan>(new NotSupportedException("QueuedInputNotSupported"));
     /// <summary>Source schema metadata only; no session read/send, arbitrary URL or raw schema export.</summary>
     Task<ExternalContractProfileInspection> InspectWorkTurnContractAsync(CancellationToken token) =>
         Task.FromResult(ExternalContractProfileInspection.Incomplete("InspectionNotSupported"));
@@ -38,3 +40,14 @@ public interface IExternalContinuationPlan : IAsyncDisposable
     Task<ExternalContinuationWitness?> ObserveAsync(string nativeMessageId, string text, CancellationToken token);
 }
 public sealed record ExternalContinuationWitness(string NativeMessageId, string Source);
+/// <summary>SessionManagement-only connection-bound adapter. No new input, text, permissions or transport export.</summary>
+public interface IExternalQueuedInputPlan : IAsyncDisposable
+{
+    Task<JsonObject?> IdentityAsync(CancellationToken token);
+    Task<ExternalSessionWorkTurnSources> WorkTurnAsync(CancellationToken token);
+    Task<IReadOnlyList<ExternalQueuedInputSnapshot>> InputsAsync(CancellationToken token);
+    Task<bool> QueueAsync(string originalInputId, CancellationToken token);
+    Task<bool> WakeAsync(string originalInputId, CancellationToken token);
+}
+/// <summary>Owner-only expected opposite-delivery projection; never exports the original payload.</summary>
+public sealed record ExternalQueuedInputSnapshot(ExternalQueuedInput Item, ExternalQueuedInput Queued);

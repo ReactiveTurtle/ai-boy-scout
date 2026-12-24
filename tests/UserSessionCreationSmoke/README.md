@@ -1,5 +1,20 @@
 # Создание пользовательской сессии
 
+## Общая host-проверка проекта/worktree
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId '<session-id>' -Command 'dotnet run --project tests/UserSessionCreationSmoke -- --admission'
+```
+
+Без пакета, браузера, native-сессий, prompt и реальных journal/БД: настоящий
+`UserChatContext`, scripted guards и собственные Git fixtures. Проверяются fresh linked
+identity без status/diff/fetch/branch inventory, отсутствие кэша допуска, оба потребителя
+(DevelopmentChat/SessionManager), прежний summary-путь main/unborn, dirty/detached,
+missing/prunable/foreign/replaced/nonroot, disabled и смена repository/availability
+во время чтения, cancellation и сохранность user files/index/config. Git trace и
+result.json — `artifacts/user-chat-admission/<run-id>/`. Это не доказательство
+повторной доставки или выполнения реальной сессии.
+
 Из корня `D:\Projects\boy-scout`, под общей блокировкой (подставить уникальный SessionId):
 
 ```powershell
