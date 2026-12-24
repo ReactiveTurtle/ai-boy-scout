@@ -46,6 +46,9 @@ sealed class ExternalFixture(string directory) : IExternalSessionBackend
     public Task<ExternalContractProfileInspection> InspectWorkTurnContractAsync(CancellationToken token) => ContractRead is { } read ? read(token) :
         Task.FromResult(ExternalContractProfileInspection.Incomplete("InspectionNotSupported"));
     public Func<string, CancellationToken, Task<IExternalContinuationPlan>>? ContinuationPrepare;
+    public Func<string, CancellationToken, Task<IExternalQueuedInputPlan>>? QueuedPrepare;
+    public Task<IExternalQueuedInputPlan> PrepareQueuedInputAsync(string id, CancellationToken token) => QueuedPrepare is { } prepare ? prepare(id, token) :
+        Task.FromException<IExternalQueuedInputPlan>(new NotSupportedException("Owned fixture has no queued-input adapter."));
     public Task<IExternalContinuationPlan> PrepareContinuationAsync(string id, CancellationToken token) => ContinuationPrepare is { } prepare ? prepare(id, token) :
         Task.FromException<IExternalContinuationPlan>(new NotSupportedException("Owned fixture has no continuation adapter."));
     public Task<ExternalSessionWorkTurnSources> WorkTurnFactsAsync(string id, CancellationToken token) => WorkTurnRead is { } read ? read(token) :

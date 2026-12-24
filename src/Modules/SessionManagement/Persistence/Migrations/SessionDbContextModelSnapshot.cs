@@ -9,6 +9,14 @@ internal sealed class SessionDbContextModelSnapshot : ModelSnapshot
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
         modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
+        modelBuilder.Entity("SessionManagement.Persistence.StoredExternalInputWake", entity =>
+        {
+            foreach (var (name, length) in new[] { ("SessionId", 200), ("InputId", 200), ("Consumer", 64), ("Directory", 4096), ("Revision", 64), ("Fingerprint", 64), ("Phase", 16), ("Code", 80) })
+                entity.Property<string>(name).IsRequired().HasMaxLength(length).HasColumnType("TEXT");
+            entity.Property<Guid>("ProjectId").HasColumnType("TEXT"); entity.Property<Guid>("LinkId").HasColumnType("TEXT");
+            entity.Property<DateTimeOffset>("CreatedAt").HasColumnType("TEXT"); entity.Property<DateTimeOffset>("UpdatedAt").HasColumnType("TEXT");
+            entity.HasKey("SessionId", "InputId"); entity.ToTable("external_input_wakes");
+        });
         modelBuilder.Entity("SessionManagement.Persistence.StoredExternalContinuation", entity =>
         {
             entity.Property<Guid>("RequestId").ValueGeneratedOnAdd().HasColumnType("TEXT");

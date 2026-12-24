@@ -18,6 +18,7 @@ internal sealed class SessionDbContext(DbContextOptions<SessionDbContext> option
     public DbSet<StoredExternalChatSend> ExternalChatSends => Set<StoredExternalChatSend>();
     public DbSet<StoredCoordinatorChat> CoordinatorChats => Set<StoredCoordinatorChat>();
     public DbSet<StoredExternalContinuation> ExternalContinuations => Set<StoredExternalContinuation>();
+    public DbSet<StoredExternalInputWake> ExternalInputWakes => Set<StoredExternalInputWake>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var chat = modelBuilder.Entity<StoredChat>();
@@ -63,5 +64,10 @@ internal sealed class SessionDbContext(DbContextOptions<SessionDbContext> option
         continuation.HasIndex(item => item.NativeMessageId).IsUnique();
         continuation.HasIndex(item => new { item.SessionId, item.ExpectedIdleId, item.ExpectedAssistantId }).IsUnique().HasFilter("\"Phase\" <> 'NotSent'");
         continuation.HasIndex(item => new { item.SessionId, item.AckFingerprint });
+        var wake = modelBuilder.Entity<StoredExternalInputWake>();
+        wake.ToTable("external_input_wakes");
+        wake.HasKey(item => new { item.SessionId, item.InputId });
+        foreach (var (name, length) in new[] { ("SessionId", 200), ("InputId", 200), ("Consumer", 64), ("Directory", 4096), ("Revision", 64), ("Fingerprint", 64), ("Phase", 16), ("Code", 80) })
+            wake.Property<string>(name).HasMaxLength(length).IsRequired();
     }
 }
