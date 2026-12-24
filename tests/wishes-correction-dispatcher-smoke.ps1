@@ -13,6 +13,8 @@ $fixtureRoot=(Split-Path $PSScriptRoot).Replace("'","''")
 $prefix=$definition.Substring(0,$boundary).Replace('$source=Split-Path $PSScriptRoot',("`$source='$fixtureRoot'"))
 . ([scriptblock]::Create($prefix)) -Output $Output
 $script:ordinaryCalls=[Collections.Generic.List[string]]::new()
+$script:ordinaryPrompts=[Collections.Generic.List[object]]::new()
+$script:nudgeSession=$null
 function opencode {
     $a=@($args);$verb=$a[1];$route=$a[2];$body=if($a.Count -ge 5){$a[4]|ConvertFrom-Json}
     # The mock runs from the copied pool's script scope. Resolve the parent
@@ -23,7 +25,21 @@ function opencode {
         $id=[int]($body.title -replace '^Wish (\d+):.*','$1')
         return (@{data=@{id="ses_ordinary$id";location=$body.location;model=$body.model}}|ConvertTo-Json -Depth 8 -Compress)
     }
-    if($verb -eq 'post' -and $route -like '*/prompt'){return (@{data=@{}}|ConvertTo-Json -Compress)}
+    if($verb -eq 'post' -and $route -like '*/prompt'){
+        $ordinaryPrompts.Add([pscustomobject]@{route=$route;text=$body.text})
+        return (@{data=@{}}|ConvertTo-Json -Compress)
+    }
+    if($nudgeSession -and $verb -eq 'get') {
+        if($route -eq '/api/session/active'){return '{"data":{}}'}
+        if($route -eq "/api/session/$nudgeSession") {
+            $row=@(& $script:cli list|Where-Object Session -CEQ $nudgeSession)[0]
+            return (@{data=@{id=$nudgeSession;location=@{directory=$row.Worktree};time=@{busy=1;idle=[DateTimeOffset]::UtcNow.AddMinutes(-6).ToUnixTimeMilliseconds()}}}|ConvertTo-Json -Depth 6 -Compress)
+        }
+        if($route -like "/api/session/$nudgeSession/message?*") {
+            return (@{data=@(@{type='idle';id='msg_nudgeIdle';outcome='succeeded'},@{type='assistant';content=@(@{type='text';text='[WISH_CONTINUE]'})})}|ConvertTo-Json -Depth 8 -Compress)
+        }
+        if($route -match ('^/api/session/'+[regex]::Escape($nudgeSession)+'/(form|permission|inbox)$')){return '{"data":[]}'}
+    }
     if($verb -eq 'get' -and $route -match '^/api/session/(ses_[a-zA-Z0-9]+)$'){
         $sid=$Matches[1];$row=@(& $script:cli list|Where-Object Session -CEQ $sid)[0]
         return (@{data=@{id=$sid;location=@{directory=$row.Worktree};time=@{busy=2;idle=1}}}|ConvertTo-Json -Depth 6 -Compress)
@@ -64,6 +80,7 @@ function Invoke-WishCorrectionHttp($Phase,$Address,$Operation,$Delivery) {
 }
 '@ -Encoding utf8
     $script:ordinaryCalls.Clear()
+    $script:ordinaryPrompts.Clear();$script:nudgeSession=$null
 }
 function Pass([switch]$AllowError){
     $failed=$false;try{& $script:pool -Once|Out-Null}catch{$failed=$true;if(!$AllowError){throw}}
@@ -75,10 +92,14 @@ $r=Pass
 Check ((ReadOwn).Correction.state -ceq 'Prepared' -and $r.correctionPhase.action -ceq 'prepare-correction') 'one first pass prepares only'
 Check (@(Calls|Where-Object operation -ceq Submit).Count -eq 0) 'no submit in preparation pass'
 Check (@($script:ordinaryCalls|Where-Object {$_ -like 'post /api/session'}).Count -eq 1) 'ordinary independent new work still starts through private adapter'
+Check ($script:ordinaryPrompts.Count -eq 1 -and $script:ordinaryPrompts[0].text.Contains("'$([IO.Path]::GetFullPath($script:repo))/AGENTS.md'") -and $script:ordinaryPrompts[0].text.Contains('QUEUE-UPDATE-01') -and $script:ordinaryPrompts[0].text.Contains('запреты конкретной задачи и guards сохраняются')) 'actual initial prompt points to canonical project approval, not worktree copy'
+$script:nudgeSession=(& $script:cli list -Id 6).Session
 $r=Pass
 Check ((ReadOwn).Correction.state -ceq 'Sent' -and $r.correctionPhase.action -ceq 'correction-delivery') 'next pass delivers canonical prepared request'
+Check ($script:ordinaryPrompts.Count -eq 2 -and $script:ordinaryPrompts[1].route -ceq "/api/session/$script:nudgeSession/prompt" -and $script:ordinaryPrompts[1].text.Contains("'$([IO.Path]::GetFullPath($script:repo))/AGENTS.md'") -and $script:ordinaryPrompts[1].text.Contains('QUEUE-UPDATE-01') -and $script:ordinaryPrompts[1].text.Contains('Это не ответ на вопрос и не разрешение')) 'actual recovery reminder retains existing approval reference and no-new-consent boundary'
 $calls=@(Calls).Count;$r=Pass
 Check ((ReadOwn).Correction.state -ceq 'Sent' -and @(Calls).Count -eq $calls) 'Sent protected, no legacy watch or repeated receipt phase'
+Check ($script:ordinaryPrompts.Count -eq 2 -and (& $script:cli list -Id 6).Status -ceq 'waiting') 'approval instruction retains one-shot nudge receipt and human-wait fallback'
 Check (@($script:ordinaryCalls|Where-Object {$_ -like '*ses_q2owner*'}).Count -eq 0) 'pending correction never touched legacy native API'
 & $script:cli wait -Id 1 -Session ses_q2owner|Out-Null
 & $script:cli resume -Id 1 -Session ses_q2owner|Out-Null

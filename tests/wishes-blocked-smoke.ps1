@@ -125,6 +125,7 @@ Reject { & $pool -Once } 'Lost delivery response was ignored.'
 Check ($calls.Count -eq 2) 'Dispatcher did not continue exactly two original sessions.'
 Check ($calls[0].sid -ceq 'ses_five' -and $calls[0].text -match 'AGENTS.md' -and $calls[0].text -match 'не новое разрешение') 'Resume lost identity/instructions.'
 Check ($calls[0].text -match 'LockApp' -and $calls[0].text -match 'продолжай остальные разрешённые шаги той же задачи' -and $calls[0].text -match 'без чужих поручений') 'Resume omitted locked-desktop continuation boundary.'
+Check ($calls[0].text.Contains("'$repo/AGENTS.md'") -and $calls[0].text.Contains('QUEUE-UPDATE-01') -and $calls[0].text.Contains('запреты конкретной задачи и guards сохраняются')) 'Actual dependency prompt omitted canonical project approval or its limits.'
 Check ((& $cli list -Id 5).ResumeDelivery.state -eq 'Sent') 'Confirmed admission not persisted.'
 Check ((& $cli list -Id 5).Agent -ceq 'pool-2' -and (& $cli list -Id 8).Agent -ceq 'pool-1' -and $calls[0].text -match 'атомарно') 'Dependency continuation did not transfer to free slot before one original-session delivery.'
 $uncertain=& $cli list -Id 7
@@ -146,6 +147,7 @@ $recover=& $cli prepare-resume -Id 5 -Session ses_five -ExpectedBlock $recoverBl
 $natives['ses_five'].time.busy=1
 & $pool -Once | Out-Null
 Check ($calls.Count -eq 3 -and $calls[2].id -ceq $recover.ResumeDelivery.id -and (& $cli list -Id 5).ResumeDelivery.state -eq 'Sent') 'Pre-send recovery lost original ID or duplicated transfer.'
+Check ($calls[2].text.Contains("'$repo/AGENTS.md'") -and $calls[2].text.Contains('QUEUE-UPDATE-01')) 'Recovered Prepared delivery lost canonical approval instructions.'
 # Sending is different: even a crash before actual transport cannot be retried.
 & $cli resume -Id 7 -Session ses_seven | Out-Null
 $unsafeBlock=& $cli block -Id 7 -Session ses_seven -Reason 'Sending crash fixture' -DependsOn 2

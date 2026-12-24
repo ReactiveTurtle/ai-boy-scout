@@ -120,6 +120,7 @@ function Invoke-WishCorrectionLifecycle {
             if (!$original) {
                 $request=[guid]::NewGuid().ToString('D');$now=[DateTimeOffset]::UtcNow.ToString('o')
                 $text="[WISH_CONTINUE]`nПродолжите исходное поручение №$($task.Id) в этой же сессии и worktree. Адресно исключена только прежняя зависимость; остальные guards и разрешения сохраняются.`n$($task.Title)`n$($task.Description)`nРешение: $($address.reason)"
+                $text+="`nДо установочных действий при продолжении и восстановлении прочитайте QUEUE-UPDATE-01 из канонического '$root/AGENTS.md': прежнее постоянное разрешение владельца на штатное локальное обновление результата задач очереди boy-scout без повторного вопроса, его границы и исключения. Это не новое разрешение; запреты конкретной задачи и guards сохраняются."
                 if ($text.Length -gt 8000) { throw 'CorrectionTextLimit' }
                 $delivery=[pscustomobject]@{contract='wish-obsolete-correction-delivery-v1';correctionId=$address.correctionId;requestId=$request;nativeMessageId=('msg_tg_cont_'+([guid]$request).ToString('N'));text=$text;directory=$link.directory;expectedIdleId=$facts.expectedIdleId;expectedAssistantId=$facts.expectedAssistantId;payloadFingerprint='';state='Prepared';preparedAt=$now;publicationEventId=[guid]::NewGuid().ToString('D');boundary=$facts;receipt=$null}
                 $delivery.payloadFingerprint=Get-WishCorrectionFingerprint $address $delivery

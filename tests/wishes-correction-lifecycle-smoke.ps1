@@ -36,6 +36,7 @@ function NewScenario([string]$Name) {
     $script:repo=Join-Path $Output $Name;$script:cli=Join-Path $script:repo 'scripts/wishes.ps1'
     New-Item -ItemType Directory "$script:repo/scripts"|Out-Null
     foreach($file in 'wishes.ps1','workspace-lock.ps1','wish-lock-lifecycle.ps1','wish-pool-status.ps1','wish-pool-task.ps1','wish-correction-remote.ps1','wish-correction-lifecycle.ps1') { Copy-Item "$source/scripts/$file" "$script:repo/scripts/$file" }
+    Copy-Item "$source/AGENTS.md" "$script:repo/AGENTS.md"
     # Private inert transport seam in OWNED copied package only. No public CLI/env/origin override.
     # All production typed parsing, durable state, locks and CAS remain unchanged.
     Add-Content "$script:repo/scripts/wish-correction-remote.ps1" @'
@@ -114,6 +115,9 @@ Deny {InvokeCorrection prepare-correction} 'three active slot limit'
 foreach($n in 2..4){& $script:cli wait -Id $n -Session "ses_other$n"|Out-Null}
 InvokeCorrection prepare-correction|Out-Null
 $prepared=ReadOwn;$request=$prepared.CorrectionDelivery.requestId;$eventCount=$prepared.History.Count
+Check ($prepared.CorrectionDelivery.text.Contains("'$([IO.Path]::GetFullPath($script:repo))/AGENTS.md'") -and $prepared.CorrectionDelivery.text.Contains('QUEUE-UPDATE-01') -and $prepared.CorrectionDelivery.text.Contains('Это не новое разрешение; запреты конкретной задачи и guards сохраняются')) 'new correction payload points to canonical project approval with original limits'
+Check ([IO.File]::ReadAllText("$script:repo/AGENTS.md").Contains('QUEUE-UPDATE-01')) 'canonical approval document is readable in owned fixture'
+$originalPayload=$prepared.CorrectionDelivery.text;$originalFingerprint=$prepared.CorrectionDelivery.payloadFingerprint
 Check ($prepared.Status -ceq 'active' -and $prepared.Correction.state -ceq 'Prepared' -and $null -eq $prepared.Block) 'valid machine admission published, current obsolete edge gone'
 Check (($prepared.CorrectionIntent|ConvertTo-Json -Depth 32 -Compress) -ceq $intent) 'immutable intent preserved'
 Check (@(Calls|Where-Object operation -ceq Submit).Count -eq 0) 'no POST until separate published delivery'
@@ -121,9 +125,17 @@ foreach($action in 'resume','prepare-resume','delivery','lock-state','observe-bl
 # Simulate exactly metadata-written / rename-not-yet-done on owned generated fixture.
 [IO.File]::Move($prepared.File,$script:originalBlockedPath)
 Check ((ReadOwn).Correction.state -ceq 'PublicationInterrupted') 'filename remains state authority in interrupted publication'
-InvokeCorrection prepare-correction|Out-Null
+$templatePath="$script:repo/scripts/wish-correction-lifecycle.ps1"
+$templateBytes=[IO.File]::ReadAllBytes($templatePath)
+try {
+    # OWNED copied source only: recovery must not regenerate an already published payload.
+    $nextTemplate=[IO.File]::ReadAllText($templatePath).Replace('До установочных действий','Fixture changed instruction template')
+    [IO.File]::WriteAllText($templatePath,$nextTemplate)
+    InvokeCorrection prepare-correction|Out-Null
+} finally { [IO.File]::WriteAllBytes($templatePath,$templateBytes) }
 $recovered=ReadOwn
 Check ($recovered.Status -ceq 'active' -and $recovered.CorrectionDelivery.requestId -ceq $request -and $recovered.History.Count -eq $eventCount) 'recover same GUID and same event without duplicate history'
+Check ($recovered.CorrectionDelivery.text -ceq $originalPayload -and $recovered.CorrectionDelivery.payloadFingerprint -ceq $originalFingerprint) 'new instruction template never rewrites published payload or fingerprint on recovery'
 $script:config.concurrentObserve=$true;SaveConfig
 InvokeCorrection correction-delivery|Out-Null
 $accepted=ReadOwn
