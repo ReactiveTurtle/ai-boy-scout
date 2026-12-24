@@ -1,5 +1,103 @@
 # Очередь задач в OpenCode
 
+## Сохранение прокрутки — №41 (candidate 0.3.9)
+
+Владелец — существующий OpenCode `boy-scout-wishes`, источник по-прежнему
+`opencode/plugins/wishes`; перенос №38 и сортировка времени ответа №40 сюда
+не входят. Host, controller/FIFO/owner, период опроса и порядок групп не меняются.
+
+На неизменённой установленной0.3.8 воспроизведено: настоящая мышь прокрутила
+native список к №57–52, затем refresh вернул №60–55 к оставшейся выбранной №60.
+Причина — Sidebar effect прокручивал выбранную строку при любой публикации
+состояния, а не только при явной навигации. Evidence: `wish41-baseline-r5`;
+ранние попытки с ошибками test helper не доказывают воспроизведение.
+
+Candidate использует публичные OpenTUI0.8.1 `anchor`/`afterLayout` для сохранения
+читаемой строки до/после обновления. Если выбранная задача вне экрана, якорь —
+первая видимая задача, не прежнее выделение. Явные ↑↓/смена фильтра используют
+`scrollChildIntoView`; после повторного открытия восстанавливается сохранённое
+место чтения, а не внеэкранное выделение. Только первое открытие без сохранённого
+места показывает выбранную задачу. Обычный poll этот путь не вызывает.
+Выбор по ID и обычная прокрутка мышью сохраняются. Якорь
+освобождается после layout и при dispose. При keyed-перестановке native-якорь
+может завершиться на временном detach: afterLayout дополнительно восстанавливает
+тот же ID и относительную строку по окончательной геометрии, до paint. Колесо,
+нажатие на свободную область/scrollbar, явная навигация и новая публикация отменяют прежнее
+отложенное восстановление. Никаких обходов host tree/DOM, новых
+зависимостей, отключения refresh или заморозки данных нет.
+
+Сохраняемые runners через `invoke-verify.ps1` со своим SessionId (при вызове
+canonical wrapper из main явно установить рабочий каталог своего worktree):
+
+```powershell
+node tests/OpenCodeWishes/scroll-position-tui.mjs artifacts/my-scroll-proof artifacts/my-immutable-package artifacts/original-owned-proof
+# Только после адресно разрешённой установки, read-only production UI:
+node tests/OpenCodeWishes/scroll-position-installed.mjs artifacts/my-installed-scroll-proof ses_existing_owned artifacts/my-immutable-package
+```
+
+Первый runner использует настоящий maximized native TUI с owned projection,
+физическое колесо и клавиши; повтор использует прежние repo/session без prompt.
+Проверяет середину/конец, ручной и автоматический refresh, добавление строк и
+смену статуса/порядка, сохранение выбора, явный возврат к началу и клик подробностей.
+Уточнение пользователя к №41: проверяет настоящее закрытие через публичный
+`session.sidebar.toggle` и повторное открытие `/wishes`, два раза из середины
+и после обновления конца списка. Сравнивает видимые ID и экранное смещение
+первого заголовка; это не blur, не подмена DTO и не закрытие только подробностей.
+Installed runner также дополнен закрытием/открытием в середине и конце.
+Физические события ограничены собственным foreground-окном; guards не ослаблены.
+`terminal.ps1` запускается только отдельным `pwsh -NoProfile -File` процессом
+(как делают Node-runners), не через `&` внутри verifier: AttachConsole/FreeConsole
+меняют консоль вызывающего процесса. Прямой вызов теперь получает явный отказ
+до AttachConsole. Этот новый guard пока требует повторной проверки после снятия
+описанной ниже lifecycle-блокировки; он не объявлен проверенным runtime.
+Unit tests или frame assertions без просмотра настоящих PNG не считаются UI PASS.
+На этой контрольной точке пакет ещё не установлен, runtime candidate не объявлен
+проверенным. Общий reload/restart OpenCode/dispatcher/workers и push не выполняются.
+
+Последняя контрольная точка №41: 24 текущих +14 recorded baseline036 tests,
+TSX/build PASS. Immutable candidate `wish41-package-039-r4`, fingerprint
+`ea4f02217bebd07da806cdaed8668f01283a7ec2b511f097098ca4dab1e28ddd`:
+полный native Done/transition/mouse/details/error/recovery PASS (`wish41-done-r4`);
+scroll middle/end/manual/auto/insert/reorder/keyboard PASS, последний отдельный
+mouse61 assertion не прошёл (`wish41-scroll-r4`). Последующий физический повтор
+остановлен foreground guard, WTS подтвердил Locked. Это не полный UI PASS.
+
+Отдельный собственный read-only font probe ошибочно вызвал console-helper в
+процессе verifier; FreeConsole помешал его финальной Git/owner-публикации.
+Original request `4c6314e8efdd47c1acdd00a78789c9f6`: receipt Completed/0,
+registry Executing, inspect UnknownEvidenceUnavailable/Unknown scope,
+transitionAllowed=false. Штатный wait отказал; никаких ручных правок/повторов
+команды/resolve с неподходящим reasonCode нет. Контекст и минимальное предложение
+отдельного owner-контракта сохранены в `.agent-work/tasks/wish-000041/index.md`.
+До поддержанного восстановления и завершения native/installed proof задача не done.
+
+### Уточнение: закрыть и повторно открыть список (source-only)
+
+Пользователь явно выбрал «После повторного открытия» и «Дополнить №41»;
+это не новая задача/исполнитель и не разрешение на восстановление/установку.
+В кандидате устранён найденный источник неверного поведения: каждый новый
+scrollbox больше не получает безусловный `revealSelection`.
+
+Последний отрисованный viewport сохраняется внутри текущего TUI-плагина отдельно
+по исходному каталогу, native sessionID и фильтру: ID пересекающих экран строк,
+их относительные смещения и абсолютный offset для fallback. Public `renderAfter`
+сохраняет геометрию даже если при dispose дочерние renderables уже уничтожены;
+`afterLayout` восстанавливает первое сохранившееся видимое ID до paint. При
+неполной пагинации/ошибке чтения целевой anchor сохраняется для retry; при полном
+удалении прежних видимых ID используется native-clamped offset, не другая
+выбранная задача. Пользовательская навигация/колесо отменяют отложенное
+восстановление. Cache ограничен32 контекстами и32видимыми anchors на контекст;
+запись использует поиск по геометрии, а не полный обход истории на каждом кадре.
+Cache не содержит DTO/renderables, не хранится в реестре очереди и не обещает
+сохранение после перезапуска TUI/перезагрузки плагина. Controller выбора по ID,
+сортировка, owner/FIFO и период обновления не менялись.
+
+**После этого уточнения сборка и проверки ещё не запускались.** Результаты38tests
+и native evidence выше относятся к прежнему кандидату `wish41-package-039-r4`,
+не доказывают эту новую правку. Fresh inspect original4c... в08:55:25Z по-прежнему
+UnknownEvidenceUnavailable/transitionAllowed=false; guard не обойдён, новый UUID
+не создавался. Пакет/конфигурация остаются установленными0.3.8, а не этим source.
+
 ## Done в основном списке последними — №26 (0.3.8)
 
 Владелец — тот же проектный OpenCode `boy-scout-wishes`; TodoGraph и dispatcher

@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { drive } from './drive.mjs';
+import { waitForeground } from './wait-foreground.mjs';
 if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
 const proof = resolve(process.argv[2]), packagePath = resolve(process.argv[3]), previous = process.argv[4] && resolve(process.argv[4]);
 await mkdir(proof);
@@ -48,6 +49,7 @@ try {
   await terminal('Launch', '-SessionId', session, '-Directory', repo, '-ProofDirectory', proof); launched = true;
   await until(frame => side(frame).includes('Фильтр: Все'), 'default-main-list');
   await until(frame => side(frame).includes('Прочитано 42 / 42'), 'all-three-pages-loaded');
+  await waitForeground(terminal, proof);
   await drive(proof, 'open');
   for (let i = 0; i < 42; i++) await drive(proof, 'up');
   await until(frame => side(frame).includes('▶ №42') && side(frame).includes('Выполняются'), 'mixed-running-first');
@@ -62,7 +64,8 @@ try {
   await capture('history-tail.png');
   const lines = last.text.split('\n'), row = lines.findIndex(line => line.lastIndexOf('№1 ·') > last.geometry.columns - 44);
   assert(row >= 0);
-  const column = Array.from(lines[row].slice(0, lines[row].lastIndexOf('№1 ·'))).length + 2;
+  // Click inside the owned row, away from the leading selection/gutter cells.
+  const column = last.geometry.columns - 15;
   await terminal('Mouse', '-RealPointer', '-Click', '-Column', String(column), '-Row', String(row), '-Columns', String(last.geometry.columns), '-Rows', String(last.geometry.rows));
   await until(frame => frame.text.includes('Подробности задачи') && frame.text.includes('fixture/task-1') && frame.text.includes('a'.repeat(40)), 'mouse-old-page-details-commit');
   await capture('history-details.png');

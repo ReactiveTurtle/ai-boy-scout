@@ -9,6 +9,7 @@ param(
     [int]$Row,
     [switch]$Click,
     [switch]$RealPointer,
+    [ValidateRange(-120,120)][int]$Wheel=0,
     [int]$Columns,
     [int]$Rows,
     [string]$SessionId='ses_d7d04f6b4ffeCbNTs7bUBSmULY',
@@ -16,6 +17,15 @@ param(
 )
 $ErrorActionPreference='Stop'
 if (!$env:BOY_SCOUT_VERIFY_SESSION) { throw 'Use invoke-verify.ps1.' }
+# AttachConsole/FreeConsole affect the calling process. This helper must own its
+# own pwsh process; calling it with & inside invoke-verify breaks terminal
+# publication by detaching the verifier's console before its final Git/owner call.
+$entryArgs=[Environment]::GetCommandLineArgs()
+$fileIndex=[Array]::IndexOf($entryArgs,'-File')
+if ($fileIndex -lt 0 -or $fileIndex+1 -ge $entryArgs.Length -or [IO.Path]::GetFullPath($entryArgs[$fileIndex+1]) -ne $PSCommandPath) {
+    throw 'Launch terminal.ps1 only in a separate pwsh -NoProfile -File process, never with & in the verifier process.'
+}
+if ($Wheel -and ($Action -ne 'Mouse' -or !$RealPointer)) { throw 'Wheel requires Mouse -RealPointer and the owned foreground guard.' }
 $StatePath=[IO.Path]::GetFullPath($StatePath)
 if ($Action -eq 'Launch') {
     if (Test-Path $StatePath) { throw 'State already exists; reconcile the original test client, do not launch twice.' }
@@ -49,6 +59,10 @@ public static class OwnedWishTerminal {
   [StructLayout(LayoutKind.Sequential)] public struct WINRECT { public int Left,Top,Right,Bottom; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X,Y; }
   [StructLayout(LayoutKind.Sequential)] public struct SELECTION { public uint Flags; public COORD Anchor; public RECT Region; }
+  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct FONTINFO {
+    public uint Size,Index; public COORD Cell; public int Family,Weight;
+    [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string Face;
+  }
   [StructLayout(LayoutKind.Explicit,Size=20)] public struct INPUT {
     [FieldOffset(0)] public ushort Type;
     [FieldOffset(4)] public int Down;
@@ -81,6 +95,14 @@ public static class OwnedWishTerminal {
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
   [DllImport("kernel32.dll")] public static extern bool GetConsoleSelectionInfo(out SELECTION selection);
   [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr handle,out uint mode);
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool GetCurrentConsoleFontEx(IntPtr handle,bool maximum,ref FONTINFO font);
+  public static COORD CellSize() {
+    var h=Open("CONOUT$",0x80000000); try {
+      var font=new FONTINFO{Size=(uint)Marshal.SizeOf<FONTINFO>()};
+      if(!GetCurrentConsoleFontEx(h,false,ref font)||font.Cell.X<=0||font.Cell.Y<=0)throw new System.ComponentModel.Win32Exception();
+      return font.Cell;
+    } finally { CloseHandle(h); }
+  }
   public static uint InputMode() {
     var h=Open("CONIN$",0x80000000); try { uint mode; if(!GetConsoleMode(h,out mode))throw new System.ComponentModel.Win32Exception(); return mode; }
     finally { CloseHandle(h); }
@@ -122,10 +144,11 @@ $previousDpi=[IntPtr]::Zero
 # Physical capture/pointer coordinates must agree with the renderer on scaled
 # displays. This changes only this helper's coordinate interpretation, never the
 # owned window bounds, terminal size, viewport or desktop scaling settings.
-if ($Action -eq 'Capture' -or ($Action -eq 'Mouse' -and $RealPointer)) {
+if ($Action -in @('Capture','Inspect') -or ($Action -eq 'Mouse' -and $RealPointer)) {
     $previousDpi=[OwnedWishTerminal]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
     if ($previousDpi -eq [IntPtr]::Zero) { [OwnedWishTerminal]::FreeConsole() | Out-Null; throw 'Cannot obtain physical coordinates for the owned window.' }
 }
+$cell=if ($Action -in @('Capture','Mouse','Inspect')) { [OwnedWishTerminal]::CellSize() } else { $null }
 # UI automation must not leave the PowerShell helper attached to the live TUI:
 # ConsoleHost output/teardown can overwrite its screen and disturb mouse state.
 if ($Action -eq 'Capture' -or ($Action -eq 'Mouse' -and $RealPointer)) { [OwnedWishTerminal]::FreeConsole() | Out-Null }
@@ -140,6 +163,7 @@ try {
         [OwnedWishTerminal]::ClientToScreen($window,[ref]$point) | Out-Null
         @{pid=$process.Id;window=$window.ToInt64();foreground=[OwnedWishTerminal]::GetForegroundWindow().ToInt64();
           maximized=[OwnedWishTerminal]::IsZoomed($window);selectionFlags=$selection.Flags;inputMode=[OwnedWishTerminal]::InputMode();
+          cell=@{width=$cell.X;height=$cell.Y};
           client=@{x=$point.X;y=$point.Y;width=$rect.Right-$rect.Left;height=$rect.Bottom-$rect.Top}} |
           ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 $Output
     } elseif ($Action -eq 'Capture') {
@@ -156,8 +180,8 @@ try {
             $rect=[OwnedWishTerminal+WINRECT]::new(); $point=[OwnedWishTerminal+POINT]::new()
             [OwnedWishTerminal]::GetClientRect($window,[ref]$rect) | Out-Null
             [OwnedWishTerminal]::ClientToScreen($window,[ref]$point) | Out-Null
-            $x=$point.X+[int](($Column+0.5)*($rect.Right-$rect.Left)/$Columns)
-            $y=$point.Y+[int](($Row+0.5)*($rect.Bottom-$rect.Top)/$Rows)
+            $x=$point.X+[int](($Column+0.5)*$cell.X)
+            $y=$point.Y+[int](($Row+0.5)*$cell.Y)
             [OwnedWishTerminal]::SetCursorPos($x+1,$y) | Out-Null
             [OwnedWishTerminal]::SetCursorPos($x,$y) | Out-Null
             Start-Sleep -Milliseconds 200
@@ -188,9 +212,19 @@ try {
             [OwnedWishTerminal]::DwmFlush() | Out-Null
             $rect=[OwnedWishTerminal+WINRECT]::new(); $point=[OwnedWishTerminal+POINT]::new()
             if (![OwnedWishTerminal]::GetClientRect($window,[ref]$rect) -or ![OwnedWishTerminal]::ClientToScreen($window,[ref]$point)) { throw 'Could not read real window coordinates.' }
-            $x=$point.X+[int](($Column+0.5)*($rect.Right-$rect.Left)/$Columns)
-            $y=$point.Y+[int](($Row+0.5)*($rect.Bottom-$rect.Top)/$Rows)
+            if ($cell.X*$Columns -gt ($rect.Right-$rect.Left)+$cell.X -or $cell.Y*$Rows -gt ($rect.Bottom-$rect.Top)+$cell.Y) { throw 'Console font cells do not fit the actual window/frame; pointer blocked.' }
+            $x=$point.X+[int](($Column+0.5)*$cell.X)
+            $y=$point.Y+[int](($Row+0.5)*$cell.Y)
+            @{cell=@{width=$cell.X;height=$cell.Y};frame=@{columns=$Columns;rows=$Rows};client=@{x=$point.X;y=$point.Y;width=$rect.Right-$rect.Left;height=$rect.Bottom-$rect.Top};pointer=@{x=$x;y=$y;column=$Column;row=$Row};wheel=$Wheel;click=[bool]$Click} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$StatePath.pointer.json"
             [OwnedWishTerminal]::SetCursorPos($x,$y) | Out-Null
+            if ($Wheel) {
+                for ($notch=0;$notch -lt [Math]::Abs($Wheel);$notch++) {
+                    if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { throw 'Owned console lost focus; wheel cancelled.' }
+                    $delta=[BitConverter]::ToUInt32([BitConverter]::GetBytes([int]([Math]::Sign($Wheel)*120)),0)
+                    [OwnedWishTerminal]::mouse_event(0x0800,0,0,$delta,[UIntPtr]::Zero)
+                    Start-Sleep -Milliseconds 30
+                }
+            }
             if ($Click) {
                 if ([OwnedWishTerminal]::GetForegroundWindow() -ne $window) { throw 'Owned console lost focus; click cancelled.' }
                 [OwnedWishTerminal]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
