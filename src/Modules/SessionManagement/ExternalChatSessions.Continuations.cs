@@ -245,6 +245,12 @@ internal sealed partial class ExternalChatSessions
         var wakeSteps = await db.ExternalInputWakeSteps.AsNoTracking().Where(r => r.SessionId == sessionId).OrderBy(r => r.InputId).ThenBy(r => r.Step).Take(129).ToListAsync(token);
         if (wakes.Count > 64 || wakeSteps.Count > 128 || wakes.Any(r => !ValidInputWakeSteps(r, wakeSteps.Where(s => s.InputId == r.InputId).ToArray()) || r.Phase is not ("Accepted" or "NotSent")))
             throw new InvalidOperationException("Исходный input wake ещё может исполняться. Читайте его original receipt; новый ввод/переход роли запрещён.");
+        var wakeRetries = await db.ExternalInputWakeRetries.AsNoTracking().Where(r => r.SessionId == sessionId).OrderBy(r => r.InputId).Take(65).ToListAsync(token);
+        var retrySteps = await db.ExternalInputWakeRetrySteps.AsNoTracking().Where(r => r.SessionId == sessionId).OrderBy(r => r.InputId).ThenBy(r => r.Step).Take(129).ToListAsync(token);
+        if (wakeRetries.Count > 64 || retrySteps.Count > 128 || wakeRetries.Any(r =>
+            wakes.SingleOrDefault(o => o.InputId == r.InputId) is not { } original || wakeSteps.Any(s => s.InputId == r.InputId) ||
+            !ValidWakeRetry(r, original, retrySteps.Where(s => s.InputId == r.InputId).ToArray()) || r.Phase is not ("Accepted" or "NotSent")))
+            throw new InvalidOperationException("Дочерний input wake имеет незавершённый или неизвестный исход. Читайте его original retry receipt, не новый prompt/POST.");
         // The command gate holds owner consistency; witnesses never change membership/order of these pages.
         // SQL selects scope only, never a weaker approximation of the in-memory authority criterion.
         const int pageSize = 9;

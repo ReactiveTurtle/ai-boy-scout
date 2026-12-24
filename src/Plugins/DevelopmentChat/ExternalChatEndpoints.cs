@@ -43,6 +43,11 @@ internal static class ExternalChatEndpoints
         group.MapGet("/external/links/{linkId:guid}/queued-inputs/{inputId}/wake", (Guid projectId, Guid linkId, string inputId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.InputWakeAsync(Consumer, projectId, linkId, inputId, token)));
         group.MapPost("/external/links/{linkId:guid}/queued-inputs/{inputId}/wake", WakeInput);
+        group.MapGet("/external/links/{linkId:guid}/queued-inputs/{inputId}/wake/retry-check", (Guid projectId, Guid linkId, string inputId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.CheckInputWakeRetryAsync(Consumer, projectId, linkId, inputId, token)));
+        group.MapGet("/external/links/{linkId:guid}/queued-inputs/{inputId}/wake/retry", (Guid projectId, Guid linkId, string inputId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.InputWakeRetryAsync(Consumer, projectId, linkId, inputId, token)));
+        group.MapPost("/external/links/{linkId:guid}/queued-inputs/{inputId}/wake/retry", RetryWakeInput);
         group.MapPost("/external/links/{linkId:guid}/continuations", SubmitContinuation);
         group.MapGet("/external/links/{linkId:guid}/continuations/{requestId:guid}", (Guid projectId, Guid linkId, Guid requestId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.ObserveContinuationAsync(Consumer, projectId, linkId, requestId, token)));
@@ -57,7 +62,11 @@ internal static class ExternalChatEndpoints
         group.MapPost("/external/links/{linkId:guid}/permissions/{id:long}", (Guid projectId, Guid linkId, long id, [FromBody] ExternalPermissionDecision request, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
             Invoke(() => sessions.ReplyPermissionAsync(Consumer, projectId, linkId, id, request.Decision, token)));
     }
-    private static async Task<IResult> WakeInput(Guid projectId, Guid linkId, string inputId, HttpContext http, [FromServices] IExternalChatSessions sessions, CancellationToken token)
+    private static Task<IResult> WakeInput(Guid projectId, Guid linkId, string inputId, HttpContext http, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+        WakeInputBody(projectId, linkId, inputId, http, sessions, false, token);
+    private static Task<IResult> RetryWakeInput(Guid projectId, Guid linkId, string inputId, HttpContext http, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+        WakeInputBody(projectId, linkId, inputId, http, sessions, true, token);
+    private static async Task<IResult> WakeInputBody(Guid projectId, Guid linkId, string inputId, HttpContext http, IExternalChatSessions sessions, bool retry, CancellationToken token)
     {
         const int limit = 2048;
         if (http.Request.ContentLength > limit) return Error("Тело wake превышает 2КиБ.", 413);
@@ -72,6 +81,12 @@ internal static class ExternalChatEndpoints
         try
         {
             using var document = JsonDocument.Parse(buffer.ToArray(), new() { MaxDepth = 4, AllowDuplicateProperties = false });
+            if (retry)
+            {
+                var input = document.Deserialize(ContinuationInputJson.ExternalInputWakeRetryRequest);
+                if (input is null) return Error("Нужно тело адресного retry.", 400);
+                return await Invoke(() => sessions.RetryInputWakeAsync(Consumer, projectId, linkId, inputId, input, token));
+            }
             request = document.Deserialize(ContinuationInputJson.ExternalInputWakeRequest);
         }
         catch (JsonException) { return Error("Неверное JSON тело wake.", 400); }
@@ -134,6 +149,9 @@ internal sealed record ExternalPermissionDecision(string Decision);
 [JsonSerializable(typeof(ExternalQueuedInputs))]
 [JsonSerializable(typeof(ExternalInputWake))]
 [JsonSerializable(typeof(ExternalInputWakeRequest))]
+[JsonSerializable(typeof(ExternalInputWakeRetryRequest))]
+[JsonSerializable(typeof(ExternalInputWakeRetryCheck))]
+[JsonSerializable(typeof(ExternalInputWakeRetry))]
 [JsonSerializable(typeof(ExternalChatContractInspection))]
 [JsonSerializable(typeof(ExternalContinuationRequest))]
 [JsonSerializable(typeof(ExternalContinuationReceipt))]

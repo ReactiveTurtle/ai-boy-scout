@@ -134,7 +134,7 @@ internal static class QueuedInputChecks
         async Task<string> Journal()
         {
             await using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString()); await db.OpenAsync(token);
-            await using var command = db.CreateCommand(); command.CommandText = "SELECT * FROM external_input_wakes ORDER BY InputId; SELECT * FROM external_input_wake_steps ORDER BY InputId, Step";
+            await using var command = db.CreateCommand(); command.CommandText = "SELECT * FROM external_input_wakes ORDER BY InputId; SELECT * FROM external_input_wake_steps ORDER BY InputId, Step; SELECT * FROM external_input_wake_retries ORDER BY InputId; SELECT * FROM external_input_wake_retry_steps ORDER BY InputId, Step";
             await using var reader = await command.ExecuteReaderAsync(token); var rows = new List<string>();
             do { while (await reader.ReadAsync(token)) rows.Add(JsonSerializer.Serialize(Enumerable.Range(0, reader.FieldCount).Select(reader.GetValue).ToArray())); } while (await reader.NextResultAsync(token));
             return string.Join("\n", rows);
@@ -144,7 +144,7 @@ internal static class QueuedInputChecks
             nativeSession = "ses_rearm_" + ++serial; identity.Clear();
             foreach (var pair in cleanIdentity) identity[pair.Key] = pair.Value?.DeepClone(); identity["id"] = nativeSession;
             backend.Sessions[nativeSession] = identity.DeepClone().AsObject();
-            forms.Clear(); permissions.Clear(); context.Enabled = true; context.Idle = true; afterQueue = null; loseDelivery = null;
+            forms.Clear(); permissions.Clear(); context.Enabled = true; context.Idle = true; context.AfterIdle = null; afterQueue = null; loseDelivery = null;
             link = await service.AttachAsync("development-chat", context.ProjectId, root, nativeSession, token);
             alias = await service.AttachAsync("development-chat", context.ProjectId, other, nativeSession, token);
             route = $"/api/plugins/development-chat/projects/{context.ProjectId}/external/links/{link.LinkId}/queued-inputs";
@@ -157,6 +157,16 @@ internal static class QueuedInputChecks
             while (await reader.ReadAsync(token)) rows.Add($"{reader.GetInt32(0)}:{reader.GetString(1)}:{reader.GetString(2)}");
             return string.Join(",", rows);
         }
+        async Task<ExternalInputWakeRetryCheck> RetryCheck(string input) =>
+            (await client.GetFromJsonAsync<ExternalInputWakeRetryCheck>(route + "/" + input + "/wake/retry-check", token))!;
+        async Task<ExternalInputWakeRetry> Retry(string input, ExternalInputWakeRetryCheck preparation, string approval = "Explicit private fixture approval for one child")
+        {
+            using var response = await client.PostAsJsonAsync(route + "/" + input + "/wake/retry", new ExternalInputWakeRetryRequest(preparation.ExpectedOriginal, preparation.ExpectedRevision, approval), token);
+            var text = await response.Content.ReadAsStringAsync(token);
+            Check(response.IsSuccessStatusCode, "Actual addressed retry HTTP200: " + text);
+            return JsonSerializer.Deserialize<ExternalInputWakeRetry>(text, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        }
+        var savedRetryRoutes = new List<(string Route, ExternalInputWakeRetryCheck Preparation, string ExpectedState)>();
         try
         {
             var id = Seed(); var view = await Read();
@@ -215,6 +225,85 @@ internal static class QueuedInputChecks
                 Check(rejected && await Steps(id) == "0:queue:Accepted,1:steer:Accepted", "SQLite enforces immutable original accepted step: " + modification);
             }
             var successfulRearmRoute = route + "/" + id + "/wake";
+            // ONE explicitly authorized child of a known NotSent, not replacement of the old row.
+            await NewTarget(); id = Seed(delivery: "steer"); view = await Read(); context.Idle = false;
+            Check((await Wake(id, view.Revision)) is { State: "NotSent", Code: "WorkflowNotIdle" }, "Original NotSent retains safe specific workflow refusal code");
+            context.Idle = true;
+            var originalBytes = await Sql($"SELECT * FROM external_input_wakes WHERE InputId='{id}'");
+            var originalReceipt = await client.GetStringAsync(route + "/" + id + "/wake", token);
+            var beforeRetryCheck = await Journal(); priorPatches = patches;
+            var preparation = await RetryCheck(id);
+            Check(preparation is { Ready: true, Code: "PreparedReadOnly", ExpectedOriginal.Length: 64 } && beforeRetryCheck == await Journal() && patches == priorPatches,
+                "Retry preparation verifies exact original known NotSent with zero steps, without persistence or mutation");
+            var exactInput = inputs[0]!.DeepClone(); inputs[0]!["payload"]!["text"] = "Changed after original refusal";
+            Check((await RetryCheck(id)) is { Ready: false, Code: "OriginalInputChangedOrNotClear" } && beforeRetryCheck == await Journal(), "Changed original input cannot be retried under old approval/revision");
+            inputs[0] = exactInput.DeepClone(); delayedRead = true;
+            Check((await RetryCheck(id)) is { Ready: false, Code: "ObservationExpired" } && beforeRetryCheck == await Journal(), "Expired preparation creates no child intent and preserves five-second window");
+            delayedRead = false;
+            foreach (var bad in new[]
+            {
+                new ExternalInputWakeRetryRequest(new string('0',64), preparation.ExpectedRevision, "fixture"),
+                new ExternalInputWakeRetryRequest(preparation.ExpectedOriginal, new string('0',64), "fixture"),
+                new ExternalInputWakeRetryRequest(preparation.ExpectedOriginal, preparation.ExpectedRevision, "")
+            })
+            {
+                using var rejected = await client.PostAsJsonAsync(route + "/" + id + "/wake/retry", bad, token);
+                Check(rejected.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict && patches == priorPatches && beforeRetryCheck == await Journal(), "Bad parent CAS/revision/approval cannot create child");
+            }
+            foreach (var body in new[]
+            {
+                "{\"expectedOriginal\":\"" + preparation.ExpectedOriginal + "\",\"expectedRevision\":\"" + preparation.ExpectedRevision + "\",\"approvalReference\":\"fixture\",\"ready\":true}",
+                "{\"approvalReference\":\"a\",\"approvalReference\":\"b\"}", new string('x', 3000)
+            })
+            {
+                using var rejected = await client.PostAsync(route + "/" + id + "/wake/retry", new StringContent(body, System.Text.Encoding.UTF8, "application/json"), token);
+                Check(rejected.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge && beforeRetryCheck == await Journal(), "Retry strict body rejects Ready/duplicate/oversize input");
+            }
+            delayPatch = true;
+            var children = await Task.WhenAll(Retry(id, preparation), Retry(id, preparation)); delayPatch = false;
+            Check(children.All(r => r.Original.State == "NotSent" && r.Attempt is { State: "Accepted", Code: "NativeRearmed204Accepted" }) && patches == priorPatches + 2 &&
+                originalBytes == await Sql($"SELECT * FROM external_input_wakes WHERE InputId='{id}'") && originalReceipt == await client.GetStringAsync(route + "/" + id + "/wake", token),
+                "Concurrent child retry emits exactly two opposite PATCHes and never alters original NotSent columns/GET");
+            Check((await RetryCheck(id)) is { Ready: false, Code: "ChildAlreadyExists" }, "Only one child attempt, even after success");
+            var childJournal = await Journal(); priorPatches = patches;
+            Check((await Retry(id, preparation)).Attempt.State == "Accepted" && childJournal == await Journal() && patches == priorPatches, "Duplicate child POST is pure receipt replay, not execution");
+            using (var changedApproval = await client.PostAsJsonAsync(route + "/" + id + "/wake/retry", new ExternalInputWakeRetryRequest(preparation.ExpectedOriginal, preparation.ExpectedRevision, "Other decision"), token))
+                Check(changedApproval.StatusCode == HttpStatusCode.Conflict && childJournal == await Journal(), "Cannot replace immutable child approval to create another attempt");
+            savedRetryRoutes.Add((route + "/" + id + "/wake/retry", preparation, "Accepted"));
+            foreach (var column in new[] { "ApprovalReference='replacement'", "OriginalFingerprint='replacement'", "Phase='Unknown'" })
+            {
+                var rejected = false;
+                try { await Sql($"UPDATE external_input_wake_retries SET {column} WHERE InputId='{id}'"); } catch (SqliteException) { rejected = true; }
+                Check(rejected && childJournal == await Journal(), "SQLite protects child original binding/approval/outcome: " + column);
+            }
+            // Even a NotSent with an original native step record is outside this narrow retry contract.
+            await NewTarget(); id = Seed(delivery: "steer"); view = await Read(); priorPatches = patches;
+            context.AfterIdle = () => context.AfterIdle = () => context.Idle = false;
+            Check((await Wake(id, view.Revision)).State == "NotSent" && patches == priorPatches, "Fixture has original NotSent after durable step, before native request");
+            context.Idle = true;
+            Check((await RetryCheck(id)) is { Ready: false, Code: "OriginalHasNativeSteps" }, "A native step record forbids child retry even when parent says NotSent");
+            foreach (var failure in new[] { "queue", "steer", "pre-submit" })
+            {
+                await NewTarget(); id = Seed(delivery: "steer"); view = await Read(); context.Idle = false;
+                await Wake(id, view.Revision); context.Idle = true; preparation = await RetryCheck(id); priorPatches = patches;
+                originalBytes = await Sql($"SELECT * FROM external_input_wakes WHERE InputId='{id}'");
+                if (failure == "pre-submit") context.AfterIdle = () => context.AfterIdle = () => context.Idle = false;
+                else loseDelivery = failure;
+                var child = await Retry(id, preparation); loseDelivery = null; context.Idle = true; context.AfterIdle = null;
+                var state = failure == "pre-submit" ? "NotSent" : "Unknown";
+                Check(child.Original.State == "NotSent" && child.Attempt.State == state && patches == priorPatches + (failure == "queue" ? 1 : failure == "steer" ? 2 : 0) &&
+                    originalBytes == await Sql($"SELECT * FROM external_input_wakes WHERE InputId='{id}'"), "Child failure preserves original outcome and exact effect boundary: " + failure);
+                childJournal = await Journal(); priorPatches = patches;
+                Check((await Retry(id, preparation)).Attempt.State == state && childJournal == await Journal() && patches == priorPatches &&
+                    (await RetryCheck(id)).Code == "ChildAlreadyExists", "Failed/Unknown child cannot acquire a second attempt: " + failure);
+                if (state == "Unknown")
+                {
+                    var retryBlocked = false;
+                    try { await service.SendAsync("development-chat", context.ProjectId, alias.LinkId, Guid.NewGuid(), "not sent", token); } catch (InvalidOperationException) { retryBlocked = true; }
+                    Check(retryBlocked && backend.Sends == 0, "Unknown child fences aliases and new legacy prompts: " + failure);
+                }
+                savedRetryRoutes.Add((route + "/" + id + "/wake/retry", preparation, state));
+            }
             var incompleteRoutes = new List<(string Route, string Input, string Revision)>();
             foreach (var scenario in new[] { "queue-lost", "steer-lost", "payload", "form", "permission", "running", "identity", "boundary", "missing", "multiple", "disabled", "workflow" })
             {
@@ -245,6 +334,7 @@ internal static class QueuedInputChecks
                 Check((await Wake(id, view.Revision)).State == "Unknown" && patches == priorPatches && savedJournal == await Journal(), "Original incomplete rearm POST never retries either step: " + scenario);
                 Check(await Steps(id) == (scenario == "queue-lost" ? "0:queue:Unknown" : scenario == "steer-lost" ? "0:queue:Accepted,1:steer:Unknown" : "0:queue:Accepted"), "Queue acknowledgement is retained separately from final wake: " + scenario);
                 incompleteRoutes.Add((route + "/" + id + "/wake", id, view.Revision));
+                Check((await RetryCheck(id)) is { Ready: false, Code: "OriginalNotKnownNotSent" }, "Original Unknown/partial mutation can never obtain child retry: " + scenario);
                 var blockedRearm = false;
                 try { await service.SendAsync("development-chat", context.ProjectId, alias.LinkId, Guid.NewGuid(), "not sent", token); } catch (InvalidOperationException) { blockedRearm = true; }
                 Check(blockedRearm && backend.Sends == 0, "Incomplete rearm fences aliases/new prompts: " + scenario);
@@ -266,6 +356,13 @@ internal static class QueuedInputChecks
                 Check(original!.State == "Unknown" && repeated.IsSuccessStatusCode && patches == expectedPatches && saved == await Journal(), "Restart retains both rearm receipts without replay: " + prior.Input);
             }
             Check((await client.GetFromJsonAsync<ExternalInputWake>(successfulRearmRoute, token)) is { State: "Accepted", Code: "NativeRearmed204Accepted" }, "Restart validates both original accepted rearm steps");
+            foreach (var savedRetry in savedRetryRoutes)
+            {
+                var stored = await client.GetFromJsonAsync<ExternalInputWakeRetry>(savedRetry.Route, token);
+                using var repeated = await client.PostAsJsonAsync(savedRetry.Route, new ExternalInputWakeRetryRequest(savedRetry.Preparation.ExpectedOriginal, savedRetry.Preparation.ExpectedRevision, "Explicit private fixture approval for one child"), token);
+                Check(stored!.Original.State == "NotSent" && stored.Attempt.State == savedRetry.ExpectedState && repeated.IsSuccessStatusCode && patches == expectedPatches && saved == await Journal(),
+                    "Restart child GET/duplicate preserve parent and every original step without native replay: " + savedRetry.ExpectedState);
+            }
             var blocked = false;
             try { await service.SendAsync("development-chat", context.ProjectId, alias.LinkId, Guid.NewGuid(), "not sent", token); } catch (InvalidOperationException) { blocked = true; }
             Check(blocked && backend.Sends == 0 && patches == expectedPatches && forbidden == 0, "Unknown wake fences legacy sends and aliases");

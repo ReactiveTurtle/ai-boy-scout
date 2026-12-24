@@ -1,8 +1,9 @@
 # Адресное продолжение ожидающего ввода
 
-Статус: host и DevelopmentChat1.3.8 установлены; чтение реального pending №22
-проверено. Отдельно согласована source-доработка двухфазного wake для уже `steer`;
-она ещё не установлена и к №22 не применялась. Владелец — SessionManagement;
+Статус: двухфазный host и DevelopmentChat1.3.8 установлены; реальное чтение №22
+проверено. Её первый wake остановлен с NotSent до native mutation. Отдельно согласован
+и source-проверен один child retry (DevelopmentChat1.3.9); он ещё не установлен
+и к №22 не применялся. Владелец — SessionManagement;
 существующий DevelopmentChat предоставляет только caller-bound HTTP-вход. Это
 ограниченный операторский backend-путь, не новый UI, watchdog или второй Inbox.
 Общий контракт и необходимое локальное обновление отдельно согласованы человеком.
@@ -190,9 +191,10 @@ snapshot/revision; отказов диагностического preflight в 
 потерян старым generic catch; новая диагностика не восстанавливает его задним числом.
 Новых wake POST после исходного NotSent не выполнялось.
 
-### Следующее решение — предложение, пока не разрешено
+### Один адресный retry — согласованный source-контракт, ещё не установлен
 
-Нужен узкий операторский путь одного повторного wake после **подтверждённого NotSent
+Пользователь явно выбрал «Да, добавить один повтор». Согласован узкий операторский
+путь одного повторного wake после **подтверждённого NotSent
 без native step-записей**. Это новый owner-контракт, а не новый GUID для обхода:
 исходная receipt остаётся неизменной/доступной по прежнему GET; отдельный дочерний
 журнал ссылается на неё и адресное решение человека. Owner заново проверяет исходные
@@ -203,5 +205,43 @@ Unknown, Submitting, Queued, иной владелец или частичный
 стабильный безопасный код/стадию. Это повтор **доставки уведомления**, не отменённой
 команды; нового input/prompt, прямого native вызова или автоматического retry нет.
 При необходимости обновляются только host и уже подключённый DevelopmentChat,
-по штатным путям, без OpenCode/dispatcher/workers restart и push. До нового
-адресного согласия этот путь не реализовывается и не вызывается.
+по штатным путям, без OpenCode/dispatcher/workers restart и push. Решение относится
+только к исходному уведомлению №22; другим input/задачам права автоматически не даёт.
+
+HTTP1.3.9 source относительно `/external/links/{linkId}/queued-inputs/{inputId}/wake`:
+
+- `GET /retry-check`: read-only `external-chat-input-wake-retry-v1`, ExpectedOriginal,
+  ExpectedRevision, Ready/Code. Подготовка ≤25с без создания intent/native mutation;
+  Ready — наблюдение, не разрешение/гарантия и не принимается от клиента обратно.
+- `POST /retry`: strict JSON ≤2КиБ с `expectedOriginal`, `expectedRevision`,
+  `approvalReference` (1–1024 символа). Это audit настоящего адресного решения,
+  не аутентификация. Все условия проверяются снова у owner; body не содержит UUID,
+  нового текста, payload, Ready/facts или списка шагов.
+- `GET /retry`: pure оригинальные parent/child receipts (`original`, `attempt`),
+  approvalReference; не native probe или возобновление работы.
+
+Original NotSent/GET и original step-таблица не обновляются. Единственный дочерний
+журнал `external_input_wake_retries` и его `external_input_wake_retry_steps` используют
+тот же native SessionId/InputId как ключ, FK на parent, immutable human audit/binding
+и отдельные step receipts; у исходного запроса native steps должны **отсутствовать**.
+Unknown, Submitting, Queued, partial effects и наличие второго child запрещают новый
+запуск. Дубликат с теми же условиями возвращает исходный child; другой approval или
+binding не заменяет запись. Перед child intent — read-only подготовка, после него —
+прежняя исполнительная pipeline со всеми повторными проверками/5с окном. Общая
+верхняя граница ≤50с (≤25с подготовка + ≤25с выполнение), не расширение окна свежести.
+Исход нового pre-submit отказа имеет стабильный безопасный Code: WorkflowNotIdle,
+ExpectedSingleQueuedInputNotClear, ObservationExpired/Timeout, ReadQueueFull или
+WakeProtocolNotSupported; неизвестная ошибка остаётся PreSubmitUnconfirmed.
+При потере ответа — только GET `/retry`, не новый POST/UUID и не обход через parent
+wake. Missing не считается успехом. Даже новый NotSent не разрешает второй child.
+
+Source/private проверка child retry —204 assertions PASS; прежний установленный
+DevelopmentChat1.3.8 с новым host — continuation2.2.7/public по294 PASS. Проверены
+чистая подготовка, zero-step eligibility, CAS/изменённый input/истёкшее5с окно,
+strict body/audit, concurrent unique child, полная неизменность старых колонок/GET,
+SQLite immutable child, отказы для original step/Unknown/partial, child loss-of-ack
+на каждом шаге и NotSent, общий alias fence, cold restart без повторов. Final verify
+`8ea5fbe9fdfc4ea0b1339d0dc8c0fcc8`, queued evidence
+`artifacts/external-chat/queued-input-4c0fd7f950ab4947ba70140724096956`.
+Предыдущий compile failure CS9107 в новом exception исправлен стандартным
+конструктором; не считается runtime прогоном. UI JS1.3.9 побайтно совпадает с1.3.8.
