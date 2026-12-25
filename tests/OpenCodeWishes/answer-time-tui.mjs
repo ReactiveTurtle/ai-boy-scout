@@ -4,17 +4,22 @@ import { promisify } from 'node:util';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { randomUUID } from 'node:crypto';
 import { drive } from './drive.mjs';
+import { reuseScrollFixture } from './scroll-fixture.mjs';
+import { cleanupAttemptedClient } from './runtime-safety.mjs';
 if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
 const proof = resolve(process.argv[2]), packagePath = resolve(process.argv[3]), previous = process.argv[4] && resolve(process.argv[4]);
 const rendererOnly = process.argv.includes('--renderer-only');
+const clientArgument = process.argv.find(arg => arg.startsWith('--client-proof='));
+const clientProof = clientArgument ? resolve(clientArgument.slice('--client-proof='.length)) : previous;
 await mkdir(proof);
 const exec = promisify(execFile), state = join(proof, 'client.json');
 const run = async (file, args, cwd = process.cwd()) => (await exec(file, args,
   { cwd, windowsHide: true, timeout: 60000, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 })).stdout;
 const api = async (method, path, body) => JSON.parse(await run('opencode', ['api', method, path, ...(body ? ['--data', JSON.stringify(body)] : [])]));
 let repo, session;
-if (previous) ({ repo, session } = JSON.parse(await readFile(join(previous, 'owned.json'), 'utf8')));
+if (previous) ({ repo, session } = await reuseScrollFixture(previous, { api, run, proof, clientProof }));
 else {
   repo = join(proof, 'repo'); await mkdir(repo);
   await run('git', ['init', '-q', '-b', 'main'], repo);
@@ -38,7 +43,8 @@ const save = () => writeFile(join(proof, 'projection.json'), JSON.stringify(proj
 const control = value => writeFile(join(proof, 'control.json'), JSON.stringify(value));
 await save(); await control({ answerTimeDelay: 100 });
 await writeFile(join(proof, 'fixture.json'), JSON.stringify({ mode: 'projection', repositoryRoot: repo, packagePath, freshTimestamps: true }));
-const terminal = (action, ...args) => run('pwsh', ['-NoProfile', '-File', 'tests/OpenCodeWishes/terminal.ps1', '-Action', action, '-StatePath', state, ...args]);
+const terminal = (action, ...args) => run('pwsh', ['-NoProfile', '-File', 'tests/OpenCodeWishes/terminal.ps1', '-Action', action, '-StatePath', state,
+  ...(rendererOnly ? [] : ['-StrictInteractiveGuard']), ...args]);
 const side = frame => frame.text.split('\n').map(line => Array.from(line).slice(-44).join('')).join('\n');
 const until = async (test, name) => {
   for (let i = 0; i < 70; i++) { const frame = await drive(proof, 'snapshot', name); if (test(frame)) return frame; await setTimeout(200); }
@@ -47,9 +53,25 @@ const until = async (test, name) => {
 const chosen = id => until(frame => side(frame).includes(`▶ №${id} ·`), `selected-${id}`);
 const shots = [], capture = async name => { if (!rendererOnly) { await terminal('Capture', '-Output', join(proof, name)); shots.push(name); } };
 let launched = false;
+const launch = { attempted: false, statePath: state, launchId: randomUUID() };
 try {
-  await terminal('Launch', '-SessionId', session, '-Directory', repo, '-ProofDirectory', proof); launched = true;
+  if (rendererOnly) { await terminal('Launch', '-SessionId', session, '-Directory', repo, '-ProofDirectory', proof); launched = true; }
+  else {
+    const server = (await run('opencode', ['service', 'status'])).trim();
+    assert.match(server, /^http:\/\/127\.0\.0\.1:\d+$/);
+    const exe = (await run('pwsh', ['-NoProfile', '-Command', '(Get-Command opencode).Source'])).trim();
+    Object.assign(launch, { session, exe, attempted: true });
+    await terminal('Launch', '-SessionId', session, '-Directory', repo, '-ProofDirectory', proof, '-ExpectedServiceUrl', server, '-LaunchId', launch.launchId);
+  }
   await until(frame => side(frame).includes('Прочитано 9 / 9'), 'all-visible');
+  if (!rendererOnly) {
+    const client = JSON.parse(await readFile(state, 'utf8'));
+    assert.equal(client.launchId, launch.launchId); assert.equal(client.session, session); assert.equal(client.exe, launch.exe);
+    // Exactly one supported focus attempt for this original owned launch; a
+    // refusal/later focus loss never enables fallback activation or capture.
+    await terminal('FocusOwned', '-LaunchId', launch.launchId, '-ExpectedClientPid', String(client.pid),
+      '-ExpectedClientStarted', client.started, '-ExpectedClientExe', client.exe);
+  }
   await setTimeout(1500); await drive(proof, 'open');
   for (let i = 0; i < 12; i++) await drive(proof, 'up');
   if (!rendererOnly && process.argv.includes('--wait-foreground')) {
@@ -86,4 +108,16 @@ try {
   await writeFile(join(proof, 'result.json'), JSON.stringify({ controlledProjection: true, installedRpc: false,
     rendererAssertionsPassed: true, visibleUiPassed: rendererOnly ? false : null, requiresVisualReview: true, rendererOnly, packagePath, session, promptsSent: 0, screenshots: shots }, null, 2));
   console.log(JSON.stringify({ rendererAssertionsPassed: true, screenshots: shots, requiresVisualReview: true }));
-} finally { if (launched) await terminal('Close'); }
+} finally {
+  if (rendererOnly) { if (launched) await terminal('Close'); }
+  else {
+    const cleanup = await cleanupAttemptedClient(launch, {
+      readJSON: async path => JSON.parse(await readFile(path, 'utf8')),
+      probe: async path => JSON.parse(await run('pwsh', ['-NoProfile', '-File', 'tests/OpenCodeWishes/terminal.ps1', '-Action', 'Process', '-StatePath', path])),
+      close: (path, saved) => run('pwsh', ['-NoProfile', '-File', 'tests/OpenCodeWishes/terminal.ps1', '-Action', 'Close', '-StatePath', path,
+        '-LaunchId', saved.launchId, '-ExpectedClientPid', String(saved.pid), '-ExpectedClientStarted', saved.started, '-ExpectedClientExe', saved.exe]),
+    });
+    await writeFile(join(proof, 'cleanup.json'), JSON.stringify(cleanup, null, 2));
+    assert.notEqual(cleanup.state, 'UnknownLaunch', cleanup.error);
+  }
+}

@@ -30,9 +30,16 @@ const saved = before.tasks.find(task => task.id === taskId);
 assert(saved?.session, 'Use an existing task/session from the current page; no fixture session is created');
 const detail = await call('detail', directory, { directory, taskId });
 assert.equal(detail.sessionID, saved.session); assert(['idle', 'running'].includes(detail.state));
+const answer = process.argv.includes('--answer-time') ? await call('answerTime', directory, { directory, taskId }) : null;
+if (answer) {
+  assert.equal(answer.sessionID, saved.session);
+  assert(Number.isFinite(Date.parse(answer.observedAt)));
+  assert(answer.lastAnswerAt === null || (Number.isFinite(Date.parse(answer.lastAnswerAt)) && Date.parse(answer.lastAnswerAt) <= Date.parse(answer.observedAt)));
+}
 const alternate = directory.replaceAll('\\', '/').toLowerCase() === 'd:/projects/boy-scout' ? process.env.TEMP : 'D:/Projects/boy-scout';
 const spoofed = await call('status', alternate, { directory }, true);
 assert(spoofed.includes('Адрес RPC'));
+if (answer) assert((await call('answerTime', alternate, { directory, taskId }, true)).includes('Адрес RPC'));
 const foreignDirectory = 'C:/Users/denis.aktuganov/Desktop/AInbox';
 const foreign = await call('status', foreignDirectory, { directory: foreignDirectory }, true);
 assert(foreign.includes('проекту-владельцу'));
@@ -44,5 +51,6 @@ const proof = { passed: true, version: release.version, fingerprint: release.fin
   session: { id: detail.sessionID, state: detail.state, forms: detail.forms.length,
     permissions: detail.permissions.length, lastMessageLength: detail.lastMessage.length },
   ui: 'RPC-only check. Installed TUI acceptance is recorded separately by verify-tui.mjs; Web GUI remains unsupported by the inspected client.' };
+if (answer) { proof.readOnlyRpcMethods.push('answerTime'); proof.answer = answer; }
 await writeFile(resolve(out, 'result.json'), JSON.stringify(proof, null, 2));
 console.log(JSON.stringify(proof));

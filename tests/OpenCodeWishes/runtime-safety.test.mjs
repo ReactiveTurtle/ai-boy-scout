@@ -4,8 +4,39 @@ import { mkdtemp, mkdir, readFile, writeFile, unlink, rename, rm } from 'node:fs
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ownedConfig, verifyNativeReuse, cleanupAttemptedClient } from './runtime-safety.mjs';
+import { reuseScrollFixture } from './scroll-fixture.mjs';
 
 const windows = process.platform === 'win32';
+test('fixture references a later real client receipt without rewriting old identity or relaxing absent/pending guards', async t => {
+  const root = await temporary(t), original = join(root, 'original'), latest = join(root, 'latest'), proof = join(root, 'proof');
+  for (const path of [original, latest, proof]) await mkdir(path);
+  const repo = join(original, 'repo'), session = 'ses_owned';
+  const client = { session, pid: 200, started: '2026-12-24T00:00:00Z', exe: 'C:/owned/opencode.exe' };
+  for (const path of [original, latest]) await writeFile(join(path, 'owned.json'), JSON.stringify({ repo, session }));
+  const historical = JSON.stringify({ ...client, pid: 100 }); await writeFile(join(original, 'client.json'), historical);
+  await writeFile(join(latest, 'client.json'), JSON.stringify(client));
+  let state = 'Absent', probes = 0, reads = 0;
+  const run = async (file, args) => {
+    probes++; assert.equal(args.at(-1), join(latest, 'client.json'));
+    return JSON.stringify({ ...client, state });
+  };
+  const api = async (method, path) => {
+    reads++; assert.equal(method, 'get');
+    return { data: path.endsWith('/active') ? {} : path === `/api/session/${session}` ? { id: session, location: { directory: repo } } : [] };
+  };
+  assert.deepEqual(await reuseScrollFixture(original, { api, run, proof, clientProof: latest }), { repo, session });
+  assert.equal(await readFile(join(original, 'client.json'), 'utf8'), historical);
+  assert.equal(JSON.parse(await readFile(join(proof, 'reuse-checked.json'), 'utf8')).clientProof, latest);
+  for (state of ['Reused', 'Unknown', 'OwnedLive']) {
+    const before = reads;
+    await assert.rejects(reuseScrollFixture(original, { api, run, proof, clientProof: latest }), /no new launch/);
+    assert.equal(reads, before, 'Unsafe latest process stops before native reads');
+  }
+  const before = probes;
+  await writeFile(join(latest, 'owned.json'), JSON.stringify({ repo, session: 'ses_foreign' }));
+  await assert.rejects(reuseScrollFixture(original, { api, run, proof, clientProof: latest }), /another fixture session/);
+  assert.equal(probes, before);
+});
 async function temporary(t) {
   const parent = join(tmpdir(), 'opencode'); await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, 'wish29-runtime-safety-'));

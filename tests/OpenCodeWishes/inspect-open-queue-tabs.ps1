@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Output,[int]$TerminalProcessId=12932)
+param([Parameter(Mandatory)][string]$Output,[int]$TerminalProcessId=12932,[switch]$WaitForeground)
 $ErrorActionPreference='Stop'
 if (!$env:BOY_SCOUT_VERIFY_SESSION) { throw 'Use invoke-verify.ps1.' }
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
@@ -15,6 +15,12 @@ public static class QueueTabProof {
 $process=Get-Process -Id $TerminalProcessId
 if ($process.ProcessName -ne 'WindowsTerminal') { throw 'Expected existing Windows Terminal.' }
 $window=$process.MainWindowHandle
+if ($WaitForeground) {
+    $deadline=[DateTimeOffset]::UtcNow.AddSeconds(60)
+    while (([QueueTabProof]::GetForegroundWindow() -ne $window -or ![QueueTabProof]::IsZoomed($window)) -and [DateTimeOffset]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+    }
+}
 if ([QueueTabProof]::GetForegroundWindow() -ne $window -or ![QueueTabProof]::IsZoomed($window)) {
     throw 'Existing terminal must already be foreground and maximized. No activation/resize performed.'
 }
@@ -57,7 +63,8 @@ try {
         }
         $records.Add([pscustomobject]@{tab=$tab.Current.Name;scope=if($ownName -or $project){'BoyScout'}else{'UnconfirmedOrOtherProject'};
             queueTextPresent=$text.Contains('Очередь задач');groupTextPresent=$text.Contains('Выполняются') -or $text.Contains('Ожидают ответа');
-            defaultAllPresent=$text.Contains('Фильтр: Все');progressiveHistoryPresent=$text.Contains('Прочитано ');
+             defaultAllPresent=$text.Contains('Фильтр: Все');progressiveHistoryPresent=$text.Contains('Прочитано ');
+             answerOrderingPresent=$text.Contains('В группах: старые ответы выше');
             screenshot=$screenshot;visualReviewRequired=($null -ne $screenshot)})
     }
 } finally {

@@ -1,6 +1,6 @@
 # Очередь задач в OpenCode
 
-## Время последнего ответа — №40 (source, ещё не установлен)
+## Время последнего ответа — №40 (0.3.10)
 
 Владелец — существующий `boy-scout-wishes`; категории №24 и Done-порядок №26
 сохраняются. Внутри категории — старые подтверждённые ответы выше, неизвестное
@@ -31,14 +31,13 @@ detail и answerTime делят прежний process-wide `sessions` Reads:2ac
 32cache entries/10s. Никаких новых native prompts, FIFO/status/slots/history writes,
 host/SessionManagement/AInbox изменений или новых зависимостей.
 
-Source проверки: **31 Node tests**, TSX parse/build PASS (original verify
+История source-проверок: **31 Node tests**, TSX parse/build PASS (original verify
 `14cdc74700b2432e8c47f8b9ff24e29d`). Actual source-owner public API read собственной
 №40 PASS: `artifacts/wish40-source-rpc-r1/result.json`, получен настоящий completed
-timestamp, writes0. Это **не installed RPC/UI proof**. Подготовленный source-only
+timestamp, writes0. Это **не installed RPC/UI proof**. Исторический source-only
 артефакт `artifacts/wish40-source-package-r1` имеет baseline version0.3.8; не устанавливать
-его как новый release поверх установленной0.3.8. Новую версию/immutable update и
-проверку применения в существующих клиентах выполнить после согласованного сведения
-пакета с параллельной №41. Controlled TUI R1 остановлен на первом Capture:
+его как новый release. Поставленный далее0.3.10 уже включает результат №41.
+Controlled TUI R1 остановлен на первом Capture:
 foreground guard не позволил сфотографировать тестовое окно. PNG не получен,
 чужое окно не снималось; это не UI PASS. Fixture session/repo сохраняются для
 повтора. Режим `--renderer-only` проверяет оставшиеся renderer assertions без
@@ -50,8 +49,65 @@ Renderer R3 **PASS** (`7acd3df514dc46129207abae0ac804ab`),
 ошибка/recovery и подробности окна. Native user messages0. Это renderer-only:
 `visibleUiPassed=false`, screenshots[]. R2 не PASS: runner проверял изменение
 через фиксированную задержку; R3 ждёт конкретную новую/восстановленную дату.
-Финальная установка/видимый UI/existing clients остаются незавершёнными;
-source-срез сохраняется отдельно до интеграции параллельной №41.
+На той контрольной точке установка/видимый UI/existing clients оставались
+незавершёнными; source-срез сохранён отдельно до интеграции №41.
+
+После №41 main включена локальным merge `8c19a8b`: по явному ответу человека
+сохранены оба документационных раздела и все answerTime/operation fixture handlers.
+Прокрутка/повторное открытие №41 не заменялись.69plugin/helper tests, TSX/build PASS
+(`026f30777f274fbd80b8a111a8f2a8ff`). Дополнительный safety test подтверждает ссылку
+на **последний фактический** client receipt той же fixture без переписывания старого
+PID: Reused/Unknown/OwnedLive/foreign по-прежнему запрещены. Source039/installed
+original и candidate0310/source/stage сверены побайтово.
+
+Merged renderer R4 PASS (`a49df47f6be349d8bf79cf48c097ab7e`),
+`artifacts/wish40-0310-renderer-r4`: прежние mixed-date/Unknown/dependency/selection
+сценарии на объединённом коде. Это не visible UI PASS. Visible R2
+(`081d87eea90d4a5ea5f031a8f5b818db`) остановлен strict FocusOwned **до** активации:
+foreground observation unavailable.11helper tests PASS, cleanup ClosedExactClient,
+чужие окна/процессы и pending decisions не тронуты, PNG нет.
+
+Штатно установлен **0.3.10**, fingerprint
+`ac5c94df2670343f73d041b41fae6746b54fdd91740a5b286ef5413c9c20f384`,
+`%LOCALAPPDATA%/boy-scout-opencode/wishes/0.3.10-ac5c94df2670343f`.
+Установка25Dec2026 08:25:18Z по QUEUE-UPDATE-01: update request
+`ae2d56049aae40efae41e000864801a1`, verify child
+`bd70178a726e4ed593579065a248620a`, оба Completed/0. Точный original0.3.9 и чистый
+output проверены; immutable installer изменил только прежнюю запись пакета.
+Receipt — `artifacts/wish40-installed0310-receipt.json`; **не переустанавливать**
+при восстановлении. OpenCode/dispatcher/workers restart/reload/Recover не выполнялись.
+
+Actual installed RPC PASS: `artifacts/wish40-installed0310-rpc-r1/result.json`.
+Проверены status/detail/answerTime, caller location binding/foreign refusal,
+точные version/fingerprint и sessionID. Получено настоящее время текстового ответа
+`2026-12-25T08:25:09.805Z` при чтении08:25:45Z. Реестр между чтениями не изменился,
+dispatcher Running96448, forms/permissions собственной сессии0; prompts не отправлялись.
+Сам по себе это API proof, не подтверждение видимого UI или всех старых клиентов.
+
+После свежего read-only подтверждения foreground132132/Unlocked выполнены оба
+видимых сценария (`77dd5fd5645d4e18be1317f5e6191854`, Completed/0):
+`artifacts/wish40-0310-visible-r3` и `artifacts/wish40-installed0310-ui-r1`.
+**Восемь настоящих PNG просмотрены**, visual review —
+`artifacts/wish40-0310-visual-review.json`. Native maximized fixture подтверждает
+смешанные/равные/неизвестные даты, приоритет блокирующей задачи, Done последними,
+обновление ответа/сохранение выбора, ошибку и recovery. Actual installed UI без
+injection подтверждает новый header, время/Unknown, сохранение выбора при refresh,
+настоящие клавиши и подробности окна10сообщений. Тексты и действия читаются;
+существующие длинные причины не переписывались (это №28). PromptsSent0, cleanup
+ClosedExactClient; FocusOwned/desktop/ownership guards сохранены. Подтверждение
+человеком не выводится из этих проверок. **Применение в старых клиентах проверяется
+отдельно**, новый тестовый клиент его не доказывает.
+
+Проверка уже открытого WindowsTerminal12932 (`fd1bf66f8f684eea902b4199ff0060a7`,
+Completed/0) подтвердила новый header **и настоящий timestamp ответа** во вкладке
+`Wish16` без reload/restart: `artifacts/wish40-existing-tabs-r1/tab-1.png`
+просмотрен. Исходная вкладка восстановлена, inputSent=false/reloadPerformed=false.
+Пять остальных OC-вкладок не показывают очередь и не подтверждены как boy-scout.
+WindowsTerminal41324 (`Windows PowerShell`) не был foreground, его вкладки ещё
+не проверены; это явный остаток, не утверждение обновления во всех окнах.
+
+Финальные70tests/JS syntax PASS (`27222d97351a474db386463ec7966dae`). Web GUI,
+другие размеры экрана и автоматические ответы/permissions не проверялись.
 
 Сохраняемые runners через `scripts/invoke-verify.ps1` со своим SessionId:
 
@@ -61,6 +117,11 @@ node tests/OpenCodeWishes/answer-time-rpc.mjs artifacts/my-answer-rpc
 node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-answer-ui artifacts/my-staged-package
 # Повтор использует ту же собственную empty fixture session/repo без prompt:
 node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-answer-retry artifacts/my-staged-package artifacts/my-answer-ui
+# При повторном клиенте той же fixture указать его фактический последний receipt:
+node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-answer-retry2 artifacts/my-staged-package artifacts/my-answer-ui --client-proof=artifacts/my-answer-retry
+# Только после установки: каталог/version/fingerprint и production UI, без injection:
+node tests/OpenCodeWishes/installed-rpc.mjs artifacts/my-installed-answer-rpc D:/Projects/boy-scout-wish-000040 40 --answer-time
+node tests/OpenCodeWishes/answer-time-installed.mjs artifacts/my-installed-answer-ui artifacts/wish40-package-0310-r1
 ```
 
 ## Сохранение прокрутки — №41 (0.3.9)
