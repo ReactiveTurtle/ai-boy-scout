@@ -1,4 +1,26 @@
 # Public read projection of the existing queue owner, not a second registry.
+function Assert-WishIdleAction($Item,[string]$Operation) {
+    if ($null -ne $Item.IdleContinuations) {
+        if ($Item.IdleContinuations -isnot [array] -or $Item.IdleContinuations.Count -gt 64) { throw 'IdleDeliveryJournalInvalid' }
+        $requests=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $boundaries=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($d in $Item.IdleContinuations) {
+            $id=[guid]::Empty
+            if ($d.contract -cne 'wish-idle-continuation-v1' -or $d.state -cnotin @('Sending','Unknown','Sent','NotSent') -or
+                $d.requestId -isnot [string] -or ![guid]::TryParseExact($d.requestId,'D',[ref]$id) -or $id -eq [guid]::Empty -or
+                !$requests.Add($d.requestId) -or $d.expectedIdleId -isnot [string] -or $d.expectedIdleId -cnotmatch '^msg_\S+$' -or !$boundaries.Add($d.expectedIdleId) -or
+                $d.address.originalSession -cne $Item.Session -or $d.address.originalWorktree -cne $Item.Worktree -or $d.payloadFingerprint -cnotmatch '^[A-F0-9]{64}$') { throw 'IdleDeliveryJournalInvalid' }
+            [string[]]$tuple=@('external-chat-conditional-continuation-v1','development-chat',$d.address.projectId,$d.address.externalLinkId,$d.address.originalSession,$d.directory,$d.requestId,$d.nativeMessageId,$d.expectedIdleId,$d.expectedAssistantId,$d.text)
+            $json=[System.Text.Json.JsonSerializer]::Serialize[string[]]($tuple,[System.Text.Json.JsonSerializerOptions]::new())
+            if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($json))) -cne $d.payloadFingerprint) { throw 'IdleDeliveryJournalInvalid' }
+            if ($d.state -cin @('Sent','NotSent') -and ($d.receipt.state -cne $d.state -or $d.receipt.requestId -cne $d.requestId -or $d.receipt.payloadFingerprint -cne $d.payloadFingerprint)) { throw 'IdleDeliveryJournalInvalid' }
+        }
+    }
+    $pending=@($Item.IdleContinuations|Where-Object {$_.state -cin @('Sending','Unknown')})
+    if ($pending.Count -and $Operation -cnotin @('continue-idle','continuation-status','check-block','inspect-operation')) {
+        throw 'IdleContinuationUnknown: только continuation-status по original RequestId; не повторять POST и не освобождать слот.'
+    }
+}
 function Get-WishHistoryPrefixFingerprint($Item,[int]$Count) {
     if ($Count -lt 1 -or $Count -gt 4096 -or $Count -gt $Item.History.Count) { throw 'HistoryCheckpointPrefixLimit' }
     $json=ConvertTo-Json -InputObject @($Item.History | Select-Object -First $Count) -Depth 32 -Compress -WarningAction Stop
@@ -283,7 +305,7 @@ function Get-WishPoolStatus {
         })
         [ordered]@{id=$_.Id;title=$_.Title;status=$_.Status;agent=$_.Agent;session=$_.Session;branch=$_.Branch;worktree=$_.Worktree;commit=$_.Commit;block=$block;resumeDelivery=$_.ResumeDelivery;stateReason=$_.StateReason;operationsRequiringInspection=$attention;historyContinuity=(Get-WishHistoryContinuity $_);correctionIntent=$_.CorrectionIntent;correctionAdmission=$_.CorrectionAdmission;correctionDelivery=$_.CorrectionDelivery;correctionAttempts=$_.CorrectionAttempts;correction=(Get-WishCorrectionProjection $_)}
     })
-    return [ordered]@{contract='wish-queue-status-v1';capabilities=@{historyCheckpoint='wish-history-checkpoint-v1';obsoleteCorrectionLifecycleSource='wish-obsolete-correction-lifecycle-v1';obsoleteCorrectionRegistration='wish-obsolete-correction-registration-v1';dependencyObservation='wish-dependencies-v1';executorAdmission='interchangeable-slots-v1';lockLifecycle='workspace-operation-v1';operationReconciliation='workspace-reconciliation-v1';operationResolution='workspace-interruption-resolution-v1';terminalCallbackRecovery='workspace-terminal-callback-recovery-v1'};observedAt=[DateTimeOffset]::UtcNow;processor=$processor;
+    return [ordered]@{contract='wish-queue-status-v1';capabilities=@{idleContinuation='wish-idle-continuation-v1';historyCheckpoint='wish-history-checkpoint-v1';obsoleteCorrectionLifecycleSource='wish-obsolete-correction-lifecycle-v1';obsoleteCorrectionRegistration='wish-obsolete-correction-registration-v1';dependencyObservation='wish-dependencies-v1';executorAdmission='interchangeable-slots-v1';lockLifecycle='workspace-operation-v1';operationReconciliation='workspace-reconciliation-v1';operationResolution='workspace-interruption-resolution-v1';terminalCallbackRecovery='workspace-terminal-callback-recovery-v1'};observedAt=[DateTimeOffset]::UtcNow;processor=$processor;
         supervision=$task;supervisionError=$taskError;total=$filtered.Count;nextOffset=$(if ($Offset+$rows.Count -lt $filtered.Count) {$Offset+$rows.Count} else {$null});
         counts=@{new=@($Items|Where-Object Status -eq new).Count;active=@($Items|Where-Object Status -eq active).Count;waiting=@($Items|Where-Object Status -eq waiting).Count;blocked=@($Items|Where-Object Status -eq blocked).Count;deferred=@($Items|Where-Object Status -eq deferred).Count;cancelled=@($Items|Where-Object Status -eq cancelled).Count};
         slots=@(foreach($number in 1..3) { $owner=@($Items|Where-Object {$_.Status -eq 'active' -and $_.Agent -ceq "pool-$number"});@{agent="pool-$number";taskIds=@($owner|ForEach-Object Id)} });tasks=$rows}

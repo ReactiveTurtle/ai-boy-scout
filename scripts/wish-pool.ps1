@@ -43,30 +43,11 @@ $($job.Description)
 function WatchWish($job) {
     $job=Get-WishPoolOrdinaryRecord $job @('active')
     if (!$job) { return }
+    # Original dependency delivery is still this dispatcher's responsibility.
     if ($job.ResumeDelivery.state -in @('Prepared','Sending','Unknown')) { ReconcileWishDelivery $job; return }
-    $sid=$job.Session
-    if ($sid -cnotmatch '^ses_[a-zA-Z0-9]+$') { throw "Незавершённое резервирование №$($job.Id): проверьте worktree и привязку bind" }
-    $path="/api/session/$sid"
-    $s=(Api $path).data
-    if ($s.id -cne $sid -or $s.location.directory -ne $job.Worktree -or !$s.time.idle -or $s.time.busy -gt $s.time.idle) { return }
-    $messages=(Api "$path/message?limit=3&order=desc").data
-    if (!$messages -or $messages[0].type -ne 'idle') { return }
-    $idle=$messages[0]; $last=$messages[1]
-    $text=@($last.content | Where-Object type -eq text | ForEach-Object text) -join "`n"
-    $retry=$last.type -eq 'assistant' -and (($idle.outcome -eq 'failed' -and !$text) -or ($idle.outcome -eq 'succeeded' -and $text.Trim() -ceq '[WISH_CONTINUE]'))
-    if ($retry -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()-$s.time.idle -lt 300000) { return }
-    $running=(Api '/api/session/active').data
-    if ($null -eq $running -or $running.$sid) { return }
-    if ((Api "$path/form").data -or (Api "$path/permission").data -or (Api "$path/inbox").data) { return }
-    $fresh=& $cli list -Id $job.Id
-    if ($fresh.Status -ne 'active' -or $fresh.Session -cne $sid -or (Test-WishPoolCorrectionFence $fresh) -or (Api "$path/message?limit=1&order=desc").data[0].id -cne $idle.id) { return }
-    $receipt=Join-Path $dir "$sid.nudged"
-    if (!$retry -or (Test-Path $receipt)) {
-        & $cli wait -Id $job.Id -Session $sid | Out-Null
-        return
-    }
-    [IO.File]::WriteAllText($receipt,$idle.id)
-    Api "$path/prompt" @{text="Автоматическое напоминание. Проверь состояние задачи и продолжи незавершённую работу. Это не ответ на вопрос и не разрешение. До установочных действий при продолжении и восстановлении прочитай QUEUE-UPDATE-01 из канонического '$root/AGENTS.md': прежнее постоянное разрешение на штатное локальное обновление результата задач очереди boy-scout без повторного вопроса, его границы и исключения; запреты конкретной задачи и guards сохраняются. Если нужно решение человека вне этих границ, перейди в wait."} | Out-Null
+    # Idle continuation is owned by the OpenCode wishes event handler and canonical
+    # continue-idle/continuation-status. A final report is NOT a human question.
+    # Never race that owner with legacy wait/nudge or a native provider POST.
 }
 function GetDependencySession($job) {
     $sid=$job.Session

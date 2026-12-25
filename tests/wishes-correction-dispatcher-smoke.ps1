@@ -96,15 +96,15 @@ Check ($script:ordinaryPrompts.Count -eq 1 -and $script:ordinaryPrompts[0].text.
 $script:nudgeSession=(& $script:cli list -Id 6).Session
 $r=Pass
 Check ((ReadOwn).Correction.state -ceq 'Sent' -and $r.correctionPhase.action -ceq 'correction-delivery') 'next pass delivers canonical prepared request'
-Check ($script:ordinaryPrompts.Count -eq 2 -and $script:ordinaryPrompts[1].route -ceq "/api/session/$script:nudgeSession/prompt" -and $script:ordinaryPrompts[1].text.Contains("'$([IO.Path]::GetFullPath($script:repo))/AGENTS.md'") -and $script:ordinaryPrompts[1].text.Contains('QUEUE-UPDATE-01') -and $script:ordinaryPrompts[1].text.Contains('Это не ответ на вопрос и не разрешение')) 'actual recovery reminder retains existing approval reference and no-new-consent boundary'
+Check ($script:ordinaryPrompts.Count -eq 1 -and (& $script:cli list -Id 6).Status -ceq 'active') 'Idle consumer owns reminders: dispatcher does not submit a competing native nudge'
 $calls=@(Calls).Count;$r=Pass
 Check ((ReadOwn).Correction.state -ceq 'Sent' -and @(Calls).Count -eq $calls) 'Sent protected, no legacy watch or repeated receipt phase'
-Check ($script:ordinaryPrompts.Count -eq 2 -and (& $script:cli list -Id 6).Status -ceq 'waiting') 'approval instruction retains one-shot nudge receipt and human-wait fallback'
+Check ($script:ordinaryPrompts.Count -eq 1 -and (& $script:cli list -Id 6).Status -ceq 'active') 'report-only Idle is not invented human waiting'
 Check (@($script:ordinaryCalls|Where-Object {$_ -like '*ses_q2owner*'}).Count -eq 0) 'pending correction never touched legacy native API'
 & $script:cli wait -Id 1 -Session ses_q2owner|Out-Null
 & $script:cli resume -Id 1 -Session ses_q2owner|Out-Null
 $r=Pass
-Check ((ReadOwn).Correction.state -ceq 'HandedOff' -and @($script:ordinaryCalls|Where-Object {$_ -like '*ses_q2owner*'}).Count -gt 0) 'real handoff releases ordinary lifecycle fence'
+Check ((ReadOwn).Correction.state -ceq 'HandedOff' -and @($script:ordinaryCalls|Where-Object {$_ -like '*ses_q2owner*'}).Count -eq 0) 'real handoff releases correction fence without legacy Idle writes'
 
 SetupQ3 fairness -Second
 InvokeCorrection prepare-correction|Out-Null

@@ -31,3 +31,7 @@ restart/idempotency проверки также прошли. Evidence теку�
 `artifacts/external-chat/a04688622a86475d8a25fddf84902da6/result.json`.
 Это private runtime proof, не утверждение installed готовности; установка и
 операционная проверка работающего экземпляра фиксируются отдельно.
+
+Связанный queue consumer не получает разрешение на отправку из найденного linkId.
+Его отдельный owner-контракт описан в `docs/opencode-wishes.md`; native Idle event,
+lookup, pending facts, admission и original delivery receipt — разные свидетельства.

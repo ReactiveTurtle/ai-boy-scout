@@ -16,6 +16,17 @@
 
 ## Самостоятельные доработки — в отдельных worktree
 
+- **Публикация завершённой задачи.** По уточнению пользователя «Каждое завершение
+  задачи должно пушить в main» результат задачи этого проекта нужно не только
+  сохранить и локально интегрировать, но и опубликовать в удалённую `main`.
+  Перед каждым push обязательно отдельное подтверждение точных коммитов, remote и
+  целевой `main`; само это правило и исходная просьба не являются таким подтверждением.
+  Штатный `finish` остаётся локальной операцией, не скрытым push из dispatcher.
+  Без подтверждения, при отказе или ошибке push сохраняй ветку и явно сообщай
+  «сохранено локально, не опубликовано», не объявляя публикацию завершённой.
+  Не использовать force, не менять tracking и не включать чужие непроверенные
+  коммиты в запрошенный объём публикации.
+
 - Каждую самостоятельную доработку выполняй в отдельном Git worktree и собственной ветке. Не смешивай независимые просьбы в одной рабочей копии или общем patch; связанные исправления и проверки одной доработки остаются в её worktree.
 - Перед началом и при восстановлении проверяй текущую ветку, незакоммиченные изменения и пересечения с активной работой. Не переноси и не удаляй чужие изменения. Накопленную до введения этого правила работу сохраняй отдельно, не выдавая её за уже изолированную.
 - Новые ветки создавай без upstream/tracking. Отдельный worktree не разрешает push, установку пакета или обход общих блокировок сборки и обновления.
@@ -106,6 +117,19 @@ Read-only проекция: `pwsh -NoProfile -File scripts/wishes.ps1 status -Js
 - Backend плагина требует explicit `runtimeMode: isolated-v1`: startup/root-DI loader и его verifier удалены в ITR-031, parser default сохранён только для UI-only. Старый backend получает явный отказ до исполнения DLL, не fallback. Не переводить source/старые intents автоматически: exports, host capabilities и HTTP/JSON должны соответствовать `docs/isolated-plugin-runtime.md`. Marker не даёт sandbox/разрешения на установку. Срез ITR-029/030 bounded verifier поддерживает простой isolated-v1 без dependencies/exports через actual private host/HTTP/workers/6collections в прежнем offline Docker и только fixed framework System.Text.Json generator из .NET10 reference pack. Author-supplied analyzers/generators/MSBuild hooks/restore запрещены. Dependencies/exports без dedicated capability fixture остаются compile-only Partial/Blocked; generic Linux smoke не доказывает native Jobs/handle leases или E2E. Состояние проверок/публикации — ITR-030/031; не снимать нужный lifecycle/зависимости ради PASS и не обходить границы shell/native provider.
 
 ## Сессии — через внутренний сервис TodoGraph
+
+- При source/installed `idleContinuation=wish-idle-continuation-v1` OpenCode wishes
+  проверяет остановку active-задачи через canonical `continue-idle` с fresh
+  HistoryCount/HistoryContinuity.revision. Это не согласие человека и не admission
+  waiting/blocked/deferred. Сообщение требует выполнить уже разрешённое либо штатно
+  wait и задать конкретный question. `IdleContinuations` Sending/Unknown — только
+  `continuation-status` с original Id/Session/RequestId, pure receipt GET, без POST
+  retry/нового UUID/снятия reservation. Sent не означает выполнение; NotSent и лимит
+  требуют адресного решения. Не создавайте второй watchdog, не перезапускайте
+  OpenCode/dispatcher/workers ради capability. Read-only `external-chat-existing-link-v1`
+  ищет только существующую ссылку точного project/session/worktree через владельца;
+  null/NotSupported не разрешают attach/native fallback. Подробности и поставка —
+  `docs/wishes-idle-continuation.md`, `docs/wishes-supervision.md`.
 
 - Для простаивающей сессии с `queuedInput=true` не отправляйте дубликат prompt. При отдельно подтверждённом installed `external-chat-queued-input-v1` и адресном поручении используйте существующий `IExternalChatSessions` / DevelopmentChat `GET /external/links/{linkId}/queued-inputs`, затем только согласованный original input ID и свежую revision. `POST .../queued-inputs/{inputId}/wake` меняет delivery существующего элемента, не создаёт сообщение; Accepted не означает выполнение. После неопределённого ответа — только `GET` того же wake receipt, никогда новая попытка/UUID. Несколько inputs, question/permission, compaction/move, changed identity и Unknown не дают допуска. Старый host/NotSupported не разрешает native fallback; контракт и границы — `docs/external-chat-queued-input.md`. Source не означает установленную готовность, автоматический wake других задач или новое разрешение.
 - Уже `steer` input не пробуждается повторным same-delivery PATCH. Только после отдельного подтверждения поставки двухфазной версии host и адресного согласия на оба шага owner поддерживает `steer→queue→steer` того же input с отдельными durable step receipts и проверкой неизменного полного snapshot между ними. Это не атомарная операция: `QueuedWakeUnconfirmed` может оставить input в queue. Никаких ручных PATCH, interrupt/resume, нового prompt, автоматического повтора/«доделывания» после сбоя или рестарта; только original wake GET. Source и один старый contract marker не доказывают установленную поддержку двухфазного пути.

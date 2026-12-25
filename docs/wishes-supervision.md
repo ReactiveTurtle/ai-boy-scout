@@ -28,6 +28,16 @@ Host `/api/health` ok; SM-пакет остаётся локальным2.0.0.
 
 ## Владельцы и ограничения
 
+Source 0.4.0 OpenCode wishes добавляет событийный guarded Idle consumer, не второй
+dispatcher. Canonical queue owner хранит `IdleContinuations` и допускает только
+active original task; ожидание человека и зависимости не возобновляет. При
+`idleContinuation=wish-idle-continuation-v1` обновлённый `WatchWish` оставляет этот
+сценарий ему, без legacy wait/native nudge. Доставка — только SessionManagement
+conditional continuation, Unknown — original receipt GET. Контракт и source/installed
+различие: [wishes-idle-continuation.md](wishes-idle-continuation.md).
+Загруженные старые функции dispatcher не меняются от правки файлов: нужен отдельно
+разрешённый Info/Stop/Start, без остановки workers и без retry прежних команд.
+
 `scripts/wishes.ps1` владеет общей очередью основной копии; `wish-pool.ps1` —
 единственный диспетчер с реальной singleton-блокировкой. Планировщик Windows
 запускает его независимо от TodoGraph. Проектный плагин `wishes`1.0.2 только читает

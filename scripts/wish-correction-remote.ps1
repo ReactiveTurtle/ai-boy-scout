@@ -171,10 +171,10 @@ function New-WishCorrectionHttpPhase {
     $client.Timeout=[Threading.Timeout]::InfiniteTimeSpan
     return [pscustomobject]@{client=$client;clock=[Diagnostics.Stopwatch]::StartNew();requests=0}
 }
-function Invoke-WishCorrectionHttp($Phase,$Address,[ValidateSet('Link','Facts','Submit','Receipt')][string]$Operation,$Delivery) {
+function Invoke-WishCorrectionHttp($Phase,$Address,[ValidateSet('Link','Facts','Submit','Receipt','Projects','Lookup')][string]$Operation,$Delivery) {
     # Private owner helper: only a durable Prepared->Sending winner may request Submit.
     # Production routing cannot be configured; fixtures exercise parser/handler separately.
-    foreach ($field in 'projectId','externalLinkId') {
+    foreach ($field in $(if ($Operation -ceq 'Projects') { @() } elseif ($Operation -ceq 'Lookup') { @('projectId') } else { @('projectId','externalLinkId') })) {
         $id=[guid]::Empty
         if ($Address.$field -isnot [string] -or ![guid]::TryParseExact($Address.$field,'D',[ref]$id) -or $id -eq [guid]::Empty) { throw 'CorrectionAddressInvalid' }
     }
@@ -186,6 +186,8 @@ function Invoke-WishCorrectionHttp($Phase,$Address,[ValidateSet('Link','Facts','
     $request=$null;$response=$null;$stream=$null;$buffer=$null
     try {
         $path="/api/plugins/development-chat/projects/$($Address.projectId)/external/links/$($Address.externalLinkId)"
+        if ($Operation -ceq 'Projects') { $path='/api/projects' }
+        if ($Operation -ceq 'Lookup') { $path="/api/plugins/development-chat/projects/$($Address.projectId)/external/existing-link?directory=$([uri]::EscapeDataString($Address.originalWorktree))&sessionId=$([uri]::EscapeDataString($Address.originalSession))" }
         if ($Operation -ceq 'Facts') { $path+='/workturn-facts' }
         if ($Operation -in @('Submit','Receipt')) {
             $id=[guid]::Empty

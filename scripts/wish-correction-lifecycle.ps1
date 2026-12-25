@@ -21,6 +21,20 @@ function Assert-WishCorrectionOriginalGuards([switch]$Admission) {
         $old=$task.ResumeDelivery
         if ($old.state -isnot [string] -or $old.state -cnotin @('Sent','NotSent') -or $old.id -isnot [string] -or $old.id -cnotmatch '\Amsg_\S+\z' -or $old.blockId -isnot [string] -or $old.blockId -cnotmatch '\A[a-f0-9]{32}\z') { throw 'CorrectionOriginalDeliveryUnknown' }
     }
+    Assert-WishOriginalOperations
+    if ($Admission) {
+        if (@($items|Where-Object {$_.Id -ne $task.Id -and $_.Session -ceq $Session}).Count) { throw 'CorrectionSessionAlreadyOwned' }
+        $active=@($items|Where-Object {$_.Status -ceq 'active' -and $_.Id -ne $task.Id})
+        $resourceWaits=@($items|Where-Object {$_.Id -ne $task.Id -and $_.Status -ceq 'blocked' -and $_.Block.kind -cin @('build-test.lock','todograph-update.lock')})
+        if ($active.Count+$resourceWaits.Count -ge 9) { throw 'CorrectionIssuedLimit' }
+        $slot=GetWishAdmissionSlot
+        if (!$slot -or ($task.Status -ceq 'active' -and $slot -cne $task.Agent)) { throw 'CorrectionSlotUnavailable' }
+        return $slot
+    }
+}
+# Shared proof, not shared admission: idle continuation also requires every command
+# to be terminal, so it cannot use a policy resolution as permission to repeat work.
+function Assert-WishOriginalOperations {
     foreach ($operation in @($task.LockOperations|Where-Object {$_})) {
         $kind=Split-Path $operation.lockPath -Leaf
         $allowed=@(foreach($base in @($root,$task.Worktree)){[IO.Path]::GetFullPath((Join-Path $base "artifacts/$kind"))})
@@ -46,15 +60,6 @@ function Assert-WishCorrectionOriginalGuards([switch]$Admission) {
             }
             if ((Get-WorkspaceLeaseState $path) -cne 'Free') { throw 'CorrectionOriginalLeaseUnknown' }
         }
-    }
-    if ($Admission) {
-        if (@($items|Where-Object {$_.Id -ne $task.Id -and $_.Session -ceq $Session}).Count) { throw 'CorrectionSessionAlreadyOwned' }
-        $active=@($items|Where-Object {$_.Status -ceq 'active' -and $_.Id -ne $task.Id})
-        $resourceWaits=@($items|Where-Object {$_.Id -ne $task.Id -and $_.Status -ceq 'blocked' -and $_.Block.kind -cin @('build-test.lock','todograph-update.lock')})
-        if ($active.Count+$resourceWaits.Count -ge 9) { throw 'CorrectionIssuedLimit' }
-        $slot=GetWishAdmissionSlot
-        if (!$slot -or ($task.Status -ceq 'active' -and $slot -cne $task.Agent)) { throw 'CorrectionSlotUnavailable' }
-        return $slot
     }
 }
 function Add-WishCorrectionEvent([string]$Target,[string]$Kind,[string]$EventId) {

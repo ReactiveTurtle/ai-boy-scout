@@ -1,6 +1,6 @@
 #requires -Version 7.5
 param(
-    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery')][string]$Action='list',
+    [ValidateSet('list','status','add','claim','bind','wait','resume','finish','review','block','check-block','observe-block','defer','cancel','prepare-resume','delivery','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery','continue-idle','continuation-status')][string]$Action='list',
     [string]$Reservation,
     [int]$Id, [string]$Title, [string]$Description, [string]$Status,
     [string]$Agent, [string]$Session=$env:OPENCODE_SESSION_ID,
@@ -14,7 +14,11 @@ param(
     [switch]$Json, [ValidateRange(1,100)][int]$Limit=20, [ValidateRange(0,100000)][int]$Offset=0
 )
 $ErrorActionPreference='Stop'
-if (($EnrollDeferredForAutoResume -and $Action -ne 'block') -or ($PSBoundParameters.ContainsKey('ExpectedHistoryCount') -and !$EnrollDeferredForAutoResume -and $Action -notin @('checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery'))) { throw 'ExpectedHistoryCount допустим для owner history/correction CAS или вместе с EnrollDeferredForAutoResume для block из deferred.' }
+if (($EnrollDeferredForAutoResume -and $Action -ne 'block') -or ($PSBoundParameters.ContainsKey('ExpectedHistoryCount') -and !$EnrollDeferredForAutoResume -and $Action -notin @('checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery','continue-idle'))) { throw 'ExpectedHistoryCount допустим для owner history/correction/idle CAS или вместе с EnrollDeferredForAutoResume для block из deferred.' }
+if ($Action -cin @('continue-idle','continuation-status')) {
+    $allowed=@('Action','Id','Session','Json')+$(if($Action -ceq 'continue-idle'){@('ExpectedHistoryCount','ExpectedRevision')}else{@('RequestId')})
+    if (@($PSBoundParameters.Keys|Where-Object {$_ -cnotin $allowed}).Count) { throw 'Idle continuation не принимает caller URL, Ready, text, binding, state или разрешение.' }
+}
 if ($PSBoundParameters.ContainsKey('AcceptIncompleteHistory') -and $Action -cne 'checkpoint-history') { throw 'AcceptIncompleteHistory допустим только для checkpoint-history.' }
 if ($Action -ceq 'checkpoint-history' -and @('Title','Description','Status','Agent','Reservation','DependsOn','EnrollDeferredForAutoResume','IdleMessage','DeliveryState','OperationPath','AcceptUnknownScope','ExpectedObsoleteDependency','CorrectionId','ProjectId','ExternalLinkId','ExpectedCorrection'|Where-Object {$PSBoundParameters.ContainsKey($_)}).Count) { throw 'Checkpoint не принимает новое состояние/identity/delivery или correction intent.' }
 if ($PSBoundParameters.ContainsKey('ExpectedCorrection') -and $Action -notin @('request-obsolete-correction','prepare-correction','correction-delivery')) { throw 'ExpectedCorrection допустим только для correction owner operations.' }
@@ -31,7 +35,7 @@ function GitAt($dir) {
 $root = [IO.Path]::GetFullPath((Split-Path (GitAt $PSScriptRoot rev-parse --path-format=absolute --git-common-dir)))
 $queue = Join-Path $root '.agent-work/wishes'
 [void][IO.Directory]::CreateDirectory($queue)
-if ($Json -and $Action -notin @('list','status','check-block','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery')) { throw 'JSON supports owner reads and typed operation responses.' }
+if ($Json -and $Action -notin @('list','status','check-block','lock-state','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback','checkpoint-history','request-obsolete-correction','prepare-correction','correction-delivery','continue-idle','continuation-status')) { throw 'JSON supports owner reads and typed operation responses.' }
 if ($Json) { [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } # Stable CLI transport, independent of the inherited Windows console code page.
 if ($Action -eq 'status') {
     # Release the existing registry lock before process/Task Scheduler reads.
@@ -109,7 +113,7 @@ try {
     }
     if ($Action -eq 'list') {
         $rows=@($items | Where-Object { (!$Status -or $_.Status -eq $Status) -and (!$Agent -or $_.Agent -eq $Agent) -and (!$Id -or $_.Id -eq $Id) } |
-            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,OperationReconciliations,OperationResolutions,OperationCallbackRecoveries,StateReason,History,HistoryCheckpoint,@{n='HistoryContinuity';e={Get-WishHistoryContinuity $_}},WaitReturnState,CorrectionIntent,CorrectionAdmission,CorrectionDelivery,CorrectionAttempts,@{n='Correction';e={Get-WishCorrectionProjection $_}},File)
+            Select-Object Id,Status,Agent,Title,Session,Description,Branch,Worktree,Commit,Block,ResumeDelivery,LockOperations,OperationReconciliations,OperationResolutions,OperationCallbackRecoveries,StateReason,History,HistoryCheckpoint,@{n='HistoryContinuity';e={Get-WishHistoryContinuity $_}},WaitReturnState,CorrectionIntent,CorrectionAdmission,CorrectionDelivery,CorrectionAttempts,@{n='Correction';e={Get-WishCorrectionProjection $_}},IdleContinuations,File)
         if ($Json) { ConvertTo-Json -InputObject $rows -Depth 32 -Compress -WarningAction Stop } else { $rows }
         return
     }
@@ -124,6 +128,7 @@ try {
     }
     $task=$items | Where-Object Id -eq $Id
     if (!$task) { throw 'Укажите существующий -Id' }
+    Assert-WishIdleAction $task $Action
     # Before lock-state/observe-block/delivery/question-return and every other early mutator.
     $originalTerminalEvidence=$Action -ceq 'lock-state' -and (Test-WishCorrectionOriginalTerminalEvidence $task $OperationPath $Session)
     Assert-WishCorrectionAction $task $Action -OriginalTerminalEvidence:$originalTerminalEvidence
@@ -152,11 +157,20 @@ try {
         # Called under registry.lock, including the early question-return path.
         # A historical task status cannot waive possible execution or delivery.
         Assert-WishCorrectionAction $task $Action
+        Assert-WishIdleAction $task $Action
         if ($task.ResumeDelivery.state -in @('Prepared','Sending','Unknown')) { throw 'Сначала сверьте исходную доставку: выполнение ещё возможно, слот нельзя освободить вслепую.' }
         if (($task.OperationResolutions -or $task.OperationCallbackRecoveries) -and ($task.Worktree -ne $tree -or $task.Branch -cne $branch -or (GitAt $tree branch --show-current) -cne $branch)) { throw 'Не совпадает исходный worktree или ветка решения владельца.' }
         foreach ($operation in @($task.LockOperations | Where-Object { $_.phase -in @('Executing','Delegating') })) {
             if (!(Test-WorkspaceReconciledTransition $task $operation $root)) { throw "Исходная команда выполняется либо её исход неизвестен. Выполните inspect-operation -Id $Id -Session $Session -RequestId $($operation.requestId). Для Quiescent — reconcile-operation; только для LegacyScopeIncomplete — resolve-interrupted; только для TerminalCallbackIncomplete — recover-terminal-callback. Решения требуют адресного согласия, ExpectedRevision, Reason и AcceptUnknownScope. Переход не останавливает процесс и не повторяет команду." }
         }
+    }
+    if ($Action -cin @('continue-idle','continuation-status')) {
+        . (Join-Path $PSScriptRoot 'wish-idle-continuation.ps1')
+        . (Join-Path $PSScriptRoot 'wish-correction-remote.ps1')
+        . (Join-Path $PSScriptRoot 'wish-correction-lifecycle.ps1')
+        $response=Invoke-WishIdleContinuation
+        if ($Json) { ConvertTo-Json -InputObject $response -Depth 32 -Compress -WarningAction Stop } else { $response }
+        return
     }
     if ($Action -ceq 'checkpoint-history') {
         foreach ($required in 'Id','Session','RequestId','ExpectedBlock','ExpectedHistoryCount','ExpectedRevision','AcceptIncompleteHistory','ApprovalReference','Reason') {
