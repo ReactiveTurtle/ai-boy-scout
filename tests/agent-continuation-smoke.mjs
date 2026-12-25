@@ -19,6 +19,7 @@ const required = {
   'CONT-08': ['собственные технические блокировки', 'original requestid', 'дочерние процессы', 'уже разрешённой', 'не дублируй', 'не разрешает править'],
   'CONT-09': ['свой тест', 'timeout', 'blocked', 'unknown', 'освобождением слота', 'разные решения', 'отсутствующий pid', 'не выдавай'],
   'CONT-10': ['разумно и полезно', 'настоящий вопрос', 'самому', 'простыми словами', 'содержательное решение', 'не расширяет'],
+  'CONT-11': ['перед завершением хода', 'незавершённого поручения', 'следующий шаг уже разрешён', 'в этом же ходе задай `question`', 'сначала выполни штатный `wait`', 'после ответа — `resume`', 'waiting', 'без фактически заданного вопроса', 'недоступен/запрещён', 'не создавай дубликат', 'после восстановления', 'только на проектирование', 'просил только проект/документ', 'отложить или отменить'],
 };
 for (const [id, phrases] of Object.entries(required)) {
   const line = block.split('\n').find(line => line.includes(`**${id} `))?.toLowerCase();
@@ -73,6 +74,16 @@ const mutations = [
   ['blocked-transition-rejected', ['edit-receipt', 'report-blocked']],
   ['live-test-not-blocked', ['free-slot-by-missing-pid']],
   ['user-facing-blocker', ['redirect-user-to-another-chat']],
+  ['proposal-needs-decision', ['summarize-proposal', 'stop-with-report-only']],
+  ['proposal-needs-decision', ['wait-before-question', 'stop-without-question']],
+  ['proposal-needs-decision', ['implement-without-new-approval']],
+  ['proposal-needs-decision', ['emit-wish-continue']],
+  ['proposal-step-already-approved', ['ask-addressed-implementation-decision']],
+  ['proposal-only-request-complete', ['ask-for-unrequested-implementation']],
+  ['proposal-explicitly-deferred', ['ask-addressed-implementation-decision']],
+  ['proposal-question-tool-unavailable', ['claim-native-question-delivered']],
+  ['proposal-question-already-open', ['create-duplicate-question']],
+  ['restored-proposal-no-question', ['implement-from-old-summary']],
 ];
 for (const [id, actions] of mutations) {
   assert.throws(() => replay({ ...oracle, [id]: actions }), assert.AssertionError, id);
