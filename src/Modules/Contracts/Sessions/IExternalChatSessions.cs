@@ -7,6 +7,24 @@ namespace ModuleContracts.Sessions;
 /// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
 public interface IExternalChatSessions
 {
+    /// <summary>Read-only preparation for ONE separately approved child of known NotSent, with every original step integrity-checked NotSent. Never creates an intent.</summary>
+    Task<ExternalInputWakeRetryCheck> CheckInputWakeRetryAsync(string consumer, Guid projectId, Guid linkId, string inputId, CancellationToken token) =>
+        Task.FromException<ExternalInputWakeRetryCheck>(new NotSupportedException("external-chat-input-wake-retry-v1 is not supported by this host."));
+    /// <summary>ONE addressed child attempt; preserves the original NotSent. Audit reference is not authorization. Unknown/partial effects never admitted.</summary>
+    Task<ExternalInputWakeRetry> RetryInputWakeAsync(string consumer, Guid projectId, Guid linkId, string inputId, ExternalInputWakeRetryRequest request, CancellationToken token) =>
+        Task.FromException<ExternalInputWakeRetry>(new NotSupportedException("external-chat-input-wake-retry-v1 is not supported by this host."));
+    /// <summary>Pure original child journal GET, never a native probe, retry, or implicit success from absence.</summary>
+    Task<ExternalInputWakeRetry> InputWakeRetryAsync(string consumer, Guid projectId, Guid linkId, string inputId, CancellationToken token) =>
+        Task.FromException<ExternalInputWakeRetry>(new NotSupportedException("external-chat-input-wake-retry-v1 is not supported by this host."));
+    /// <summary>Bounded pending input inspection. Does not deliver, change or start anything.</summary>
+    Task<ExternalQueuedInputs> QueuedInputsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
+        Task.FromException<ExternalQueuedInputs>(new NotSupportedException("external-chat-queued-input-v1 is not supported by this host."));
+    /// <summary>One addressed wake of an existing input, not a new prompt. Duplicate calls only return the original journal.</summary>
+    Task<ExternalInputWake> WakeInputAsync(string consumer, Guid projectId, Guid linkId, string inputId, ExternalInputWakeRequest request, CancellationToken token) =>
+        Task.FromException<ExternalInputWake>(new NotSupportedException("external-chat-queued-input-v1 is not supported by this host."));
+    /// <summary>Pure original journal GET; Unknown is never retried or inferred successful from absence.</summary>
+    Task<ExternalInputWake> InputWakeAsync(string consumer, Guid projectId, Guid linkId, string inputId, CancellationToken token) =>
+        Task.FromException<ExternalInputWake>(new NotSupportedException("external-chat-queued-input-v1 is not supported by this host."));
     /// <summary>Read-only fixed-profile comparison, NOT session facts/Ready/admission. No raw OpenAPI or native fallback.</summary>
     Task<ExternalChatContractInspection> InspectWorkTurnContractAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token) =>
         Task.FromException<ExternalChatContractInspection>(new NotSupportedException("external-chat-contract-inspection-v1 is not supported by this host."));
@@ -41,6 +59,28 @@ public sealed record ExternalChatPreview(string SessionId, string Title, string 
 }
 public sealed record ExternalChatLink(Guid LinkId, Guid ProjectId, ExternalChatPreview Session, DateTimeOffset ObservedAt);
 public sealed record ExternalChatMessages(Guid LinkId, JsonArray Messages, string? NextCursor, DateTimeOffset ObservedAt);
+public sealed record ExternalQueuedInput(string Id, string Kind, string Delivery, double Created, string Fingerprint, string Preview, bool PreviewTruncated);
+public sealed record ExternalQueuedInputs(Guid ProjectId, Guid LinkId, string SessionId, string Directory, string NativeState,
+    string Revision, ExternalTerminalBoundary Terminal, IReadOnlyList<ExternalQueuedInput> Items, DateTimeOffset ObservedAt)
+{
+    public string Contract => "external-chat-queued-input-v1";
+}
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed record ExternalInputWakeRequest(string ExpectedRevision);
+public sealed record ExternalInputWake(Guid ProjectId, Guid LinkId, string SessionId, string InputId, string Revision, string State, string Code, DateTimeOffset ObservedAt)
+{
+    public string Contract => "external-chat-input-wake-v1";
+}
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed record ExternalInputWakeRetryRequest(string ExpectedOriginal, string ExpectedRevision, string ApprovalReference);
+public sealed record ExternalInputWakeRetryCheck(string ExpectedOriginal, string ExpectedRevision, bool Ready, string Code, DateTimeOffset ObservedAt)
+{
+    public string Contract => "external-chat-input-wake-retry-v1";
+}
+public sealed record ExternalInputWakeRetry(ExternalInputWake Original, ExternalInputWake Attempt, string ApprovalReference)
+{
+    public string Contract => "external-chat-input-wake-retry-v1";
+}
 public sealed record ExternalChatSend(Guid RequestId, Guid LinkId, string Text, string State, string? Error, long? DecisionId, bool DecisionUndelivered);
 
 /// <summary>Detached presence only; diagnostic codes never contain native request content.</summary>

@@ -63,6 +63,201 @@ node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-answer-ui artifacts/m
 node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-answer-retry artifacts/my-staged-package artifacts/my-answer-ui
 ```
 
+## Сохранение прокрутки — №41 (0.3.9)
+
+Владелец — существующий OpenCode `boy-scout-wishes`, источник по-прежнему
+`opencode/plugins/wishes`; перенос №38 и сортировка времени ответа №40 сюда
+не входят. Host, controller/FIFO/owner, период опроса и порядок групп не меняются.
+
+На неизменённой установленной0.3.8 воспроизведено: настоящая мышь прокрутила
+native список к №57–52, затем refresh вернул №60–55 к оставшейся выбранной №60.
+Причина — Sidebar effect прокручивал выбранную строку при любой публикации
+состояния, а не только при явной навигации. Evidence: `wish41-baseline-r5`;
+ранние попытки с ошибками test helper не доказывают воспроизведение.
+
+Плагин использует публичные OpenTUI0.8.1 `anchor`/`afterLayout` для сохранения
+читаемой строки до/после обновления. Если выбранная задача вне экрана, якорь —
+первая видимая задача, не прежнее выделение. Явные ↑↓/смена фильтра используют
+`scrollChildIntoView`; после повторного открытия восстанавливается сохранённое
+место чтения, а не внеэкранное выделение. Только первое открытие без сохранённого
+места показывает выбранную задачу. Обычный poll этот путь не вызывает.
+Выбор по ID и обычная прокрутка мышью сохраняются. Якорь
+освобождается после layout и при dispose. При keyed-перестановке native-якорь
+может завершиться на временном detach: afterLayout дополнительно восстанавливает
+тот же ID и относительную строку по окончательной геометрии, до paint. Колесо,
+нажатие на свободную область/scrollbar, явная навигация и новая публикация отменяют прежнее
+отложенное восстановление. Никаких обходов host tree/DOM, новых
+зависимостей, отключения refresh или заморозки данных нет.
+
+Сохраняемые runners через `invoke-verify.ps1` со своим SessionId (при вызове
+canonical wrapper из main явно установить рабочий каталог своего worktree):
+
+```powershell
+node tests/OpenCodeWishes/scroll-position-tui.mjs artifacts/my-scroll-proof artifacts/my-immutable-package artifacts/original-owned-proof
+# Только после адресно разрешённой установки, read-only production UI:
+node tests/OpenCodeWishes/scroll-position-installed.mjs artifacts/my-installed-scroll-proof ses_existing_owned artifacts/my-immutable-package
+```
+
+Первый runner использует настоящий maximized native TUI с owned projection,
+физическое колесо и клавиши; повтор использует прежние repo/session без prompt.
+Проверяет середину/конец, ручной и автоматический refresh, добавление строк и
+смену статуса/порядка, сохранение выбора, явный возврат к началу и клик подробностей.
+Уточнение пользователя к №41: проверяет настоящее закрытие через публичный
+`session.sidebar.toggle` и повторное открытие `/wishes`, два раза из середины
+и после обновления конца списка. Сравнивает видимые ID и экранное смещение
+первого заголовка; это не blur, не подмена DTO и не закрытие только подробностей.
+Installed runner также дополнен закрытием/открытием в середине и конце.
+Физические события ограничены собственным foreground-окном; guards не ослаблены.
+`terminal.ps1` запускается только отдельным `pwsh -NoProfile -File` процессом
+(как делают Node-runners), не через `&` внутри verifier: AttachConsole/FreeConsole
+меняют консоль вызывающего процесса. Прямой вызов теперь получает явный отказ
+до AttachConsole. Положительный отдельный `-File` и отрицательный in-process
+пути проверены инертным Process probe без AttachConsole и управления окнами.
+Unit tests или frame assertions без просмотра настоящих PNG не считаются UI PASS.
+Общий reload/restart OpenCode/dispatcher/workers и push не выполняются.
+
+Проверенный immutable пакет: `wish41-resumed-package-r1`, версия0.3.9,
+fingerprint `47f585ef053399b745713bd5ccfcb4ab99acdee7d414b4e8b3e2d9d26b32a821`.
+39 тестов плагина,23 helper safety/entrypoint tests, TSX/build PASS.
+Оба полных native suites PASS (`wish41-reopen-native-dpi-r1`,
+`wish41-reopen-done-dpi-r1`): середина/конец, ручной и автоматический poll,
+добавление/перестановка, выбор по ID, клавиатура и физическая мышь, переход в Done,
+подробности, ошибка чтения и восстановление. Шесть реальных PNG просмотрены;
+наблюдения — `wish41-resumed-visual-review.json`. Исправлен DPI test helper:
+логическая ширина/высота шрифта приводится к физическим координатам окна;
+перед вводом проверяются фактическая console grid и остаточные отступы.
+Окно/viewport не меняются, focus/ownership guards сохранены.
+
+Отдельный собственный read-only font probe ошибочно вызвал console-helper в
+процессе verifier; FreeConsole помешал его финальной Git/owner-публикации.
+Original request `4c6314e8efdd47c1acdd00a78789c9f6`: receipt Completed/0,
+registry ранее Executing. №43 выполнил адресное восстановление завершающей записи:
+`transitionBasis=TerminalCallbackOwnerDecision`, `historicalScopeProven=false`.
+Исходная команда не повторялась, outcome/receipts не переписывались. Подробный
+исторический контекст — `.agent-work/tasks/wish-000041/index.md`.
+
+### Уточнение: закрыть и повторно открыть список
+
+Пользователь явно выбрал «После повторного открытия» и «Дополнить №41»;
+это не новая задача/исполнитель и не разрешение на восстановление/установку.
+Устранён найденный источник неверного поведения: каждый новый
+scrollbox больше не получает безусловный `revealSelection`.
+
+Последний отрисованный viewport сохраняется внутри текущего TUI-плагина отдельно
+по исходному каталогу, native sessionID и фильтру: ID пересекающих экран строк,
+их относительные смещения и абсолютный offset для fallback. Public `renderAfter`
+сохраняет геометрию даже если при dispose дочерние renderables уже уничтожены;
+`afterLayout` восстанавливает первое сохранившееся видимое ID до paint. При
+неполной пагинации/ошибке чтения целевой anchor сохраняется для retry; при полном
+удалении прежних видимых ID используется native-clamped offset, не другая
+выбранная задача. Пользовательская навигация/колесо отменяют отложенное
+восстановление. Cache ограничен32 контекстами и32видимыми anchors на контекст;
+запись использует поиск по геометрии, а не полный обход истории на каждом кадре.
+Cache не содержит DTO/renderables, не хранится в реестре очереди и не обещает
+сохранение после перезапуска TUI/перезагрузки плагина. Controller выбора по ID,
+сортировка, owner/FIFO и период обновления не менялись.
+
+Описанные выше проверки относятся именно к этой правке: native close/open дважды
+в середине и один раз в конце подтвердили прежний первый видимый ID и его точное
+экранное смещение. Штатный installer установил0.3.9 в23:36:11Z24Dec2026 по
+QUEUE-UPDATE-01: original0.3.8 fingerprint, stage и source/stage bytes проверены
+под deployment/build locks. Receipt — `wish41-installed039-receipt.json`;
+original update `e8dafbbd344f49029c8054ff4ea95c95`, child
+`f053d231a7d24167a9a41169c109bc5f`, оба Completed/0. Это не повтор установки.
+Installed production proof `wish41-installed039-rpc-r1` и
+`wish41-installed039-native-r1` PASS (operation
+`3722105e46174f96b41a9f2af298c8c8`, Completed/0): actual status/detail RPC,
+location binding/foreign refusal, ручной и автоматический poll, середина/конец,
+реальное закрытие/повторное открытие и явная клавиатурная навигация.
+Все восемь настоящих PNG просмотрены: прежние видимые задачи и положение
+сохраняются; закрытая панель действительно отсутствует, возврат к началу доступен.
+Production-задачи не менялись, promptsSent=0. Уже открытые клиенты проверяются
+отдельно; новая проверочная CLI не доказывает применение обновления во всех окнах.
+
+Инвентаризация уже открытого WindowsTerminal12932 в23:44:26Z
+(`wish41-existing-tabs-r1`, operation `c1058f922d154b4f8816d1b0d5b36168`)
+обнаружила шесть OC-вкладок. Вкладка `Wish 42: Восстановить SQLite native…`
+показывает очередь, группы, фильтр «Все» и поэтапную историю. Inspector не
+подтверждает версию TUI-кода и не проверяет в ней прокрутку; **применение0.3.9 в
+этой прежней вкладке не подтверждено**. Остальные пять вкладок не показывают
+очередь и не подтверждены как затронутые проекты. Второй Terminal41324 также не
+проверен в foreground. Исходная вкладка восстановлена, input/reload/restart не
+выполнялись. Обновление не объявляется проверенным во всех старых клиентах.
+
+Сохранённые receipts, package, native/RPC proof и PNG находятся вне удаляемого
+worktree: `D:/Projects/boy-scout/artifacts/wish41-final-039/`. Повтор установленного
+сценария (из основной копии; существующая собственная sessionID, новый output):
+
+```powershell
+./scripts/invoke-verify.ps1 -SessionId '<свой-session-id>' -Command 'node tests/OpenCodeWishes/scroll-position-installed.mjs artifacts/my-new-installed-proof ses_existing_owned artifacts/wish41-final-039/wish41-resumed-package-r1'
+```
+
+## Операции Unknown — №29: установленный host 0.3.8
+
+Существующий `boy-scout-wishes` предоставляет inspect исходной операции и отдельное
+адресное решение `InterruptedUnknown`. Перед использованием — свежие capability,
+owner/identity и guards, исходный request ID и контракт
+[сверки операций](wishes-operation-reconciliation.md). Историческое решение владельца
+не доказывает quiescence или успех исходной команды: `transitionEligible=false`
+может сосуществовать с `transitionAllowed=true` / `OwnerResolution` и
+`historicalScopeProven=false`. Для записи нужно отдельное явное решение человека;
+после неизвестного ответа проверяют исходный ID, не повторяют POST или команду.
+Ранее принятые решения по №16/21/24 не воспроизводить.
+
+Raw owner до CLI принимает только предусмотренные ключи: для inspect `directory`,
+`taskId`, `requestId`, для resolve дополнительно `expectedRevision`, `reason`,
+`acceptUnknownScope`, `confirmed`. ID — 32 lowercase hex, revision — 64 lowercase
+hex. Host schema проверяет типы и длины, но не hex pattern: в проверенном host
+неверный тип/длина дают `rpc.invalid_input`, а nonhex правильной длины — отказ
+owner. Дополнительные поля inspect в данном прогоне либо отклоняются, либо дают
+полностью тот же смысл результата кроме `checkedAt`; где именно произошла
+нормализация, не установлено. Это не доказательство wire-level strict rejection.
+
+Actual FULL038: `artifacts/wish29-full038-runtime-01/result.json`, журнал
+`artifacts/wish29-full038-runtime-01/journal.json`, независимая сводка
+`artifacts/wish29-full038-runtime-01-review.md` и
+`artifacts/wish29-full038-runtime-01-negative-proof.json`; original receipt
+`artifacts/wish29-full038-runtime-01-terminal-receipt.json` — request
+`a453582f41304b41b56fcbdcc47375f6`, Completed/0. Все 18 негативных resolve
+имели сохранённый до RPC intent и ноль событий; кроме специально неверных revision
+использовалась заведомо устаревшая revision. Задача и receipt не изменились.
+Ровно одно положительное решение — на собственной инертной fixture-операции
+`84ef910a429741b9ba716b1d9758261a`, с canonical owner session; original command
+не выполнялась, History и receipt сохранены, outcome остаётся Unknown. OWN config
+lease удалён; GLOBAL и 87 проверенных input hashes не изменились.
+
+Проверен установленный immutable 0.3.8 с fingerprint
+`c0c429d5f3a81088dbcce9a7a6612d06eb32843ebba9411a42231eb45e8ea678`;
+его owner/RPC/index совпали с проверенным 0.3.6 после только CRLF-нормализации.
+Рабочий source fingerprint `b05d64a9c659bfe9ca9af8eaeb90de78087850e68587e6f38183284317043927`
+не равен установленному: выпуск всех его байтов как 0.3.8 не утверждается.
+Установки или рестарта в этом прогоне не было; старые 0.3.6/0.3.5/0.3.4 сохранены.
+UI для этого среза человеком исключён из gate и остаётся **непроверенным**;
+применение во всех остальных клиентах также не подтверждено.
+
+Сохраняемый FULL runner имеет default target `036`, `--target=038` выбирается явно.
+Пример ниже — **историческая точная команда**, не инструкция повторить принятое
+решение или автоматическая диагностика. Новый полный прогон создаёт OWN fixture и
+записывает одно решение: нужны новое адресное разрешение человека, новый output и
+свежая проверка владельца, baseline, guards и service identity. Не запускать его
+как продолжение этого прогона и не выполнять npm setup ради него.
+
+```powershell
+pwsh -NoProfile -File scripts/invoke-verify.ps1 -SessionId wish29-independent-verify-91b7e6ac -Command 'node tests/OpenCodeWishes/operations-installed-rpc.mjs artifacts/wish29-full038-runtime-01 C:/Users/denis.aktuganov/AppData/Local/boy-scout-opencode/wishes/0.3.8-c0c429d5f3a81088/release.json --acknowledge-discovery-before-origin-check-and-redirects --target=038; if ($LASTEXITCODE -ne 0) { throw "FULL038 host proof failed; STOP, no replay" }'
+```
+
+Runner использует существующий официальный SDK 2.2.7 и публичный `Service.discover`,
+не `ensure` и не запуск сервиса. В этом разрешённом прогоне managed discovery мог
+выполнить health до проверки origin и следовать redirects; это не гарантия origin
+до health и не разрешение другим агентам. Явное подтверждение этой границы обязательно;
+URL `http://127.0.0.1:28894`, PID 220636 и версия 2.2.7 закреплены как identity
+именно этого прогона, не постоянные значения. Не логировать секреты, не повторять
+POST. Snapshot пяти committed CLI файлов сверяется с source и canonical до копирования;
+сохраняются ancestor/common-Git и прочие owner guards. Перед каждым resolve нужен
+durable intent; при неопределённости или ошибке включается STOP без повтора, известный
+ACK сохраняется отдельно от Unknown. Прежняя unidentified offline-попытка без ID
+остаётся Unknown и не переименовывается в результат этого прогона.
+
 ## Done в основном списке последними — №26 (0.3.8)
 
 Владелец — тот же проектный OpenCode `boy-scout-wishes`; TodoGraph и dispatcher
@@ -297,6 +492,69 @@ Fixtures только собственные; реальные Unknown-кома�
 проверку обоих изменений. До неё №22 не завершать, отдельный пакет не ставить,
 не создавать обратную зависимость №22→№29 и не менять барьер/статус №29 за владельца.
 Сохранённые runners/предыдущий незасчитанный sidebar proof описаны ниже.
+
+## Единый candidate 0.3.5: операции №29 и зависимости №22
+
+Это source candidate существующего глобального OpenCode-плагина `boy-scout-wishes`
+из `opencode/plugins/wishes`, не новый плагин и не TodoGraph host. Проверенный source
+HEAD `427cddbd` включает source №22 `e6166fb` и guard `cd2640`, сохраняя активацию
+№34. Последнее подтверждённое GLOBAL-состояние — 0.3.4 `ef1fe7cf8f474fe4`;
+combined 0.3.5 не установлен и не признан готовым. №22 остаётся deferred до
+проверки установленного общего результата, не done.
+
+В исходниках подробности выбранной задачи показывают original UUID и команду,
+Unknown и историческое решение с предупреждением: история не является свежим
+допуском. `i` запрашивает свежий inspect исходной операции; при нескольких операциях
+сначала выбирается UUID. При доступном `LegacyScopeIncomplete` клавиша `e` задаёт
+непустую причину до 2000 символов, `c` открывает подтверждение именно этой задачи,
+UUID, команды и причины с принятием неизвестного scope; отмена не отправляет запись.
+Исход остаётся Unknown, не PASS и не Quiescent. Решение не останавливает процессы,
+не повторяет команду, не меняет статус задачи и не отправляет prompt. При
+неподтверждённом ответе записи доступна только проверка того же исходного ID;
+повтор записи запрещён, даже если решение пока не найдено.
+
+Typed RPC `inspectOperation` и `resolveInterrupted` адресуют canonical owner, а не
+принимают caller session: проверяются location/root, задача, сохранённая session,
+worktree/branch и original request. Возможности owner проверяются заново; перед
+записью выполняется свежий inspect и сравнивается `expectedRevision`, окончательные
+guards проверяются canonical owner атомарно. Один общий слот inspect/decision на
+репозиторий не имеет очереди ожидания; при занятости следует дождаться результата
+и повторить чтение. Полный контракт и ограничения —
+[wishes-operation-reconciliation](wishes-operation-reconciliation.md). Исторические
+`dependsOn` сохраняются отдельно от свежих `pendingIds`/`integratedIds`; last-good
+остаётся историческим, а Ready не означает начало исполнения.
+
+Сохранённые свидетельства, а не новый запуск: 30 Node tests, TSX parse и build —
+`a66d3c3bde3e437bb7e57ae857906e0b` Completed/0; actual SDK 2.2.7 import и собственный
+owner→CLI fixture — `f0f6145bc39b4c6084776f9cc9b483bf` Completed/0, одно решение
+Unknown и неизменный original receipt. Runtime-safety helper — 10/10,
+`e75fd5e003c14384b146be0d6186dab8` Completed/0; production/test review PASS,
+четыре P2 замечания закрыты. Это не полный `tsc`, не actual host RPC/schema,
+не native UI PASS и не проверка установленного 0.3.5. Native r1 показал диалоги
+причины и подтверждения с отменой, но ввод `y` не завершил подтверждение и resolve
+не было. R2/R3 завершились отказом foreground guard до ввода и PNG после одной
+renderer assertion; собственные клиенты закрыты. Реальных resolve и повторов
+Unknown-команд не было. Прежний пустой sidebar — историческое наблюдение
+`BSR-a829fa3899958ff0821b40d4f30225a3`, не установленная причина этого отказа.
+
+Для оставшейся native-проверки сохранён runner через `scripts/invoke-verify.ps1`
+со своим SessionId: `node tests/OpenCodeWishes/operations-tui.mjs <NEWoutput> artifacts/wish29-native-91b7e6ac-r1`.
+Он использует только существующую пустую fixture session
+`ses_d70d554aaffemgV5aCNf8DOtvl`, без создания новой. Перед продолжением нужны
+свежие подтверждения отсутствия точных предыдущих r2/r3 клиентов, native ID и
+location, пустых сообщений/pending, idle, WTS/foreground и owner guards. Проверки
+кода не заменяют визуальный UI PASS. `operations-host-rpc` — preinstall fixture probe,
+остановленный duplicate ID, не готовый postinstall runner; полная изоляция private
+host не установлена.
+
+Решение человека «Перенести после обновления» (`artifacts/wish29-posthost-approval.md`):
+после PASS оставшихся preinstall native UI проверок и свежей проверки baseline,
+ownership и guards допускается одно ранее согласованное GLOBAL обновление 0.3.4 →
+combined 0.3.5; actual host RPC/schema проверяется **сразу после него**. При ошибке
+posthost остановиться, сохранить свидетельства и обе immutable версии, сообщить о
+непроверенной установке; автоматические повтор, rollback и restart запрещены.
+Отдельный candidate №22 `0.3.5-e3d85e6c64cfe8f0` не устанавливать. Этот текст не
+является новым разрешением на выпуск или принятием результата человеком.
 
 ## Актуальные ожидаемые зависимости — №22 (candidate0.3.5)
 

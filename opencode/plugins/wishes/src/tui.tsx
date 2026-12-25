@@ -1,5 +1,5 @@
 import { Plugin } from '@opencode/plugin/tui';
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import deployment from '../deployment.json';
 import { Wishes } from './rpc.mjs';
 import { createQueueController, taskStatus, blockSummary, dependencyObservation, taskGroups, nativeConfirmed } from './tui-controller.mjs';
@@ -14,9 +14,14 @@ export function setupQueueUi(ctx) {
   // not a guessed directory or another registry of tasks/sessions.
   const root = String(ctx.options.repositoryRoot ?? deployment.repositoryRoot);
   const [state, setState] = createSignal<any>();
+  const preserveViews = new Set<() => void>();
+  // Presentation state only: survives a Sidebar remount in this TUI, not a
+  // second task store or an unbounded history of renderables/DTOs.
+  type Viewport = { scrollTop: number, anchors: { id: number, top: number }[] };
+  const viewports = new Map<string, Viewport>();
   const controller = createQueueController({
     call: (method, input, options) => ctx.client.rpc(Wishes)[method](input, options),
-    changed: value => setState(value),
+    changed: value => { untrack(() => { for (const preserve of preserveViews) preserve(); }); setState(value); },
     openSession: sessionID => {
       if (!ctx.ui.tabs.focus(sessionID)) ctx.ui.router.navigate({ type: 'session', sessionID });
     },
@@ -65,20 +70,100 @@ export function setupQueueUi(ctx) {
   function Sidebar(props: { sessionID: string }) {
     let list: any, ownBox: any;
     const rowNodes = new Map<number, any>();
-    onCleanup(() => { if (queueBox === ownBox) queueBox = undefined; });
+    let releaseAnchor: (() => void) | undefined;
+    let restoring = false, savedView: Viewport | undefined;
+    const viewKey = () => {
+      const directory = ctx.data.session.get(props.sessionID)?.location?.directory;
+      return directory ? JSON.stringify([directory, props.sessionID, state().filter]) : undefined;
+    };
+    const cancelAnchor = () => { releaseAnchor?.(); releaseAnchor = undefined; };
+    const takeControl = () => { restoring = false; savedView = undefined; cancelAnchor(); };
+    const rememberView = () => {
+      if (restoring || !list || list.isDestroyed) return;
+      const ids = rowIds(), top = list.viewport.screenY, bottom = top + list.viewport.height;
+      // Geometry is in row order. Find the first intersecting row without
+      // scanning the complete history on every wheel/frame.
+      let low = 0, high = ids.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1, node = rowNodes.get(ids[mid]);
+        if (node && node.screenY + node.height <= top) low = mid + 1;
+        else high = mid;
+      }
+      const anchors: Viewport['anchors'] = [];
+      for (let index = low; index < ids.length && anchors.length < 32; index++) {
+        const node = rowNodes.get(ids[index]);
+        if (!node || node.isDestroyed || node.screenY >= bottom) break;
+        if (node.height > 0) anchors.push({ id: ids[index], top: node.screenY - top });
+      }
+      if (!anchors.length) return; // A transient empty/loading frame is not a new reading position.
+      const key = viewKey();
+      if (!key) return;
+      viewports.delete(key);
+      viewports.set(key, { scrollTop: list.scrollTop, anchors });
+      if (viewports.size > 32) {
+        const oldest = viewports.keys().next().value;
+        if (oldest !== undefined) viewports.delete(oldest);
+      }
+    };
+    const restoreView = () => {
+      if (!restoring || !list || list.isDestroyed) return;
+      if (!savedView) { revealSelection(); return; }
+      const anchor = savedView.anchors.find(item => {
+        const node = rowNodes.get(item.id);
+        return node && !node.isDestroyed;
+      });
+      // Pagination may not have reached the saved task yet. A partial failure
+      // also retains this target for retry, not a clamped first-page position.
+      if (!anchor && (state().loading || state().data?.loaded < state().data?.total)) return;
+      const previous = savedView;
+      takeControl();
+      if (anchor) {
+        const node = rowNodes.get(anchor.id);
+        list.scrollBy(node.screenY - list.viewport.screenY - anchor.top);
+      } else list.scrollTo(previous.scrollTop); // All visible IDs removed: native clamps, no invented selection.
+    };
+    const preserve = () => {
+      if (!list || list.isDestroyed) return;
+      if (restoring) { list.afterLayout(restoreView); return; }
+      // These memoized IDs still describe the painted state; the controller
+      // already holds its next DTO/order when it invokes changed().
+      const current = rowIds();
+      const inView = node => node && node.screenY < list.viewport.screenY + list.viewport.height &&
+        node.screenY + node.height > list.viewport.screenY;
+      // The reader may have wheeled away from selection. Hold what they are
+      // reading, not an offscreen selected row. Only our own nodes are inspected.
+      const selected = rowNodes.get(current[state().selected]);
+      const node = inView(selected) ? selected : current.map(id => rowNodes.get(id)).find(inView);
+      if (!node) return;
+      const id = current.find(id => rowNodes.get(id) === node);
+      const top = node.screenY - list.viewport.screenY;
+      cancelAnchor();
+      const release = releaseAnchor = list.anchor(node);
+      list.afterLayout(() => {
+        // A keyed Solid reorder can temporarily detach the node, ending its
+        // native anchor. Restore by ID against the final layout before paint.
+        // Explicit navigation or a newer publication cancels this callback.
+        if (releaseAnchor !== release) return;
+        release(); releaseAnchor = undefined;
+        const current = rowNodes.get(id);
+        if (current && !current.isDestroyed) list.scrollBy(current.screenY - list.viewport.screenY - top);
+      });
+    };
+    preserveViews.add(preserve);
+    onCleanup(() => { preserveViews.delete(preserve); takeControl(); if (queueBox === ownBox) queueBox = undefined; });
     const visible = () => scope()?.sessionID === props.sessionID;
     createEffect(() => {
       const current = rows();
       for (const id of rowNodes.keys()) if (!current.some(task => task.id === id)) rowNodes.delete(id);
-      const task = current[state().selected];
-      if (!task || !list) return;
-      // Geometry belongs only to our renderables; never inspect host structure.
-      const node = rowNodes.get(task.id);
-      if (!node) return;
-      const top = node.screenY - list.viewport.screenY;
-      if (top < 0) list.scrollBy(top);
-      else if (top + node.height > list.viewport.height) list.scrollBy(top + node.height - list.viewport.height);
     });
+    const revealSelection = () => {
+      takeControl();
+      const id = controller.selected()?.id;
+      // Native nearest scrolling reapplies after layout, including reordering
+      // and variable-height rows. Polling alone never invokes selection reveal.
+      if (id != null && list && !list.isDestroyed) list.scrollChildIntoView(`wish-${id}`);
+    };
+    const move = delta => { controller.move(delta); revealSelection(); };
     createEffect(() => {
       if (!visible()) return;
       const detach = controller.attach('summary'); onCleanup(detach);
@@ -87,25 +172,26 @@ export function setupQueueUi(ctx) {
       const value = await ctx.ui.dialog.select({ title: 'Показать задачи', current: state().filter,
         options: [{ title: 'Все задачи', value: 'all' }, { title: 'Текущие', value: 'current' },
           ...Object.entries(taskStatus).map(([value, title]) => ({ title, value }))] });
-      if (value) controller.filter(value);
+      if (value) { controller.filter(value); revealSelection(); }
       queueBox?.focus();
     };
     ctx.keymap.layer(() => ({ enabled: () => visible() && !!ownBox, target: () => ownBox, commands: [
-      { id: 'boy-scout-wishes.down', bind: 'down', run: () => controller.move(1) },
-      { id: 'boy-scout-wishes.up', bind: 'up', run: () => controller.move(-1) },
+      { id: 'boy-scout-wishes.down', bind: 'down', run: () => move(1) },
+      { id: 'boy-scout-wishes.up', bind: 'up', run: () => move(-1) },
       { id: 'boy-scout-wishes.enter', bind: 'enter', run: showDetails },
       { id: 'boy-scout-wishes.filter', bind: 'a', run: filter },
       { id: 'boy-scout-wishes.refresh', bind: 'r', run: () => void controller.refresh() },
       { id: 'boy-scout-wishes.blur', bind: 'escape', run: () => queueBox?.blur() },
     ] }));
     return <Show when={visible()}><box ref={node => { ownBox = queueBox = node; }} focusable={true} flexDirection="column" marginTop={1}
-      onMouseDown={() => queueBox?.focus()}>
+      onMouseDown={() => { takeControl(); queueBox?.focus(); }}>
       <text fg={text}><b>Очередь задач</b></text>
       <Show when={state().data} fallback={<text fg={state().error ? errorColor : muted}>{state().error || '◌ Чтение очереди'}</text>}>
         <text fg={muted}>{`Проверено ${new Date(state().data.observedAt).toLocaleTimeString()}`}</text>
         <text fg={muted}>В группах: старые ответы выше</text>
         <text fg={info} onMouseDown={event => { event.stopPropagation(); void filter(); }}>{`Фильтр: ${state().filter === 'current' ? 'Текущие' : state().filter === 'all' ? 'Все' : taskStatus[state().filter]} · a`}</text>
-        <scrollbox ref={node => { list = node; }} height={22} focusable={false}>
+        <scrollbox ref={node => { list = node; const key = viewKey(); savedView = key ? viewports.get(key) : undefined; restoring = true; node.afterLayout(restoreView); }} height={22} focusable={false}
+          renderAfter={() => untrack(rememberView)} onMouseScroll={takeControl}>
           <Show when={!rows().length}><text fg={muted}>{state().loading ? '◌ Чтение истории очереди' : 'Нет задач. Смените фильтр.'}</text></Show>
           <For each={rowIds()}>{(id, index) => { const task = () => taskById().get(id); return <box ref={node => { rowNodes.set(id, node); }} id={`wish-${id}`} flexDirection="column">
             <Show when={index() === 0 || group(rows()[index() - 1]) !== group(task())}>

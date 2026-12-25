@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using GitWorkspaces;
 using Microsoft.Data.Sqlite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -20,6 +21,7 @@ using TodoGraph.Application.Projects;
 using TodoGraph.Plugins.Host;
 
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOY_SCOUT_VERIFY_SESSION"))) throw new Exception("Use invoke-verify.ps1.");
+if (args is ["--admission"]) { await AdmissionChecks.Run(); return; }
 if (args is ["--inspect-own", var inspectDirectory]) { await NativeInspection.Run(inspectDirectory); return; }
 if (args is ["--cleanup-own", var cleanupDirectory]) { await NativeInspection.Run(cleanupDirectory, true); return; }
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(7)); var token = deadline.Token;
@@ -35,6 +37,7 @@ WebApplication Build()
 {
     var builder = WebApplication.CreateBuilder(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Logging.SetMinimumLevel(LogLevel.Warning);
     builder.Services.AddSessionManagement(Path.Combine(output, "test.db"));
+    builder.Services.AddGitWorkspaces();
     builder.Services.AddSingleton<IProjectRepository>(host); builder.Services.AddSingleton<IPluginProjectAvailability>(host); builder.Services.AddSingleton<IPluginProjectContext>(host);
     builder.Services.AddSingleton<IPluginProjectSettings>(host); builder.Services.AddSingleton<IGitWorkspaceRegistry>(host); builder.Services.AddSingleton<IGitWorktreeSummaryReader>(host);
     builder.Services.AddScoped<IUserChatContext, UserChatContext>(); builder.Services.AddSingleton<IInboxChoiceRequests>(inbox);
@@ -47,8 +50,12 @@ WebApplication Build()
     app.MapGet("/api/inbox/entries", () => new { items = Array.Empty<object>(), sourceErrors = Array.Empty<string>() });
     app.MapGet("/fixture/counts", () => new { native.NewSessions, native.Creates });
     app.MapPost("/fixture/next-create-loss", () => { native.LoseNextResponse = true; return Results.Ok(); });
-    var ui = Path.GetFullPath("src/TodoGraph.Api/wwwroot"); app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(ui) });
-    app.MapFallback((HttpContext context) => context.Request.Path.StartsWithSegments("/api") ? Results.NotFound() : Results.File(Path.Combine(ui, "index.html"), "text/html")); return app;
+    if (args.Contains("--browser"))
+    {
+        var ui = Path.GetFullPath("src/TodoGraph.Api/wwwroot"); app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(ui) });
+        app.MapFallback((HttpContext context) => context.Request.Path.StartsWithSegments("/api") ? Results.NotFound() : Results.File(Path.Combine(ui, "index.html"), "text/html"));
+    }
+    return app;
 }
 string Route(string path) => $"/api/plugins/session-manager/projects/{host.Project.Id}/{path}";
 CreateUserChatRequest Request(string title = "Новая пользовательская сессия") => new(Guid.NewGuid(), host.Project.Id, title, output, "fixture/chat", "high");

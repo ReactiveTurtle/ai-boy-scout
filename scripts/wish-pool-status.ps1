@@ -162,15 +162,15 @@ function Assert-WishCorrectionAction($Item,[string]$Action,[switch]$OriginalTerm
     catch {
         # A bad correction must not hide the original operation's inspection/reconciliation owner API.
         # Those paths retain their own ownership/evidence checks and never admit a correction.
-        if ($Action -cin @('check-block','inspect-operation','reconcile-operation','resolve-interrupted')) { return }
+        if ($Action -cin @('check-block','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback')) { return }
         throw
     }
     if ($phase -ceq 'Requested') {
         $questionReturn=$Action -ceq 'resume' -and $Item.Status -ceq 'waiting' -and $Item.WaitReturnState -ceq 'blocked'
-        if (!$questionReturn -and $Action -cnotin @('prepare-correction','request-obsolete-correction','check-block','inspect-operation','reconcile-operation','resolve-interrupted','wait','cancel','defer')) { throw 'Correction Requested: задача остаётся blocked. Используйте адресный prepare-correction Q2 либо явно cancel/defer с причиной.' }
+        if (!$questionReturn -and $Action -cnotin @('prepare-correction','request-obsolete-correction','check-block','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback','wait','cancel','defer')) { throw 'Correction Requested: задача остаётся blocked. Используйте адресный prepare-correction Q2 либо явно cancel/defer с причиной.' }
     } elseif ($phase -cin @('PublicationInterrupted','Prepared','Sending','Unknown','RollbackInterrupted','ClosedNotSent','ClosedLocalNotStarted')) {
         if ($Action -ceq 'lock-state' -and $OriginalTerminalEvidence) { return }
-        if ($Action -cnotin @('prepare-correction','correction-delivery','request-obsolete-correction','check-block','inspect-operation','reconcile-operation','resolve-interrupted')) { throw 'Correction lifecycle pending/closed: сверьте original request через prepare-correction/correction-delivery; обычный mutator и повтор отправки запрещены.' }
+        if ($Action -cnotin @('prepare-correction','correction-delivery','request-obsolete-correction','check-block','inspect-operation','reconcile-operation','resolve-interrupted','recover-terminal-callback')) { throw 'Correction lifecycle pending/closed: сверьте original request через prepare-correction/correction-delivery; обычный mutator и повтор отправки запрещены.' }
     } elseif ($phase -ceq 'Sent' -and $Action -cin @('claim','bind','resume','prepare-resume','delivery','observe-block')) {
         throw 'SentAwaitingOwnerProgress: acceptance не разрешает legacy delivery/nudge; нужен настоящий owner transition.'
     }
@@ -274,15 +274,16 @@ function Get-WishPoolStatus {
         $attention=@(foreach ($operation in @($subject.LockOperations | Where-Object { $_.phase -in @('Executing','Delegating') })) {
             $saved=@($subject.OperationReconciliations | Where-Object requestId -CEQ $operation.requestId | Select-Object -Last 1)[0]
             $resolution=@($subject.OperationResolutions | Where-Object { $_.coveredRequestIds -ccontains $operation.requestId } | Select-Object -Last 1)[0]
+            $callback=@($subject.OperationCallbackRecoveries | Where-Object { $_.coveredRequestIds -ccontains $operation.requestId } | Select-Object -Last 1)[0]
             [ordered]@{requestId=$operation.requestId;command=$operation.command;parentRequestId=$operation.parentRequestId;phase=$operation.phase;
                 observation=(Get-WorkspaceOperationObservation (Join-Path "$($operation.lockPath).operations" "$($operation.requestId).json"));
                 lastReconciliation=$(if ($saved) { $saved | Select-Object requestId,revision,checkedAt,executionState,outcome,transitionEligible,message,nextAction });
-                lastResolution=$resolution;warning=$(if ($resolution) {$resolution.warning});
-                nextAction='Выполнить inspect-operation по исходному requestId: Quiescent → reconcile-operation; только LegacyScopeIncomplete → явное resolve-interrupted с ExpectedRevision, Reason и AcceptUnknownScope. Историческое решение не является свежим допуском; команду не повторять.'}
+                lastResolution=$resolution;lastCallbackRecovery=$callback;warning=$(if ($callback) {$callback.warning} elseif ($resolution) {$resolution.warning});
+                nextAction='Выполнить inspect-operation по исходному requestId: Quiescent → reconcile-operation; только LegacyScopeIncomplete → явное resolve-interrupted; только TerminalCallbackIncomplete → адресное recover-terminal-callback с ExpectedRevision, Reason и AcceptUnknownScope. Историческое решение не является свежим допуском; команду не повторять.'}
         })
         [ordered]@{id=$_.Id;title=$_.Title;status=$_.Status;agent=$_.Agent;session=$_.Session;branch=$_.Branch;worktree=$_.Worktree;commit=$_.Commit;block=$block;resumeDelivery=$_.ResumeDelivery;stateReason=$_.StateReason;operationsRequiringInspection=$attention;historyContinuity=(Get-WishHistoryContinuity $_);correctionIntent=$_.CorrectionIntent;correctionAdmission=$_.CorrectionAdmission;correctionDelivery=$_.CorrectionDelivery;correctionAttempts=$_.CorrectionAttempts;correction=(Get-WishCorrectionProjection $_)}
     })
-    return [ordered]@{contract='wish-queue-status-v1';capabilities=@{historyCheckpoint='wish-history-checkpoint-v1';obsoleteCorrectionLifecycleSource='wish-obsolete-correction-lifecycle-v1';obsoleteCorrectionRegistration='wish-obsolete-correction-registration-v1';dependencyObservation='wish-dependencies-v1';executorAdmission='interchangeable-slots-v1';lockLifecycle='workspace-operation-v1';operationReconciliation='workspace-reconciliation-v1';operationResolution='workspace-interruption-resolution-v1'};observedAt=[DateTimeOffset]::UtcNow;processor=$processor;
+    return [ordered]@{contract='wish-queue-status-v1';capabilities=@{historyCheckpoint='wish-history-checkpoint-v1';obsoleteCorrectionLifecycleSource='wish-obsolete-correction-lifecycle-v1';obsoleteCorrectionRegistration='wish-obsolete-correction-registration-v1';dependencyObservation='wish-dependencies-v1';executorAdmission='interchangeable-slots-v1';lockLifecycle='workspace-operation-v1';operationReconciliation='workspace-reconciliation-v1';operationResolution='workspace-interruption-resolution-v1';terminalCallbackRecovery='workspace-terminal-callback-recovery-v1'};observedAt=[DateTimeOffset]::UtcNow;processor=$processor;
         supervision=$task;supervisionError=$taskError;total=$filtered.Count;nextOffset=$(if ($Offset+$rows.Count -lt $filtered.Count) {$Offset+$rows.Count} else {$null});
         counts=@{new=@($Items|Where-Object Status -eq new).Count;active=@($Items|Where-Object Status -eq active).Count;waiting=@($Items|Where-Object Status -eq waiting).Count;blocked=@($Items|Where-Object Status -eq blocked).Count;deferred=@($Items|Where-Object Status -eq deferred).Count;cancelled=@($Items|Where-Object Status -eq cancelled).Count};
         slots=@(foreach($number in 1..3) { $owner=@($Items|Where-Object {$_.Status -eq 'active' -and $_.Agent -ceq "pool-$number"});@{agent="pool-$number";taskIds=@($owner|ForEach-Object Id)} });tasks=$rows}

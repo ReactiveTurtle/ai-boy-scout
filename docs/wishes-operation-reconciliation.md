@@ -1,5 +1,123 @@
 # Адресная сверка workspace operation — №29
 
+## Завершённая привязка сессии и последующая ручная работа
+
+Отдельно согласованный узкий source-допуск: историческая задача `done` не резервирует
+чат навсегда. Wrapper может оставить новую разрешённую **ручную** операцию без
+привязки к прежней задаче, сохранив тот же SessionId, только вне её исходного
+worktree, в non-queue ветке того же canonical Git-проекта. Done-коммит обязан быть
+в main; Block/WaitReturnState, неподтверждённая delivery, nonterminal операции,
+недоступные/живые terminal receipts и дублирующие assignments запрещают допуск.
+В другом `wishes/*` worktree такой путь запрещён. Active сохраняет прежний lifecycle;
+waiting/blocked/deferred/cancelled/review/new не превращаются в ручной обход.
+
+Исторический Session/статус/receipt/очередь не меняются, задача не открывается снова.
+Новая операция сохраняет обычный resource receipt и FIFO, но не пишет LockOperations
+в завершённую задачу. Это не новое поручение, согласие на команды или право обхода
+незавершённых состояний; текущая ручная работа должна быть отдельно разрешена.
+Own CLI/Git/wrapper регрессия — `tests/wishes-closed-session-smoke.ps1` под invoke-verify.
+Проверены оба реальных entrypoint: pwsh7 и Windows PowerShell5, 20 assertions PASS;
+последующая callback suite — 45 PASS. Первый host-update отказал до admission/body
+(`Created`, original `b3a33f52f825455081cde847693d48d1`) из-за отсутствовавшего в
+.NET Framework `TrimEndingDirectorySeparator`; используется совместимый TrimEnd.
+Исходная receipt сохранена, API не останавливался; отказ не считается обновлением.
+
+## Потерянная завершающая запись — source №43
+
+Владелец — прежний queue CLI и wrapper, не новый плагин/dispatcher. Когда receipt уже
+Completed/Failed, а callback не записался в registry (например, Registry busy), старый
+guard правильно не считает один exitCode доказательством завершения всех потомков.
+Новый код различает **TerminalCallbackIncomplete**, не расширяя LegacyScopeIncomplete.
+
+Предотвращение обычного сбоя: Close повторяет до трёх раз **только** idempotent
+terminal metadata/callback с тем же operation ID и удержанным receipt lease.
+Admission и тело команды не повторяются; при окончательной ошибке исходные
+свидетельства сохраняются, автоматического снятия guard нет.
+
+Для старого случая необходимо отдельное информированное решение владельца:
+
+```powershell
+# Сначала canonical status.capabilities.terminalCallbackRecovery ==
+# workspace-terminal-callback-recovery-v1; никакого caller-provided evidence.
+$view = & $cli inspect-operation -Id N -Session '<original>' -RequestId '<original32hex>' -Json | ConvertFrom-Json
+# Только для fresh TerminalCallbackIncomplete и реального адресного согласия:
+& $cli recover-terminal-callback -Id N -Session '<original>' -RequestId $view.requestId -ExpectedRevision $view.revision -Reason '<решение владельца и область>' -AcceptUnknownScope -Json
+```
+
+Original identity, branch/worktree, все connected receipts/results, OS inventory,
+same-boot, Absent/Free, отсутствие обнаруженных потомков и CAS проверяются owner под
+registry lock. Live/reused PID, access failure, missing/corrupt receipt или неполный
+connected graph отказываются. Решение не утверждает отсутствия исторического
+detached child: эта неполнота явно принимается человеком как policy exception.
+Существующий `resolve-interrupted` продолжает отказывать terminal-случаю.
+
+Сохраняется отдельная append-only `OperationCallbackRecoveries` запись: original IDs,
+revision/fingerprint, reason, terminal outcome, `historicalScopeProven=false` и
+предупреждение. Original receipt bytes, registry `LockOperations`, история и статус
+не переписываются. Inspect сохраняет Unknown execution и `transitionEligible=false`,
+но при свежем совпадении разрешает переход с
+`transitionBasis=TerminalCallbackOwnerDecision`. Каждый wait/resume/block/finish
+повторяет доказательства; прочие guards/доставка/слоты остаются прежними.
+
+Повтор того же решения возвращает original event; другой reason/revision/evidence
+не создаёт молча новое. После потери ответа читать original inspect/list. Новый UUID
+не разрешает повтор оригинальной команды. Это не task resume, не prompt и не stop.
+Публичный status отдельно показывает `lastCallbackRecovery` и предупреждение;
+старый RPC `lastResolution` остаётся прежнего типа, установленный плагин не требует
+подмены пакета ради нового CLI-действия. UI для нового подтверждения не добавлен:
+это ограниченный operator/backend путь, не новая кнопка существующего Legacy resolve.
+
+Проверка — `tests/wishes-terminal-callback-smoke.ps1` под invoke-verify: реальные
+own CLI/process/Git, terminal Completed/Failed, потерянный callback и transient retry,
+неизменность исходников истории/receipts, restart идемпотентность, stale/foreign/
+corrupt/held/reused/live-child/OS-unavailable отказы и запрет new-UUID replay.
+Изолированная проверка не доказывает применение к реальным №16/№41.
+
+Проверка source 24Dec2026: 45 новых callback assertions PASS; прежние suites
+owner-resolution, reconciliation, lock-lifecycle, blocked continuation и pool-status
+PASS. Первый общий прогон остановился на AccessDenied при File.Move в собственной
+blocked fixture; отказ сохранён. После read-only подтверждения свободных файлов
+повторены только blocked/status — PASS. Старые production-команды не запускались.
+CLI сохраняет независимую проверку фактической ветки для обоих видов owner decision;
+старые legacy fingerprints и RPC resolution schema не расширялись новым событием.
+
+Операционное применение 24Dec2026: source `e0726b709c559992e4c0d9e62e35f5aeec2fa396`
+FF-интегрирован в canonical main; capability проверена у действующего CLI.
+После адресного согласия «Да, выполнить этот план» в родительской сессии
+`ses_d7699eeb4ffebNKe1NGMefsJPs` применён recover-terminal-callback только к:
+
+- №41 `4c6314e8efdd47c1acdd00a78789c9f6`: Completed/0, decision 15:16:45Z;
+- №16 `3103f4ca9ce749d1ab2f49e074ca5c53`: Failed/1, decision 15:16:53Z.
+
+Свежие native facts обеих исходных сессий — Idle/no-pending; owner повторно проверил
+terminal identity, Absent/Free, отсутствие обнаруженных потомков и original revision.
+После записи проверены неизменные receipt SHA256, LockOperations, история и статус;
+inspect подтвердил `transitionAllowed=true / transitionEligible=false`,
+`TerminalCallbackOwnerDecision / historicalScopeProven=false`. Это не PASS прежней
+команды и не доказательство полного исторического scope. Старое отдельное решение
+№16 `f8be441f0bdf4f11b62809f448d67f9a` свежо подтверждено и не повторялось; Unknown
+сохранён. Обе задачи штатно переведены в blocked до done43, освобождены слоты без
+остановки исполнителей. №43 оформлена той же сессией через owner claim; второго
+исполнителя не создавали. На этом этапе диспетчер остаётся намеренно Paused:
+его Start и фактическое продолжение проверяются отдельно, не считаются выполненными.
+Пакеты TodoGraph/OpenCode не устанавливались, push не выполнялся. №22 pending input
+не является terminal callback и этой доработкой не исправляется.
+
+Продолжение подтверждено 24Dec15:22Z: №43 штатно finished/done на
+`e0f3d9e731774e9479333124a19b76580ba22203`, dispatcher возобновлён один раз через
+canonical Start; PID96448, фактический singleton, свежий heartbeat, state Running,
+issues=[] подтверждены публичным status. Начальный старый heartbeat до окончания
+первого прохода не выдавался за новое подтверждение. №16 и №41 получили по одному
+штатному dependency continuation с сохранёнными исходными сессиями/worktree;
+delivery Sent затем подтверждён **реальным owner progress** через SessionManagement:
+№41 читает recovery/main и продолжает прокрутку; №16 создала отдельную corrective
+child-entry проверку, не replay исходной 3103-команды. Native Running/no-pending
+подтверждены у обеих. Это восстановление работы, не завершение их предметных задач.
+№22 остаётся Idle с queuedInput=true: действующий IExternalChatSessions умеет читать
+факт наличия ввода, но не его состав/адресное пробуждение. Документированный native
+inbox PATCH не вызывается в обход SessionManagement. Необходимость расширить этот
+общий контракт и применить совместимое обновление требует отдельного решения.
+
 [Proposed, не согласовано: предложение workspace custody](wishes-custody-contract-proposal.md).
 
 ## Статус первого среза
