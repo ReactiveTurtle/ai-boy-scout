@@ -103,11 +103,24 @@ Completed/0) подтвердила новый header **и настоящий ti
 `Wish16` без reload/restart: `artifacts/wish40-existing-tabs-r1/tab-1.png`
 просмотрен. Исходная вкладка восстановлена, inputSent=false/reloadPerformed=false.
 Пять остальных OC-вкладок не показывают очередь и не подтверждены как boy-scout.
-WindowsTerminal41324 (`Windows PowerShell`) не был foreground, его вкладки ещё
-не проверены; это явный остаток, не утверждение обновления во всех окнах.
+WindowsTerminal41324 (`Windows PowerShell`) отдельно проверен read-only без
+активации/ввода/снимка (`9c361510ac6248c3a87c841979253a6d`): одна вкладка
+`Windows PowerShell`, OpenCode-потомков нет; по этой инвентаризации затронутого
+OpenCode UI в нём нет. Evidence — `artifacts/wish40-second-terminal-scope.json`.
+Это проверка применимости, не выдуманный UI PASS скрытого окна. Во всех
+подтверждённых boy-scout клиентах новый UI показан без restart/reload; остальные
+проекты не активировались. После включения свежей mainfb83717 повторены70tests,
+continuation11clauses/26scenarios/27unsafe mutations и PS syntax — PASS; payload
+плагина не менялся, повторная установка не выполнялась.
 
 Финальные70tests/JS syntax PASS (`27222d97351a474db386463ec7966dae`). Web GUI,
 другие размеры экрана и автоматические ответы/permissions не проверялись.
+
+Перед штатным удалением worktree сохранены package, receipt, RPC proof,8native PNG,
+visual review и существующий клиент во внешнем evidence:
+`%LOCALAPPDATA%/boy-scout-opencode/evidence/wish-000040-0.3.10/`.
+Индекс — `release-evidence.json`, verified source commit — `09d89f9`.
+Результат сохранён локально, Git push не выполнялся.
 
 Сохраняемые runners через `scripts/invoke-verify.ps1` со своим SessionId:
 
@@ -122,6 +135,15 @@ node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-answer-retry2 artifac
 # Только после установки: каталог/version/fingerprint и production UI, без injection:
 node tests/OpenCodeWishes/installed-rpc.mjs artifacts/my-installed-answer-rpc D:/Projects/boy-scout-wish-000040 40 --answer-time
 node tests/OpenCodeWishes/answer-time-installed.mjs artifacts/my-installed-answer-ui artifacts/wish40-package-0310-r1
+```
+
+Последние команды с own40/session40 относятся к периоду существования её worktree.
+После `finish` не воссоздавать старую native location/сессию ради доказательства.
+Повтор контролируемого сценария из основной копии с **новой собственной пустой**
+fixture, без prompt/регистрации задачи и с новым output-каталогом:
+
+```powershell
+./scripts/invoke-verify.ps1 -SessionId '<своя-сессия>' -Command 'node tests/OpenCodeWishes/answer-time-tui.mjs artifacts/my-new-answer-check "$env:LOCALAPPDATA/boy-scout-opencode/wishes/0.3.10-ac5c94df2670343f"'
 ```
 
 ## Сохранение прокрутки — №41 (0.3.9)
