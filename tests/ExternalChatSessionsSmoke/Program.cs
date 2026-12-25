@@ -89,7 +89,17 @@ try
     var preview = await Read<ExternalChatPreview>(http, Route("preview") + new QueryString().Add("directory", directory).Add("sessionId", "ses_existing"));
     Check(preview?.SessionId == "ses_existing" && native.Sends == 0, "Preview changed native execution");
     var original = native.Sessions["ses_existing"].ToJsonString();
+    string Lookup(string dir, string sid) => Route("existing-link") + new QueryString().Add("directory", dir).Add("sessionId", sid);
+    var missingLink = await Read<ExternalChatLinkLookup>(http, Lookup(directory, "ses_existing"));
+    Check(missingLink.Contract == "external-chat-existing-link-v1" && missingLink.LinkId is null && native.Sends == 0, "Read-only lookup created a missing link or sent a prompt");
     var link = await Attach("ses_existing"); linkId = link.LinkId;
+    var foundLink = await Read<ExternalChatLinkLookup>(http, Lookup(directory, "ses_existing"));
+    Check(foundLink.LinkId == linkId && foundLink.SessionId == "ses_existing" && native.Sends == 0, "Exact existing link lookup failed");
+    Check((await Read<ExternalChatLinkLookup>(http, Lookup(worktree, "ses_existing"))).LinkId is null, "Lookup substituted a sibling directory");
+    Check((await http.GetAsync(Lookup(Path.GetDirectoryName(directory)!, "ses_existing"), token)).StatusCode == HttpStatusCode.Conflict, "Lookup bypassed worktree access");
+    Check((await http.GetAsync(Lookup(directory, "../invalid"), token)).StatusCode == HttpStatusCode.BadRequest, "Lookup accepted invalid session identity");
+    host.Enabled = false;
+    Check((await http.GetAsync(Lookup(directory, "ses_existing"), token)).StatusCode == HttpStatusCode.Forbidden, "Disabled consumer exposed an existing link"); host.Enabled = true;
     Check((await Attach("ses_existing")).LinkId == linkId && native.Sessions["ses_existing"].ToJsonString() == original, "Attach duplicates link or changes native permissions/provenance/model");
     var mainOriginal = native.Sessions["ses_main"].ToJsonString();
     var mainAtTree = await Post<ExternalChatLink>(http, Route("links"), new { directory = worktree, sessionId = "ses_main" });

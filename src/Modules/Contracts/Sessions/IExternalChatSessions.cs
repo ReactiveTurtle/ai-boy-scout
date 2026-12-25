@@ -7,6 +7,9 @@ namespace ModuleContracts.Sessions;
 /// Isolated host bridges bind consumer to the actual caller. Every operation rechecks project/worktree access.</summary>
 public interface IExternalChatSessions
 {
+    /// <summary>Read-only exact existing-link lookup. Never attaches, selects, creates or prompts a session.</summary>
+    Task<ExternalChatLinkLookup> FindExistingAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token) =>
+        Task.FromException<ExternalChatLinkLookup>(new NotSupportedException("external-chat-existing-link-v1 is not supported by this host."));
     /// <summary>Read-only preparation for ONE separately approved child of known NotSent, with every original step integrity-checked NotSent. Never creates an intent.</summary>
     Task<ExternalInputWakeRetryCheck> CheckInputWakeRetryAsync(string consumer, Guid projectId, Guid linkId, string inputId, CancellationToken token) =>
         Task.FromException<ExternalInputWakeRetryCheck>(new NotSupportedException("external-chat-input-wake-retry-v1 is not supported by this host."));
@@ -58,6 +61,10 @@ public sealed record ExternalChatPreview(string SessionId, string Title, string 
     public string? NativeDirectory { get; init; }
 }
 public sealed record ExternalChatLink(Guid LinkId, Guid ProjectId, ExternalChatPreview Session, DateTimeOffset ObservedAt);
+public sealed record ExternalChatLinkLookup(Guid ProjectId, string Directory, string SessionId, Guid? LinkId, DateTimeOffset ObservedAt)
+{
+    public string Contract => "external-chat-existing-link-v1";
+}
 public sealed record ExternalChatMessages(Guid LinkId, JsonArray Messages, string? NextCursor, DateTimeOffset ObservedAt);
 public sealed record ExternalQueuedInput(string Id, string Kind, string Delivery, double Created, string Fingerprint, string Preview, bool PreviewTruncated);
 public sealed record ExternalQueuedInputs(Guid ProjectId, Guid LinkId, string SessionId, string Directory, string NativeState,

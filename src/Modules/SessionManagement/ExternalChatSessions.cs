@@ -23,6 +23,35 @@ internal sealed partial class ExternalChatSessions(IServiceScopeFactory scopes, 
     private Task? disposal;
     private bool closing;
 
+    public Task<ExternalChatLinkLookup> FindExistingAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token)
+    {
+        lock (readSync)
+        {
+            ObjectDisposedException.ThrowIf(closing, this);
+            var read = FindExisting(consumer, projectId, directory, sessionId, token);
+            pendingReads.Add(read);
+            return Track(read);
+        }
+    }
+    private async Task<ExternalChatLinkLookup> FindExisting(string consumer, Guid projectId, string directory, string sessionId, CancellationToken caller)
+    {
+        ValidateAddress(consumer, projectId, directory);
+        if (string.IsNullOrWhiteSpace(sessionId) || sessionId.Length > 200 || !sessionId.StartsWith("ses_", StringComparison.Ordinal) ||
+            sessionId.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_')) throw new ArgumentException("Нужен точный session ID.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(caller, stopping.Token, lifetime.ApplicationStopping);
+        deadline.CancelAfter(TimeSpan.FromSeconds(25)); var token = deadline.Token;
+        using var lease = await reads.AcquireAsync(1, token);
+        if (!lease.IsAcquired) throw new InvalidOperationException("Чтение ссылок занято. Повторите чтение; новая ссылка не создавалась.");
+        await using var scope = scopes.CreateAsyncScope();
+        await Context(scope).DemandAsync(consumer, projectId, directory, token);
+        await DemandDirect(scope, sessionId, token);
+        var key = DirectoryKey(directory);
+        var row = await Database(scope).ExternalChats.AsNoTracking().SingleOrDefaultAsync(
+            item => item.Consumer == consumer && item.ProjectId == projectId && item.DirectoryKey == key && item.SessionId == sessionId, token);
+        await Context(scope).DemandAsync(consumer, projectId, directory, token);
+        return new(projectId, Normalize(directory), sessionId, row?.Id, DateTimeOffset.UtcNow);
+    }
+
     public Task<ExternalChatPendingFacts> PendingFactsAsync(string consumer, Guid projectId, Guid linkId, CancellationToken token)
     {
         lock (readSync)

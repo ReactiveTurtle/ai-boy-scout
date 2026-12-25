@@ -15,6 +15,8 @@ internal static class ExternalChatEndpoints
     private static readonly ExternalChatJson ContinuationInputJson = new(new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = false });
     internal static void Map(RouteGroupBuilder group)
     {
+        group.MapGet("/external/existing-link", (Guid projectId, string directory, string sessionId, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
+            Invoke(() => sessions.FindExistingAsync(Consumer, projectId, directory, sessionId, token)));
         group.MapGet("/external/connection", (Guid projectId, string directory, [FromServices] ChatConnectionStore store) =>
             Invoke(() => Task.FromResult(store.Read(projectId, directory))));
         group.MapPost("/external/connection", (Guid projectId, [FromBody] SaveChatConnection request, [FromServices] ChatConnectionStore store, [FromServices] IExternalChatSessions sessions, CancellationToken token) =>
@@ -142,6 +144,7 @@ internal sealed record ExternalPermissionDecision(string Decision);
 [JsonSerializable(typeof(ExternalPermissionDecision))]
 [JsonSerializable(typeof(ExternalChatPreview))]
 [JsonSerializable(typeof(ExternalChatLink))]
+[JsonSerializable(typeof(ExternalChatLinkLookup))]
 [JsonSerializable(typeof(ExternalChatMessages))]
 [JsonSerializable(typeof(ExternalChatSend))]
 [JsonSerializable(typeof(ExternalChatPendingFacts))]

@@ -7,6 +7,7 @@ namespace TodoGraph.Plugins.Host;
 internal sealed class IsolatedExternalChatSessions(IsolatedHostScope scope, string pluginId) : IExternalChatSessions
 {
     private IExternalChatSessions Service(string consumer) => consumer == pluginId ? scope.Resolve<IExternalChatSessions>() : throw new InvalidOperationException("External chat consumer не совпадает с вызывающим плагином.");
+    public Task<ExternalChatLinkLookup> FindExistingAsync(string consumer, Guid projectId, string directory, string sessionId, CancellationToken token) => Service(consumer).FindExistingAsync(pluginId, projectId, directory, sessionId, token);
     public Task<ExternalInputWakeRetryCheck> CheckInputWakeRetryAsync(string consumer, Guid projectId, Guid linkId, string inputId, CancellationToken token) => Service(consumer).CheckInputWakeRetryAsync(pluginId, projectId, linkId, inputId, token);
     public Task<ExternalInputWakeRetry> RetryInputWakeAsync(string consumer, Guid projectId, Guid linkId, string inputId, ExternalInputWakeRetryRequest request, CancellationToken token) => Service(consumer).RetryInputWakeAsync(pluginId, projectId, linkId, inputId, request, token);
     public Task<ExternalInputWakeRetry> InputWakeRetryAsync(string consumer, Guid projectId, Guid linkId, string inputId, CancellationToken token) => Service(consumer).InputWakeRetryAsync(pluginId, projectId, linkId, inputId, token);
