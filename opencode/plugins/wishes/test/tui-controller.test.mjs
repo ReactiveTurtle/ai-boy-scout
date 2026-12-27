@@ -66,17 +66,17 @@ test('one queue exposes rows beyond compact limits, every status and historical 
 test('presentation groups require fresh native proof and do not infer running from assignment or resource wait', () => {
   const now = Date.parse('2026-12-19T00:00:00Z');
   const proof = { value: { state: 'running', observedAt: new Date(now).toISOString(), forms: [], permissions: [] } };
-  assert.equal(taskGroup({ status: 'active' }, proof, now), 0);
-  assert.equal(taskGroup({ status: 'waiting' }, proof, now), 1);
-  assert.equal(taskGroup({ status: 'blocked' }, proof, now), 2);
-  for (const status of ['new', 'deferred', 'cancelled', 'review']) assert.equal(taskGroup({ status }, proof, now), 3);
-  assert.equal(taskGroup({ status: 'done' }, proof, now), 4);
+  assert.equal(taskGroup({ status: 'active' }, proof, now), 1);
+  assert.equal(taskGroup({ status: 'waiting' }, proof, now), 2);
+  assert.equal(taskGroup({ status: 'blocked' }, proof, now), 3);
+  for (const status of ['new', 'deferred', 'cancelled', 'review']) assert.equal(taskGroup({ status }, proof, now), 4);
+  assert.equal(taskGroup({ status: 'done' }, proof, now), 5);
   for (const detail of [undefined, { ...proof, error: 'offline' }, { value: { ...proof.value, state: 'idle' } },
     { value: { ...proof.value, observedAt: 'invalid' } }, { value: { ...proof.value, observedAt: new Date(now - 30001).toISOString() } }])
-    assert.equal(taskGroup({ status: 'active' }, detail, now), 3);
-  assert.equal(taskGroup({ status: 'active' }, proof, now, 'queue failed'), 3);
-  assert.equal(taskGroup({ status: 'active' }, { value: { ...proof.value, forms: [{}] } }, now), 1);
-  assert.equal(taskGroup({ status: 'active' }, { value: { ...proof.value, permissions: [{}] } }, now), 1);
+    assert.equal(taskGroup({ status: 'active' }, detail, now), 0);
+  assert.equal(taskGroup({ status: 'active' }, proof, now, 'queue failed'), 0);
+  assert.equal(taskGroup({ status: 'active' }, { value: { ...proof.value, forms: [{}] } }, now), 2);
+  assert.equal(taskGroup({ status: 'active' }, { value: { ...proof.value, permissions: [{}] } }, now), 2);
 });
 test('blocked ordering uses only confirmed owner edges; stable ready ties, Unknown and absent-page blockers stay honest', () => {
   const task = (id, pending = [], integrated = []) => ({ id, status: 'blocked', block: {
@@ -105,8 +105,8 @@ test('mixed groups and native transitions retain selected identity; failed/stale
   }, changed: () => {}, openSession: () => assert.fail('grouping must not navigate'), now: () => time });
   t.after(() => controller.dispose());
   controller.select(scope('a')); await flush();
-  assert.deepEqual(controller.rows().map(task => task.id), [5, 3, 7, 4, 8, 6, 2]);
-  controller.choose(1); assert.equal(controller.selected().id, 3);
+  assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8, 2]);
+  controller.choose(2); assert.equal(controller.selected().id, 3);
   const detach = controller.attach('summary'); await flush();
   assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8, 2]);
   assert.equal(controller.selected().id, 3);
@@ -115,16 +115,16 @@ test('mixed groups and native transitions retain selected identity; failed/stale
   assert.deepEqual(controller.rows().map(task => task.id), [6, 5, 3, 7, 4, 8, 2]);
   controller.choose(0); assert.equal(controller.selected().id, 6);
   advance(); running = false; await controller.refresh(); await flush();
-  assert.equal(controller.group(controller.selected()), 3); assert.equal(controller.selected().id, 6);
+  assert.equal(controller.group(controller.selected()), 0); assert.equal(controller.selected().id, 6);
   advance(); running = true; await controller.refresh(); await flush();
-  assert.equal(controller.group(controller.selected()), 0);
+  assert.equal(controller.group(controller.selected()), 1);
   failStatus = true; await controller.refresh();
-  assert.equal(controller.group(controller.selected()), 3); assert.equal(controller.selected().id, 6);
+  assert.equal(controller.group(controller.selected()), 0); assert.equal(controller.selected().id, 6);
   failStatus = false; failDetail = true; advance(); await controller.refresh(); await flush();
   assert.equal(controller.snapshot().details[6].error, 'native offline');
-  assert.equal(controller.group(controller.selected()), 3);
-  failDetail = false; advance(); await controller.refresh(); await flush();
   assert.equal(controller.group(controller.selected()), 0);
+  failDetail = false; advance(); await controller.refresh(); await flush();
+  assert.equal(controller.group(controller.selected()), 1);
   detach(); controller.filter('all'); assert.equal(controller.rows().length, 7);
   assert.equal(JSON.stringify([...tasks].reverse()), original, 'source tasks are never sorted/mutated in place');
   controller.dispose();
@@ -132,7 +132,7 @@ test('mixed groups and native transitions retain selected identity; failed/stale
 test('refresh preserves selected task identity when new tasks arrive', async () => {
   let tasks = [{ id: 9, status: 'waiting' }, { id: 8, status: 'active' }];
   const controller = createQueueController({ call: async () => view(tasks), changed: () => {}, openSession: () => assert.fail() });
-  controller.select(scope('a')); await flush(); controller.choose(1);
+  controller.select(scope('a')); await flush(); controller.choose(controller.rows().findIndex(task => task.id === 8));
   tasks = [{ id: 10, status: 'new' }, ...tasks]; await controller.refresh();
   assert.equal(controller.selected().id, 8); controller.dispose();
 });
@@ -140,6 +140,7 @@ test('refresh cannot silently replace disappeared selected details with another 
   let tasks = [{ id: 9, status: 'waiting' }, { id: 8, status: 'active' }];
   const controller = createQueueController({ call: async () => view(tasks), changed: () => {}, openSession: () => assert.fail() });
   controller.select(scope('a')); await flush();
+  controller.choose(controller.rows().findIndex(task => task.id === 9));
   tasks = [tasks[1]]; await controller.refresh();
   assert.equal(controller.selected(), undefined);
   controller.move(1); assert.equal(controller.selected().id, 8);

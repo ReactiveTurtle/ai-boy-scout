@@ -2,7 +2,7 @@ import { Plugin } from '@opencode/plugin/tui';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import deployment from '../deployment.json';
 import { Wishes } from './rpc.mjs';
-import { createQueueController, taskStatus, blockSummary, dependencyObservation, taskGroups, nativeConfirmed } from './tui-controller.mjs';
+import { createQueueController, taskStatus, blockSummary, dependencyObservation, dependencyChain, compactText, taskGroups, nativeConfirmed } from './tui-controller.mjs';
 
 const normalize = (value: string = '') => value.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const panelName = 'boy-scout-wishes.queue';
@@ -31,6 +31,7 @@ export function setupQueueUi(ctx) {
   // Keep the mounted row (and scroll geometry) when a poll replaces DTO objects.
   const rowIds = createMemo(() => rows().map(task => task.id));
   const taskById = createMemo(() => new Map<number, any>((state().data?.tasks ?? []).map(task => [task.id, task])));
+  const chain = task => dependencyChain(task, taskById(), state().data?.capabilities?.dependencyObservation);
   const group = task => { state(); return controller.group(task); };
   const queueConfirmed = () => nativeConfirmed({ value: state().data, error: state().error }, state().now);
   const scope = () => {
@@ -201,7 +202,7 @@ export function setupQueueUi(ctx) {
             backgroundColor={state().selected === index() ? ctx.theme.background.raised.high : undefined}
             onMouseDown={event => { if (event.button === 0) { event.preventDefault(); event.stopPropagation(); controller.choose(index()); showDetails(); } }}>
             <text fg={statusColor(task().status)}>{`${state().selected === index() ? '▶ ' : ''}№${id} · ${taskStatus[task().status] ?? task().status}`}</text>
-             <text fg={text}>{task().title}</text>
+              <text fg={text}>{compactText(task().title)}</text>
              <Show when={task().session}>
                <text fg={muted}>{state().answers[id]?.sessionID === task().session && !state().answers[id]?.error && nativeConfirmed(state().answers[id], state().now) && state().answers[id]?.value?.lastAnswerAt
                  ? `Ответ: ${new Date(state().answers[id].value.lastAnswerAt).toLocaleString()}`
@@ -210,9 +211,10 @@ export function setupQueueUi(ctx) {
             <Show when={['Prepared', 'Sending', 'Unknown'].includes(task().resumeDelivery?.state)}>
               <text fg={warning}>{`Доставка продолжения: ${{ Prepared: 'подготовлена', Sending: 'отправляется', Unknown: 'Unknown' }[task().resumeDelivery.state]} · проверьте подробности`}</text>
             </Show>
-            <Show when={task().status === 'blocked'}>
-              <Show when={task().block?.reason}><text fg={errorColor}>{task().block.reason}</text></Show>
-               <text fg={errorColor}>{`${state().error ? 'Последнее подтверждение: ' : ''}${blockSummary(task())}`}</text>
+             <Show when={task().status === 'blocked'}>
+               <Show when={!queueConfirmed()}><text fg={warning}>Последние данные · r Повторить чтение</text></Show>
+               <text fg={errorColor}>{compactText(chain(task()) || blockSummary(task()))}</text>
+               <Show when={task().block?.reason}><text fg={muted}>{compactText(task().block.reason)}</text></Show>
             </Show>
             <Show when={task().status === 'active'}>
               <Show when={state().details[id]?.error}><text fg={warning}>Сессия: Unknown · повторите в подробностях</text></Show>
@@ -326,8 +328,14 @@ export function setupQueueUi(ctx) {
           <Show when={task().status === 'waiting'}><text fg={warning}>! Ожидает ответа или решения человека.</text></Show>
           <Show when={['deferred', 'cancelled'].includes(task().status) || (task().status === 'waiting' && task().stateReason)}><text fg={muted}>{task().stateReason || 'Автоматическое продолжение отключено. Откройте исходную сессию для проверки.'}</text></Show>
            <Show when={task().block}>
-            <text fg={statusColor(task().status)}>{task().block?.reason || 'Причина блокировки не опубликована.'}</text>
-             <text fg={statusColor(task().status)}>{blockSummary(task())}</text>
+             <Show when={chain(task())}>
+               <Show when={!queueConfirmed()}><text fg={warning}>Цепочка по последним данным, не текущий допуск.</text></Show>
+               <text fg={statusColor(task().status)}>{chain(task())}</text>
+               <text fg={muted}>Стрелка — ожидание задачи; [ветви; ветви] — несколько зависимостей. ? — продолжение не подтверждено, ↻ — цикл. r Повторить чтение.</text>
+             </Show>
+              <text fg={statusColor(task().status)}>{blockSummary(task())}</text>
+             <text fg={muted}>Полная причина:</text>
+             <text fg={text}>{task().block?.reason || 'Причина блокировки не опубликована.'}</text>
              <Show when={task().block?.kind === 'wish-dependency'}>
                <text fg={muted}>{`Исходные зависимости: ${task().block.dependsOn?.map(id => `№${id}`).join(', ') || 'не опубликованы'}`}</text>
                <Show when={state().dependencyChecks[task().id]}>{check => <>

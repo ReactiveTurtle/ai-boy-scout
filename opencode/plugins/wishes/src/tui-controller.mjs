@@ -2,19 +2,21 @@ import { Reads } from './reads.mjs';
 import { compareAnswers } from './answer-time.mjs';
 
 export const taskStatus = { new: 'В очереди', active: 'Назначено', waiting: 'Ожидает ответа', blocked: 'Заблокировано', deferred: 'Отложено', cancelled: 'Отменено', done: 'В main', review: 'Историческая проверка' };
-export const taskGroups = ['Выполняются', 'Ожидают ответа', 'Заблокированы', 'Другие задачи', 'Завершены'];
+export const taskGroups = ['Назначено', 'Выполняются', 'Ожидают ответа', 'Заблокированы', 'Другие задачи', 'Завершены'];
 // Two poll periods; a cached/failed read is never a new confirmation.
 export function nativeConfirmed(detail, now) {
   const age = now - Date.parse(detail?.value?.observedAt);
   return !detail?.error && Number.isFinite(age) && age >= 0 && age <= 30000;
 }
 export function taskGroup(task, detail, now, queueError = '') {
-  if (task.status === 'done') return 4;
-  if (task.status === 'blocked') return 2;
-  if (task.status === 'waiting') return 1;
-  if (task.status !== 'active' || queueError || !nativeConfirmed(detail, now)) return 3;
-  if (detail.value.forms?.length || detail.value.permissions?.length) return 1;
-  return detail.value.state === 'running' ? 0 : 3;
+  if (task.status === 'done') return 5;
+  if (task.status === 'blocked') return 3;
+  if (task.status === 'waiting') return 2;
+  if (task.status !== 'active') return 4;
+  // Preserve the installed 0.3.11 assignment group without claiming execution.
+  if (queueError || !nativeConfirmed(detail, now)) return 0;
+  if (detail.value.forms?.length || detail.value.permissions?.length) return 2;
+  return detail.value.state === 'running' ? 1 : 0;
 }
 export function dependencyObservation(task) {
   const block = task.block, value = block?.observation;
@@ -57,6 +59,41 @@ export function blockSummary(task) {
   return Number.isInteger(observation?.position) && observation.position > 0 && Number.isInteger(observation.queuedCount) && observation.queuedCount >= observation.position
     ? `${resource}: ${observation.position} из ${observation.queuedCount}` : `${resource}: позиция не подтверждена`;
 }
+const characters = new Intl.Segmenter('ru', { granularity: 'grapheme' });
+export function compactText(value) {
+  const text = String(value ?? '').replace(/\s+/gu, ' ').trim();
+  let result = '', count = 0;
+  for (const { segment } of characters.segment(text)) {
+    if (count++ === 40) return `${result}…`;
+    result += segment;
+  }
+  return result;
+}
+// Read-only presentation of confirmed pending edges, across loaded pages and
+// regardless of the visible filter. Never parse reasons or infer missing edges.
+export function dependencyChain(task, byId, capability) {
+  if (capability !== 'wish-dependencies-v1' || dependencyObservation(task)?.state !== 'Pending') return '';
+  let remaining = 64;
+  const walk = (item, path) => {
+    if (remaining-- <= 0 || path.length >= 16) return '…';
+    const label = `№${item.id}`;
+    if (path.includes(item.id)) return `${label} ↻`;
+    if (!['blocked', 'waiting', 'deferred'].includes(item.status) || item.block?.kind !== 'wish-dependency') return label;
+    const observation = dependencyObservation(item);
+    if (!observation) return `${label} → ?`;
+    if (observation.state === 'Ready') return label;
+    const branches = [];
+    for (const id of observation.pendingIds) {
+      if (remaining <= 0) { branches.push('…'); break; }
+      const next = byId.get(id);
+      branches.push(next ? walk(next, [...path, item.id]) : `№${id} → ?`);
+      // Missing rows also consume the shared expansion budget.
+      if (!next) remaining--;
+    }
+    return `${label} → ${branches.length === 1 ? branches[0] : `[${branches.join('; ')}]`}`;
+  };
+  return walk(task, []);
+}
 export function createQueueController({ call, changed, openSession, interval = setInterval, cancelInterval = clearInterval, now = Date.now }) {
   let state = { scope: null, data: null, loading: false, error: '', details: {}, answers: {}, operations: {}, dependencyChecks: {}, filter: 'all', offset: 0, selected: 0, now: now() };
   let answerPass;
@@ -80,9 +117,9 @@ export function createQueueController({ call, changed, openSession, interval = s
       (state.filter === 'current' ? ['new', 'active', 'waiting', 'blocked', 'deferred'].includes(task.status) : task.status === state.filter))
       .sort((left, right) => group(left) - group(right) || compareAnswers(left, right, state.answers, state.now));
     if (state.data?.capabilities?.dependencyObservation !== 'wish-dependencies-v1') return tasks;
-    const blocked = orderBlocked(tasks.filter(task => group(task) === 2));
+    const blocked = orderBlocked(tasks.filter(task => group(task) === 3));
     let index = 0;
-    return tasks.map(task => group(task) === 2 ? blocked[index++] : task);
+    return tasks.map(task => group(task) === 3 ? blocked[index++] : task);
   };
   const selected = () => rows()[state.selected];
   const errorText = error => error?.data?.reason ?? error?.message ?? 'Источник недоступен. Повторите чтение.';

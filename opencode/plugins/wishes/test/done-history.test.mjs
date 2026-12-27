@@ -34,7 +34,7 @@ test('Done history loads serially, publishes incrementally, preserves selection 
   await controller.refresh();
   assert.equal(controller.selected().id, selected);
   assert.equal(controller.selected().status, 'done');
-  assert.equal(controller.group(controller.selected()), 4);
+   assert.equal(controller.group(controller.selected()), 5);
   assert(controller.rows().findIndex(task => task.status === 'done') > 0);
   const stamp = controller.snapshot().data.observedAt;
   fail = true; await controller.refresh();
