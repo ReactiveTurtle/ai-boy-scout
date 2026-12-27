@@ -94,6 +94,72 @@ node tests/OpenCodeWishes/compact-chains-tui.mjs artifacts/my-controlled artifac
 Для installed runner `OPENCODE_SESSION_ID` должен принадлежать текущему worktree;
 перед живой проверкой нужны свежие desktop/identity guards. Слепой повтор отказавшего
 FocusOwned не разрешён: сначала нужен поддержанный путь подтверждения окна.
-Результат не объявляется принятым человеком или визуально готовым; следующий
-предметный выбор — адресная доработка helper для доказуемой привязки окна либо
-явная отсрочка визуального этапа. Git push отдельно не согласован.
+Это историческое состояние до следующего адресного решения человека; итоговый
+визуальный результат и исправление helper описаны далее. Git push не согласован.
+
+## Завершение визуальной проверки после согласия «Доработать helper»
+
+В разрешённой области изменены только `tests/OpenCodeWishes/terminal.ps1`,
+`focus-owned.ps1`, связанные tests и новый одноразовый `terminal-child.ps1`.
+Диагностика без активации подтвердила Win32-связь:
+`PseudoConsoleWindow → GA_ROOTOWNER → Windows Terminal`. При обычном запуске
+default terminal мог маршрутизировать тест в уже существующее общее окно.
+Оригинальный отказ защиты был правильным; он не стал PASS задним числом.
+
+Новый opt-in `-DedicatedTerminal` использует документированный
+`wt.exe -w new --maximized`, одну вкладку с nonce исходного LaunchId и bootstrap,
+который сохраняет original intent до единственного запуска OpenCode. Учитываются
+точные PID/время/exe клиента и supervisor, нативный `GetConsoleProcessList` (ровно
+эти два процесса и текущий helper), PID создателя pseudoconsole, Win32 root-owner,
+точная identity процесса Terminal и UIAutomation: ровно одна выбранная тестовая
+вкладка. HWND/host/supervisor pin сохраняются до возможного focus API и повторно
+проверяются. Неизвестный scope/чужая вкладка/смена identity/desktop lock дают отказ,
+не fallback. Legacy direct-window path не принимает dedicated evidence.
+Последующие capture/input не восстанавливают потерянный foreground.
+
+Новые отрицательные adapter tests проверяют неполные/чужие/изменившиеся bindings,
+лишние процессы и replay. Полный снимок экрана не требует console-font API,
+который недоступен ConPTY; pointer/hover/Inspect по-прежнему требуют прежнюю геометрию.
+Ни размер окна, ни viewport, ни настройки чужих Terminal не менялись.
+
+Read-only diagnostic evidence — `artifacts/compact-chains-window-read-r{1,2,3}`.
+Native R2 отказал до активации: binding ещё ожидал PID клиента вместо фактического
+bootstrap-создателя console. R3 подтвердил focus binding, но полный capture
+остановился на ненужном для него CellSize; оба не считаются PASS и не перезаписывались.
+
+**Controlled native R4 PASS**, verify `dc7e827b22504530b5ca8f2528d7650d`:
+`artifacts/compact-chains-native-r4/`. Все пять PNG фактически просмотрены:
+compact-chain, full-details, branching, unknown-chain, resource-queue.
+В списке видны компактные строки и цепочки, полная причина доступна отдельно;
+ветвления/Unknown/FIFO не скрыты длинным handoff, текст не перекрывает действия.
+Выбор после refresh/reopen сохранён. Это реальное maximized окно, не искусственный
+viewport и не растеризация текстового буфера в картинку.
+
+**Actual installed visible UI PASS**, verify `c1161335fc134fda928b4ab50647916c`:
+`artifacts/compact-chains-installed-visible-r1/`. Три настоящих PNG просмотрены:
+compact-chain, full-details, branching. Production queue без injection показывает
+`№39 → №38 → №27 → №22`, №32 с ветвлением и `…`, сокращённые заголовки/причины
+и неизменную полную причину в подробностях. Явных обрезаний управляющих элементов,
+наложений или изменений шрифта нет; 40 символов могут занимать две обычные строки.
+Cleanup закрыл только свой клиент; `AlreadyForeground/activationCalled=false`.
+Чужие окна, pending decisions, session messages и очередь не менялись.
+Установленный payload 0.3.12 не менялся, повторной установки не было.
+
+Это подтверждает изменённый сценарий в установленном клиенте, не применение во всех
+старых скрытых клиентах: их список выше остаётся непроверенным. Остальные проекты
+не активировались. Человеческое принятие и push не выводятся из UI PASS.
+
+Финальный прогон **80 tests + installed visible UI PASS**:
+`2acadafd7f164e1bb8eed1adb8c3e0bd`,
+`artifacts/compact-chains-installed-visible-r3/`. Все три финальных PNG просмотрены.
+R2 не PASS: script-scope `$key` конфликтовал с ValidateSet параметра `Key`;
+переменная переименована, добавлена AST-регрессия против такого затенения.
+Финальная проверка immutable bytes также подтверждает тот же установленный
+fingerprint и неизменность non-UI payload (`2512bd55e11d4f1db3306520707b9df2`:
+byte proof/79 tests PASS, последовавший R2 UI в этой операции не PASS).
+
+Генератор: каталог видит `openai/gpt-image-2` / GPT Image 2 (ChatGPT), но
+штатный **config preflight отказал** на проверке ChatGPT/Codex endpoint
+(`1ac68eaeb8ac438ebc15e56c9afd276d`). Это не доказательство другого провайдера:
+подходящий маршрут не подтверждён текущим ответом API. Генерация/концепт не
+выполнялись, настройки/провайдер не подменялись. Снимки настоящего UI выше доступны.

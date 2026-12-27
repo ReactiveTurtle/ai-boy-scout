@@ -23,6 +23,17 @@ $script:q=@((Good),(Good),(Good 100));$script:reads=0;$script:activations=0
 $read={ $index=[Math]::Min($script:reads,$script:q.Count-1);$script:reads++;return $script:q[$index] }
 $activate={param($handle) if($handle -ne 100){throw 'Wrong target'};$script:activations++;return $true}
 $run={ Invoke-OwnedFocus -Strict -StatePath $state -Expected $e -ReadSnapshot $read -Activate $activate }
+function Dedicated([long]$Foreground=200) {
+  $v=Good $Foreground
+  $v.windowPid=888;$v.rootPid=888;$v.rootOwnerPid=888
+  $v.bridge=@{contract='owned-dedicated-terminal-v1';console=90;consolePid=777;consoleClass='PseudoConsoleWindow';
+    consoleRootOwner=100;title='original-test-title';singleSelectedTab=$true;hostPid=888;
+    hostExe='C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.25_x64__fixture\WindowsTerminal.exe';
+    hostStarted='2026-12-20T07:00:00.0000000Z';hostClass='CASCADIA_HOSTING_WINDOW_CLASS';
+    hostSession=2;clientSession=2;helperPid=1337;supervisorPid=777;supervisorExe='C:\fixture\pwsh.exe';
+    supervisorStarted='2026-12-21T06:59:59.0000000Z';consolePids=@($e.pid,1337,777)}
+  return $v
+}
 function Check([bool]$Value,[string]$Label){if(!$Value){throw "Assertion: $Label"}}
 function MustFail([scriptblock]$Code,[string]$Pattern){
   try { & $Code | Out-Null } catch { if($_.Exception.Message -notmatch $Pattern){throw};return }
@@ -162,4 +173,69 @@ test('static wiring: one runner focus after readiness/coordination; strict fallb
   assert(focus > runner.indexOf("assert.match(focus23[0].StateReason"));
   assert(focus < runner.indexOf("await action('open')"));
   assert.doesNotMatch(terminal, /AttachThreadInput|AllowSetForegroundWindow|SendInput|EnumWindows/);
+});
+
+test('dedicated WT binding requires explicit original mode, exact console client and single selected test tab', async t => fake(t, String.raw`
+$e.terminalMode='dedicated-wt-v1';$e.terminalTitle='original-test-title';$e.consoleCreatorPid=777
+$script:q=@((Dedicated),(Dedicated),(Dedicated 100))
+$result=& $run
+Check ($result.state -ceq 'FocusedExactClient' -and $script:activations -eq 1) 'bound host, not guessed window'
+MustFail $run 'consumed'
+$pin=Get-Content "$state.focus-attempt.json" -Raw | ConvertFrom-Json -DateKind String
+$fresh=Dedicated 100;$fresh.bridge.helperPid=555;$fresh.bridge.consolePids=@($e.pid,555,777)
+Assert-OwnedFocusSnapshot $e $fresh 100 $pin.before.bridge
+$fresh.bridge.hostStarted='reused'
+MustFail {Assert-OwnedFocusSnapshot $e $fresh 100 $pin.before.bridge} 'original window binding changed'
+`));
+
+test('foreign/malformed/shared-window and unknown console evidence deny before dedicated activation', async t => fake(t, String.raw`
+$e.terminalMode='dedicated-wt-v1';$e.terminalTitle='original-test-title';$e.consoleCreatorPid=777
+$changes=@(
+ @{contract='wrong'},@{console=0},@{consolePid=999},@{consoleClass='unknown'},@{consoleRootOwner=200},@{title='other-tab'},
+ @{singleSelectedTab=$false},@{singleSelectedTab='true'},@{hostPid=0},@{hostExe='C:\foreign\WindowsTerminal.exe'},
+ @{hostClass='other'},@{hostStarted=''},@{hostSession=3},@{helperPid=0},@{supervisorPid=0},
+ @{supervisorExe=''},@{supervisorStarted=''},@{consolePids=@(4242,1337)},@{consolePids=@(4242,1337,999)},
+ @{consolePids=@(4242,4242,777)},@{consolePids=@(4242,1337,777,666)}
+)
+$i=0
+foreach($change in $changes){
+ $state=Join-Path $env:FOCUS_OWN_TEMP "dedicated-$i.json";$i++
+ $v=Dedicated;foreach($key in $change.Keys){$v.bridge[$key]=$change[$key]}
+ $script:q=@($v);$script:reads=0
+ MustFail $run 'FocusOwned:'
+ Check ($script:activations -eq 0 -and !(Test-Path "$state.focus-attempt.json")) 'no activation of unproven host'
+}
+$e.Remove('terminalMode');$script:q=@((Dedicated));$script:reads=0
+MustFail $run 'requires original dedicated launch mode'
+`));
+
+test('dedicated host and supervisor identity changes after intent stay fenced with original receipt', async t => fake(t, String.raw`
+$e.terminalMode='dedicated-wt-v1';$e.terminalTitle='original-test-title';$e.consoleCreatorPid=777
+foreach($key in @('hostPid','hostExe','hostStarted','supervisorPid','supervisorExe','supervisorStarted','console')){
+ $state=Join-Path $env:FOCUS_OWN_TEMP "changed-$key.json"
+ $v=Dedicated
+ if($key -eq 'hostPid'){$v.bridge.hostPid=999;$v.windowPid=999;$v.rootPid=999;$v.rootOwnerPid=999}
+ elseif($key -eq 'supervisorPid'){$v.bridge.supervisorPid=999;$v.bridge.consolePids=@($e.pid,1337,999)}
+ elseif($key -eq 'console'){$v.bridge.console=91}
+ elseif($key -eq 'hostExe'){$v.bridge.hostExe='C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_other\WindowsTerminal.exe'}
+ else {$v.bridge[$key]='changed'}
+ $script:q=@((Dedicated),$v);$script:reads=0;$script:activations=0
+ MustFail $run 'original window binding changed|dedicated console/window binding not confirmed'
+ Check ($script:activations -eq 0 -and (Test-Path "$state.focus-attempt.json")) 'pinned before API'
+ MustFail $run 'consumed'
+}
+`));
+
+test('dedicated bootstrap is one-shot NEW window, separate supervisor, no process discovery/resize/fallback', async () => {
+  const helper = await readFile('tests/OpenCodeWishes/terminal.ps1', 'utf8');
+  const child = await readFile('tests/OpenCodeWishes/terminal-child.ps1', 'utf8');
+  assert.match(helper, /'-w','new','--maximized'/);
+  assert.match(helper, /GetConsoleProcessList/);
+  assert.match(helper, /if \(\$Action -ne 'Capture' -or \$Columns -gt 0 -or \$Rows -gt 0\)/);
+  assert.match(helper, /exactly the original selected test tab/);
+  assert.match(child, /child-attempt\.json/);
+  assert(child.indexOf('child-attempt.json') < child.indexOf('Start-Process'));
+  assert.match(child, /-NoNewWindow/);
+  assert.doesNotMatch(child, /Stop-Process|Get-CimInstance|Get-WmiObject|SetForegroundWindow/);
+  assert.doesNotMatch(helper, /SetWindowPos|MoveWindow|EnumWindows|AttachThreadInput|AllowSetForegroundWindow/);
 });

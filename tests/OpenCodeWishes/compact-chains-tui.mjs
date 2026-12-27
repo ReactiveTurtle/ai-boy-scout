@@ -14,6 +14,7 @@ import { compactText } from '../../opencode/plugins/wishes/src/tui-controller.mj
 if (!process.env.BOY_SCOUT_VERIFY_SESSION) throw new Error('Use invoke-verify.ps1');
 const proof = resolve(process.argv[2]), candidate = resolve(process.argv[3]);
 const installed = process.argv.includes('--installed'), rendererOnly = process.argv.includes('--renderer-only');
+const ownershipOnly = process.argv.includes('--ownership-only');
 const reuseArg = process.argv.find(arg => arg.startsWith('--reuse='));
 const previous = reuseArg && resolve(reuseArg.slice(8));
 const clientArg = process.argv.find(arg => arg.startsWith('--client-proof='));
@@ -96,8 +97,14 @@ try {
   const service = (await run('opencode', ['service', 'status'])).trim(); assert.match(service, /^http:\/\/127\.0\.0\.1:\d+$/);
   launch.attempted = true;
   await terminal('Launch', '-SessionId', session, '-Directory', repo, '-ProofDirectory', proof,
-    ...(rendererOnly ? [] : ['-ExpectedServiceUrl', service, '-LaunchId', launch.launchId]));
+    ...(rendererOnly ? [] : ['-ExpectedServiceUrl', service, '-LaunchId', launch.launchId,
+      ...(!ownershipOnly || process.argv.includes('--dedicated') ? ['-DedicatedTerminal'] : [])]));
   await until(frame => frame.text.includes('Прочитано '), 'queue-loaded');
+  if (ownershipOnly) {
+    await terminal('WindowOwnership', '-Output', join(proof, 'window-ownership.json'));
+    console.log(await readFile(join(proof, 'window-ownership.json'), 'utf8'));
+    process.exitCode = 0;
+  } else {
   if (!rendererOnly) {
     const client = JSON.parse(await readFile(state, 'utf8'));
     await terminal('FocusOwned', '-LaunchId', launch.launchId, '-ExpectedClientPid', String(client.pid),
@@ -139,6 +146,7 @@ try {
     requiresVisualReview: !rendererOnly, rendererOnly, installedProductionUi: installed, controlledProjection: !installed,
     candidate, session, promptsSent: 0, screenshots: shots }, null, 2));
   console.log(JSON.stringify({ rendererAssertionsPassed: true, installedProductionUi: installed, screenshots: shots }));
+  }
 } finally {
   if (rendererOnly) {
     if (launch.attempted) await terminal('Close');

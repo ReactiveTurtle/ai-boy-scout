@@ -29,3 +29,23 @@ test('in-process invocation is rejected before console attachment', async () => 
     return true;
   });
 });
+test('script-scope foreach variables cannot overwrite constrained terminal parameters', async () => {
+  const command = String.raw`
+  $tokens=$null;$errors=$null
+  $ast=[Management.Automation.Language.Parser]::ParseFile($env:OWN_TERMINAL_HELPER,[ref]$tokens,[ref]$errors)
+  if($errors.Count){throw ($errors|Out-String)}
+  $names=@($ast.ParamBlock.Parameters|ForEach-Object {$_.Name.VariablePath.UserPath})
+  foreach($loop in $ast.FindAll({param($n)$n -is [Management.Automation.Language.ForEachStatementAst]},$true)){
+    $nested=$false
+    for($p=$loop.Parent;$p;$p=$p.Parent){
+      if($p -is [Management.Automation.Language.FunctionDefinitionAst] -or $p -is [Management.Automation.Language.ScriptBlockExpressionAst]){$nested=$true;break}
+    }
+    if(!$nested -and $names -contains $loop.Variable.VariablePath.UserPath){throw "Parameter shadowed by loop: $($loop.Variable.VariablePath.UserPath)"}
+  }
+  'PARAMETER-SCOPE-PASS'
+  `;
+  const result = await exec('pwsh', ['-NoProfile', '-Command', command], {
+    windowsHide: true, timeout: 15000, env: { ...process.env, OWN_TERMINAL_HELPER: helper },
+  });
+  assert.match(result.stdout, /PARAMETER-SCOPE-PASS/);
+});
