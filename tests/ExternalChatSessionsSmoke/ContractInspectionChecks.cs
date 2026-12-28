@@ -23,7 +23,7 @@ internal static class ContractInspectionChecks
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6)); var token = deadline.Token;
         var fixture = Environment.GetEnvironmentVariable("CONTRACT_INSPECTION_OPENAPI_FIXTURE") ?? throw new Exception("Use the saved pinned public OpenAPI fixture, never a live URL.");
         var bytes = await File.ReadAllBytesAsync(fixture, token);
-        if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) != "458DA206A07101287C03E91483975BE77EC89A9E9F94634D89A7921EED5D1C04") throw new Exception("Pinned public schema changed");
+        if (!Compatibility267Checks.KnownPublic(bytes)) throw new Exception("Pinned public schema changed");
         var schema = JsonNode.Parse(bytes)!.AsObject(); var frozen = schema.DeepClone();
         var output = Path.GetFullPath("artifacts/external-chat/inspection-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(output);
         var root = Path.Combine(output, "repository"); Directory.CreateDirectory(root);

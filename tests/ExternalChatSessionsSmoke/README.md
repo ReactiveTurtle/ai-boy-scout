@@ -29,6 +29,12 @@ G1 fixture на independent observed227 schema (только simulated owned POS
 Для old public G1 по-прежнему использовать `--continuation`. Разные новые outputs;
 копию immutable production consumer разрешено мутировать lifecycle, оригинал — нет.
 
+267: `--compatibility-267`, `--continuation-267 <private-packages>` и общая защищённая
+цепочка `verify-compatibility267.ps1`. Точные pinned fixtures, дополнительный public
+документ и границы — [opencode-267-compatibility](../../docs/opencode-267-compatibility.md).
+`OPENCODE_267_METADATA_FIXTURE` — saved bounded owner report, не live URL; profile
+никогда не строится из этого файла в production. Никаких реальных wake/POST/нового child.
+
 Selector `--workturn` вызывает WorkTurnFactsChecks. Для сохранённого публичного
 OpenAPI задайте `WORKTURN_FACTS_OPENAPI_FIXTURE`; его байты проверяются по pinned
 SHA256. Default generated fixture получает независимый `workturn-schema-golden.json`

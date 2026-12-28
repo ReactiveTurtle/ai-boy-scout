@@ -23,7 +23,9 @@ if (args is ["--workturn", var workturnPackage]) { await WorkTurnFactsChecks.Run
 if (args is ["--contract-inspection", var inspectionPackage]) { await ContractInspectionChecks.Run(inspectionPackage); return; }
 if (args is ["--contract-inspection-old-consumer", var oldInspectionPackage]) { await ContractInspectionChecks.Run(oldInspectionPackage, legacyConsumer: true); return; }
 if (args is ["--compatibility-227"]) { await Compatibility227Checks.Run(); return; }
+if (args is ["--compatibility-267"]) { await Compatibility267Checks.Run(); return; }
 if (args is ["--continuation-227", var continuation227Package]) { await ConditionalContinuationChecks.Run(continuation227Package, observed227: true); return; }
+if (args is ["--continuation-267", var continuation267Package]) { await ConditionalContinuationChecks.Run(continuation267Package, observed267: true); return; }
 if (args is ["--continuation", var continuationPackage]) { await ConditionalContinuationChecks.Run(continuationPackage); return; }
 if (args is ["--queued-input", var queuedInputPackage]) { await QueuedInputChecks.Run(queuedInputPackage); return; }
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8)); var token = deadline.Token;

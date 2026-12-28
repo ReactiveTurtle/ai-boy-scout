@@ -34,7 +34,7 @@ internal static class QueuedInputChecks
         var cleanIdentity = identity.DeepClone().AsObject(); var nativeSession = "ses_queued";
         var fixture = Environment.GetEnvironmentVariable("CONTINUATION_OPENAPI_FIXTURE") ?? throw new Exception("Pinned owned public fixture required");
         var bytes = await File.ReadAllBytesAsync(fixture, token);
-        if (Convert.ToHexString(SHA256.HashData(bytes)) != "458DA206A07101287C03E91483975BE77EC89A9E9F94634D89A7921EED5D1C04") throw new Exception("Public fixture changed");
+        if (!Compatibility267Checks.KnownPublic(bytes)) throw new Exception("Public fixture changed");
         var schema = JsonNode.Parse(bytes)!.AsObject(); await Compatibility227Checks.ApplyObserved(schema, token);
         var prefix = JsonNode.Parse("""{"data":[{"id":"msg_idle","time":{"created":3},"type":"idle","outcome":"succeeded"},{"id":"msg_assistant","time":{"created":1,"completed":2},"type":"assistant","agent":"fixture","model":{"id":"chat","providerID":"fixture"},"finish":"stop","content":[{"type":"text","text":"owned"}]}],"cursor":{"previous":null,"next":null}}""")!;
         var inputs = new JsonArray(); var forms = new JsonArray(); var permissions = new JsonArray();

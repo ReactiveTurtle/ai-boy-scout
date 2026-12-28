@@ -2,10 +2,10 @@ using System.Text.Json.Nodes;
 
 namespace SessionManagement.OpenCode;
 
-internal enum NativeContractVariant { Public, OpenCode227, Unknown }
+internal enum NativeContractVariant { Public, OpenCode227, OpenCode267, Unknown }
 
-// Two immutable SOURCE profiles, never learned from a live schema/report. The second
-// is the fixed eight-node difference observed through the authorized owner inspector.
+// Immutable SOURCE profiles, never learned from a live schema/report. The versioned
+// variants contain only fixed differences observed through the authorized owner inspector.
 // No annotation stripping, optional-field wildcard or generic reference resolution.
 internal static class NativeContractProfiles
 {
@@ -14,6 +14,7 @@ internal static class NativeContractProfiles
     private const string Messages227 = "Retrieve projected messages for a session, optionally filtered by type. Items keep the requested order across pages; use cursor.next or cursor.previous to move through the ordered timeline, passing the same type filter on each page.";
     private static readonly JsonObject publicTerminal = JsonNode.Parse(NativeWorkTurnFacts.KnownProfile)!.AsObject();
     private static readonly JsonObject terminal227 = CreateTerminal227();
+    private static readonly JsonObject terminal267 = CreateTerminal267();
     private static readonly JsonObject publicPrompt = JsonNode.Parse(NativeContinuationPlan.PromptSchema)!.AsObject();
     private static readonly JsonObject prompt227 = CreatePrompt227();
     private static readonly string[] changedDefinitions = ["Session.Message.Assistant", "Prompt.AgentAttachment", "Session.Message.Compaction.Completed", "Session.Message.ToolState.Running"];
@@ -21,22 +22,25 @@ internal static class NativeContractProfiles
     internal static NativeContractVariant Select(JsonObject? document, string? version)
     {
         // Preserve the established public-profile path for existing source versions.
-        // The extra profile is addressable ONLY by the verified transport's exact2.2.7.
-        if (version != "2.2.7") return NativeContractVariant.Public;
-        if (ChangedRootsMatch(document, NativeContractVariant.OpenCode227)) return NativeContractVariant.OpenCode227;
+        // Extra profiles are addressable ONLY by the verified transport's exact version.
+        var variant = version switch { "2.2.7" => NativeContractVariant.OpenCode227, "2.6.7" => NativeContractVariant.OpenCode267, _ => NativeContractVariant.Public };
+        if (variant == NativeContractVariant.Public) return variant;
+        if (ChangedRootsMatch(document, variant)) return variant;
         if (ChangedRootsMatch(document, NativeContractVariant.Public)) return NativeContractVariant.Public;
-        return NativeContractVariant.Unknown; // No per-node mixing of the two known snapshots.
+        return NativeContractVariant.Unknown; // No per-node mixing of known snapshots.
     }
     internal static JsonObject Terminal(NativeContractVariant variant) => variant switch
     {
         NativeContractVariant.Public => publicTerminal,
         NativeContractVariant.OpenCode227 => terminal227,
+        NativeContractVariant.OpenCode267 => terminal267,
         _ => throw new InvalidOperationException("Unknown native profile.")
     };
     internal static JsonObject Prompt(NativeContractVariant variant) => variant switch
     {
         NativeContractVariant.Public => publicPrompt,
         NativeContractVariant.OpenCode227 => prompt227,
+        NativeContractVariant.OpenCode267 => publicPrompt,
         _ => throw new InvalidOperationException("Unknown native profile.")
     };
     internal static string Inbox(NativeContractVariant variant) => variant == NativeContractVariant.OpenCode227 ? Inbox227 : PublicInbox;
@@ -66,6 +70,19 @@ internal static class NativeContractProfiles
         schemas["Prompt.AgentAttachment"]!.AsObject().Remove("description");
         schemas["Session.Message.Compaction.Completed"]!["properties"]!.AsObject().Remove("credentialID");
         schemas["Session.Message.ToolState.Running"]!["properties"]!.AsObject().Remove("data");
+        return result;
+    }
+    private static JsonObject CreateTerminal267()
+    {
+        // Exactly four query annotations move to schema; every type, required flag,
+        // description value and all public definitions/body allowlists stay unchanged.
+        var result = publicTerminal.DeepClone().AsObject();
+        foreach (var index in new[] { 1, 2, 3, 4 })
+        {
+            var parameter = result["get"]!["parameters"]![index]!.AsObject();
+            parameter["schema"]!["description"] = parameter["description"]!.DeepClone();
+            parameter.Remove("description");
+        }
         return result;
     }
     private static JsonObject CreatePrompt227()

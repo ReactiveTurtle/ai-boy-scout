@@ -42,7 +42,7 @@ internal static class Compatibility227Checks
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3)); var token = deadline.Token;
         var path = Environment.GetEnvironmentVariable("CONTINUATION_OPENAPI_FIXTURE") ?? throw new Exception("Saved public fixture is required");
         var bytes = await File.ReadAllBytesAsync(path, token);
-        if (Convert.ToHexString(SHA256.HashData(bytes)) != "458DA206A07101287C03E91483975BE77EC89A9E9F94634D89A7921EED5D1C04") throw new Exception("Public schema bytes changed");
+        if (!Compatibility267Checks.KnownPublic(bytes)) throw new Exception("Public schema bytes changed");
         var schema = JsonNode.Parse(bytes)!.AsObject(); var original = schema.DeepClone().AsObject();
         await ApplyObserved(schema, token); var observed = schema.DeepClone().AsObject();
         var output = Path.GetFullPath("artifacts/external-chat/compatibility227-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(output);

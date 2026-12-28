@@ -23,7 +23,7 @@ using TodoGraph.Plugins.Host;
 
 internal static class ConditionalContinuationChecks
 {
-    internal static async Task Run(string packages, bool observed227 = false)
+    internal static async Task Run(string packages, bool observed227 = false, bool observed267 = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8)); var token = deadline.Token;
         var output = Path.GetFullPath("artifacts/external-chat/continuation-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(output);
@@ -35,14 +35,15 @@ internal static class ConditionalContinuationChecks
         identity["tokens"] = JsonNode.Parse("""{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}}""");
         identity["time"]!["updated"] = 3d; identity["time"]!["idle"] = 3d; identity["permissions"] = new JsonArray();
         var official = Environment.GetEnvironmentVariable("CONTINUATION_OPENAPI_FIXTURE") ?? throw new Exception("Use the pinned owned OpenAPI fixture, never a live schema URL.");
-        if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(official, token))) != "458DA206A07101287C03E91483975BE77EC89A9E9F94634D89A7921EED5D1C04") throw new Exception("Normative source fixture hash changed");
+        if (!Compatibility267Checks.KnownPublic(await File.ReadAllBytesAsync(official, token))) throw new Exception("Normative source fixture hash changed");
         var schema = JsonNode.Parse(await File.ReadAllTextAsync(official, token))!.AsObject();
         if (observed227) await Compatibility227Checks.ApplyObserved(schema, token);
+        if (observed267) await Compatibility267Checks.ApplyObserved(schema, token);
         var frozen = schema.DeepClone();
         var prefix = GoodPrefix(); var accepted = new Dictionary<string, string>(); var sequence = new List<string>();
         var posts = 0; var forbiddenMutations = 0; var assertions = 0; var serial = 0; var identityReads = 0;
         var ackMode = "good"; var receiptVisible = true; var pendingForm = false; string? rawPrefix = null, rawAck = null; Action? afterSchema = null; Action? afterIdentity = null;
-        var transport = new OwnedTransport { Version = observed227 ? "2.2.7" : "2.fixture" };
+        var transport = new OwnedTransport { Version = observed267 ? "2.6.7" : observed227 ? "2.2.7" : "2.fixture" };
         var nb = WebApplication.CreateBuilder(); nb.WebHost.UseUrls("http://127.0.0.1:0"); nb.Logging.ClearProviders();
         await using var native = nb.Build();
         native.Use(async (http, next) => { sequence.Add(http.Request.Method + " " + http.Request.Path + http.Request.QueryString); await next(http); });
