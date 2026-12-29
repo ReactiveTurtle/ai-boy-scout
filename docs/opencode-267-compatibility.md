@@ -10,13 +10,67 @@ WorkTurn253, Pending216, inspection100, queued-input222.
 Это собственные HTTP/SQLite/isolated fixtures, не фактическое продолжение №22.
 Старый user-create restart suite в этот результат не входит.
 
-Штатный preflight `update:todo-graph-plugin -Action Info` остановлен **до Info**
-при запросе Windows elevation: `Start-Process -Verb RunAs` вернул
-`The operation was canceled by the user`, exit1. Установки/остановки API ещё нет.
-Действующий host остаётся `1.0.0+1db31666dfe06e1316e8c6a942a9cc15e4f1dacf`,
-DevelopmentChat1.3.10, health ok. Подтверждение UAC требуется от человека;
-нет повторного запроса автоматически, прямой замены DLL или обхода установщика.
-До успешного host update и actual GET22 установленная совместимость не заявляется.
+Первый штатный Info остановлен до исполнения при отменённом Windows UAC, exit1.
+После нового адресного ответа **«Повторить, подтвержу UAC»** повторный Info успешен,
+выполнены локальная FF-интеграция и ровно один штатный host-only update.
+Рестарт OpenCode прервал первый вопрос, не дал согласия: собственный form GET
+подтвердил отсутствие ожидающего вопроса перед повторной доставкой вопроса.
+Отказ UAC не обходился; прямой замены DLL/повтора Unknown не было.
+
+## Установленный результат — 29Dec2026 UTC
+
+Host **`1.0.0+5a35ffa80695176cf0a71b90c2d7f9d5c115d84b`**, прежний baseline1db3166.
+Host production-исходники между baseline и прежней mainead6d88 не отличались;
+единственное поведенческое изменение этой поставки — `NativeContractProfiles.cs`.
+Пять файлов установленного host/SDK/SessionManagement/UI совпали со staging.
+Health ok, API/UI готовы; каталог версий/ownership плагинов не изменился,
+DevelopmentChat **1.3.10** по-прежнему enabled/available в исходном проекте.
+Пакеты плагинов не заменялись. Перезапущен только API TodoGraph, не OpenCode,
+dispatcher или исполнители. UI не менялся, браузерный сценарий не заявляется.
+
+| Операция | Исходный ID | Подтверждение |
+| --- | --- | --- |
+| Полная private-проверка | `1cb8644087654a41bd94b21962b6d2d6` | Completed/0, 9 suites/1952 assertions |
+| Штатный host update | `a7247f720a644edfa85af6a2698dab36` | Completed/0 |
+| Вложенная сборка/публикация | `db2fe45e6b6d4adf977c2f138f57afd9` | Completed/0 |
+| Exact restart admission | `2fbe9473-df17-442c-96a3-7d2677e5818a` | RestartPrepared **до Stop**, не итоговая квитанция выполнения №22 |
+| Installed GET-only check | `148ce1484ba14b0ca57d403f179a4844` | Completed/0, девять HTTP200 |
+
+Actual owner GET исходной ссылки №22 подтвердил:
+
+- WorkTurn **Complete=true / Terminal=Observed**, вместо TerminalContract.Parameters.
+- `queued-inputs` **HTTP200**, один прежний synthetic
+  `msg_2a802f408002JSL6nQlojiK5t0`, `delivery=steer`.
+- Original revision `B80C20A2E5EE11123ECB5A00EE2050D7B659DD8968CB1196EF3C546A8CB4C879`
+  не изменилась; identity/link/directory и №22 active/pool-2/original session сохранены.
+- Обе полные старые квитанции совпали с pre-update snapshot:
+  original **NotSent/PreSubmitUnconfirmed**, единственный child **NotSent/ObservationExpired**.
+- Read-only `wake/retry-check`: **Ready=false / ChildAlreadyExists**.
+
+**Совместимость восстановлена, №22 ещё не запущена.** Новых сообщений, wake/PATCH,
+повтора исходной команды и нового child не было. Acceptance/Ready не приписываются.
+Текущий owner API не допускает следующую доставку после существующего child.
+
+Следующее предложение, **не реализовано и не разрешено текущим исправлением**:
+отдельно спроектировать адресный owner recovery для исчерпанной достоверной NotSent
+попытки. Минимальная граница — SessionManagement, неизменные original/child/steps,
+свежая проверка той же identity/input/revision и отсутствия возможной доставки,
+явная отдельная квитанция нового решения, отказ при Unknown/Submitted/изменениях.
+Нельзя обойти лимит новым input/UUID/alias или переименовать второй retry в
+«восстановление». Дизайн, реализация контракта, установка и реальная новая доставка —
+разные границы согласования; до их подтверждения только чтение.
+
+Полные snapshots/commands/receipts/checker:
+`C:/Users/denis.aktuganov/AppData/Local/Temp/opencode/queue-audit-20261221-a81c7e/queue-correction-release/opencode267-*`.
+Повторить только безопасную установленную проверку:
+
+```powershell
+& ./scripts/invoke-verify.ps1 -SessionId '<own-session-id>' -Command '& C:/Users/denis.aktuganov/AppData/Local/Temp/opencode/queue-audit-20261221-a81c7e/queue-correction-release/opencode267-check-installed.ps1'
+```
+
+Не повторять `opencode267-update-host-once.ps1`: он хранит исходный intent и
+отказывается создавать вторую установку. При неизвестном ответе читать исходные
+Status/receipts. Финальные documentation-only изменения не требуют повторной установки.
 
 ## Область
 
@@ -89,5 +143,5 @@ schema использовать как expected в production.
 placeholder и копирует пакет отдельно для каждого lifecycle suite. Ничего не
 устанавливает. Выполняются обе compatibility matrices, G1 public/227/267, WorkTurn,
 Pending, inspector и queued-input regression. UI не меняется и не проверяется.
-Фактические результаты установки и read-only №22 фиксируются отдельно после
-штатного host update; fixture PASS не означает, что №22 продолжила выполнение.
+Фактические результаты установки и read-only №22 приведены выше; fixture PASS
+не означает, что №22 продолжила выполнение.

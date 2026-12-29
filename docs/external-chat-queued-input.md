@@ -6,6 +6,11 @@
 `NotSent / PreSubmitUnconfirmed`; №22 ещё не восстановлена. Второй child запрещён
 действующим owner-контрактом и прежними разрешениями. Диагностика задержки — без
 доставки, изменения receipts или расширения пятисекундного окна.
+Совместимость с OpenCode2.6.7 установлена и проверена read-only на №22:
+[ITR-COMPAT-005](opencode-267-compatibility.md). WorkTurn Complete=true, queued-inputs
+HTTP200; исходный steer input/revision и обе NotSent квитанции неизменны.
+`retry-check` возвращает ChildAlreadyExists: исправление совместимости не даёт
+разрешения новой доставки и не снимает лимит единственного child.
 Владелец — SessionManagement;
 существующий DevelopmentChat предоставляет только caller-bound HTTP-вход. Это
 ограниченный операторский backend-путь, не новый UI, watchdog или второй Inbox.
@@ -44,7 +49,7 @@ payload/граница, Unknown/NotSupported и недоступный исто�
 finite command limiter, SessionCommandGate, bounded reads и 5-секундное окно
 свежести переиспользуются; отдельного неограниченного worker нет.
 
-Owner проверяет fixed публичный/2.2.7 native профиль, включая фактический inbox PATCH,
+Owner проверяет fixed публичный/2.2.7/2.6.7 native профиль, включая фактический inbox PATCH,
 не выбирает маршрут по догадке. Единственный маршрут mutation —
 `PATCH /api/session/{originalSession}/inbox/{originalInput}`. Для исходного queue —
 один `delivery=steer`; для исходного steer — два отдельных противоположных
